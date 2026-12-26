@@ -92,6 +92,10 @@ func RequireActor(ctx context.Context) (Actor, error) {
 	return identity.RequireActor(ctx)
 }
 
+func RefuseMixedCredentials(ginContext *gin.Context) {
+	usershttpapi.RefuseMixedCredentials(ginContext)
+}
+
 type Module interface {
 	// The contract guard must run first to set each operation's access mark.
 	GetAccessMiddleware() gin.HandlerFunc

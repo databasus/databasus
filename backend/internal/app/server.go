@@ -140,6 +140,7 @@ func (a *App) NewHandler() (http.Handler, error) {
 		return nil, err
 	}
 
+	registerAPIDocs(router)
 	router.NoRoute(httpserver.HandleUnknownPath(a.environment.FrontendDirectory))
 
 	return router, nil

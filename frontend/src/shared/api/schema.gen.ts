@@ -12,14 +12,16 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List the users of the instance
-         * @description The newest users come first. `query` keeps the users whose email address or name contains it, ignoring case.
+         * List users
+         * @description Instance admins can search by name or email with `query`. Matches ignore case. Newest first.
          */
         get: operations["listUsers"];
         put?: never;
         /**
-         * Sign up and sign in as the new user
-         * @description Public, because it creates the user and the session the caller does not have yet. The first user of an instance administers it, even when registration is closed. Anyone else needs open registration, which answers 403 `registration_closed` otherwise, or an `invitationToken`. A request with a token is decided only by its invitation: a live one makes the user a member of its workspace with its role, whatever the registration setting, and any other gets 404 `invitation_not_found`.
+         * Create an account and sign in
+         * @description The first account becomes root admin, even when registration is closed.
+         *
+         *     After that, closed registration requires `invitationToken` (`403 registration_closed`). A valid invitation grants its workspace role. An invalid token returns `404 invitation_not_found` even during open registration.
          */
         post: operations["signUp"];
         delete?: never;
@@ -40,12 +42,12 @@ export interface paths {
         };
         /**
          * Get a user
-         * @description A user reads their own user; an instance admin reads any user. Anyone else gets 403 `permission_denied`.
+         * @description Use your own ID. Only instance admins can read other accounts.
          */
         get: operations["getUser"];
         /**
-         * Replace the name and the email address of the signed-in user
-         * @description Only the user's own ID is accepted; any other gets 403 `permission_denied`. A new address must be a valid email address that no other user holds, or the answer is 400 `invalid_request` or 409 `email_taken`. The current session survives the change, and the next sign-in uses the new address.
+         * Update your name and email
+         * @description Use your own ID. Your session stays active. Sign in with the new email next time. An address already in use returns `409 email_taken`.
          */
         put: operations["updateUser"];
         post?: never;
@@ -67,8 +69,8 @@ export interface paths {
         };
         get?: never;
         /**
-         * Replace the password of the signed-in user
-         * @description Only the user's own ID is accepted; any other gets 403 `permission_denied`. Every session of the user ends, the caller's own included, so the client signs in again with the new password.
+         * Change your password
+         * @description Use your own ID. This ends **all your sessions**, including the current one. Sign in again with the new password.
          */
         put: operations["changeUserPassword"];
         post?: never;
@@ -92,7 +94,7 @@ export interface paths {
         put?: never;
         /**
          * Activate a user
-         * @description The user signs in again. Existing personal API tokens resume with the user's current permissions. Only the bootstrap administrator activates an instance admin; anyone else gets 403 `permission_denied`.
+         * @description Instance admins only. The user can sign in again. Existing tokens regain access with current permissions. Only root admin can reactivate an instance admin.
          */
         post: operations["activateUser"];
         delete?: never;
@@ -115,7 +117,9 @@ export interface paths {
         put?: never;
         /**
          * Deactivate a user
-         * @description Every browser session ends, and sign-in answers `user_deactivated`. Personal API tokens remain stored but fail authentication while the account is inactive. Deactivating yourself or the bootstrap administrator gets 403 `permission_denied`, and so does deactivating an instance admin for anyone but the bootstrap administrator.
+         * @description Instance admins only. Ends the user's sessions and disables sign-in and personal tokens until reactivation.
+         *
+         *     You cannot deactivate yourself or root admin. Only root admin can deactivate other admins.
          */
         post: operations["deactivateUser"];
         delete?: never;
@@ -136,8 +140,8 @@ export interface paths {
         };
         get?: never;
         /**
-         * Replace the global role of a user
-         * @description Only the bootstrap administrator grants or revokes the admin role; anyone else gets 403 `permission_denied`. Nobody changes their own role or the role of the bootstrap administrator.
+         * Change an instance role
+         * @description Only root admin can grant or revoke admin access. You cannot change your own role or root admin's role.
          */
         put: operations["changeUserRole"];
         post?: never;
@@ -160,8 +164,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Start connecting an authenticator app to the signed-in user
-         * @description Only the user's own ID is accepted; any other gets 403 `permission_denied`. The answer carries a new secret and its `otpauth://` address, returned only here; no later answer returns them. The setup replaces the user's earlier unconfirmed setup and stops being confirmable thirty minutes later or after five wrong codes. A user who already has an app replaces it this way and sends a current app code or an unused recovery code in `code`; a wrong or missing one gets 400 `second_factor_invalid` and counts toward the limit of ten wrong codes an hour, beyond which the answer is 429 `too_many_wrong_codes`. The connected app keeps working until the new one is confirmed.
+         * Set up an authenticator app
+         * @description Use your own ID. Starting over invalidates the previous setup. Your current app works until you confirm the replacement.
+         *
+         *     Confirm within 30 minutes and five attempts.
          */
         post: operations["startAuthenticatorAppSetup"];
         delete?: never;
@@ -185,8 +191,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Connect the authenticator app with a code it generated
-         * @description Only the user's own ID is accepted; any other gets 403 `permission_denied`. A code the setup secret generated connects the app, replaces any app connected before together with its recovery codes, and answers ten new recovery codes, returned only here. A wrong code gets 400 `second_factor_invalid` and counts only toward the setup's five. A setup that expired, was replaced or was destroyed by wrong codes gets 410 `authenticator_setup_not_usable`.
+         * Confirm your authenticator app
+         * @description This replaces your previous app and recovery codes. A wrong code returns `400 second_factor_invalid`. Restart setup on `410 authenticator_setup_not_usable`.
          */
         post: operations["confirmAuthenticatorAppSetup"];
         delete?: never;
@@ -208,8 +214,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Disconnect the signed-in user's authenticator app
-         * @description Only the user's own ID is accepted; any other gets 403 `permission_denied`. The request carries a current app code or an unused recovery code; a wrong or missing one gets 400 `second_factor_invalid` and counts toward the limit of ten wrong codes an hour, beyond which the answer is 429 `too_many_wrong_codes`. While the instance requires the authenticator app method the answer is 409 `authenticator_app_required`. The app and its recovery codes are removed, and pending sign-ins that wait for its code stop working.
+         * Disconnect your authenticator app
+         * @description Removes your app and recovery codes and cancels pending app challenges. If the app is mandatory, you get `409 authenticator_app_required`.
          */
         post: operations["disconnectAuthenticatorApp"];
         delete?: never;
@@ -231,8 +237,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Replace the signed-in user's recovery codes with a new set
-         * @description Only the user's own ID is accepted; any other gets 403 `permission_denied`. The request carries a current app code or an unused recovery code; a wrong or missing one, or a user without an app, gets 400 `second_factor_invalid`, and wrong codes count toward the limit of ten an hour, beyond which the answer is 429 `too_many_wrong_codes`. Every earlier recovery code stops working, and the ten new codes are returned only here.
+         * Replace your recovery codes
+         * @description All previous recovery codes stop working immediately.
          */
         post: operations["regenerateRecoveryCodes"];
         delete?: never;
@@ -254,8 +260,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Remove a user's authenticator app and recovery codes
-         * @description For a user who lost the app. The same rules as deactivation decide who may reset whom: resetting yourself or the bootstrap administrator gets 403 `permission_denied`, and so does resetting an instance admin for anyone but the bootstrap administrator. Pending sign-ins that wait for the app's code stop working; sessions survive. A user without an app is answered unchanged.
+         * Reset another user's authenticator
+         * @description Instance admins only. Removing the app invalidates recovery codes, cancels pending app challenges and **ends all the user's sessions**. If no app is connected, nothing changes.
+         *
+         *     You cannot reset yourself or root admin. Only root admin can reset other admins.
          */
         post: operations["resetAuthenticatorApp"];
         delete?: never;
@@ -273,13 +281,15 @@ export interface paths {
         };
         /**
          * List your personal API tokens
-         * @description Only your own tokens, ordered by creation time then ID, both descending.
+         * @description Returns your tokens without their secrets, newest first by creation time and ID. Use the ID to revoke a token.
          */
         get: operations["listApiTokens"];
         put?: never;
         /**
          * Create a personal API token
-         * @description Create a named token for your own account using a session or another personal token. Save the secret now. Tokens never expire and follow all changes to your permissions. Even a Viewer can start and download logical backups, restore them with destination credentials and request physical restore tokens. A blank name returns 400 `invalid_request`.
+         * @description Use a session or an existing token. The new token never expires and follows your current permissions, including admin access.
+         *
+         *     Even a Viewer can start and download logical backups, restore them with target credentials and request physical restore tokens. An agent still needs your one-time code when an operation requires confirmation.
          */
         post: operations["createApiToken"];
         delete?: never;
@@ -299,8 +309,8 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Delete a personal API token
-         * @description Delete one of your tokens by ID. Its next protected request fails with 401. Other tokens and browser sessions keep working. An absent or foreign ID returns 404.
+         * Revoke a personal API token
+         * @description Use one of your token IDs. The next protected request with that token returns `401`. Other tokens and sessions stay active.
          */
         delete: operations["deleteApiToken"];
         options?: never;
@@ -316,19 +326,26 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List the active sessions of the signed-in user
-         * @description Only the caller's own sessions that have not ended, the most recently used first. `isCurrent` marks the session that sent the request. With Bearer it is false for every device.
+         * List your active sessions
+         * @description Most recently used first. `isCurrent` identifies the calling session. With a Bearer token it is false for every device.
          */
         get: operations["listSessions"];
         put?: never;
         /**
-         * Sign in with an email address and a password
-         * @description Public, because it creates the session the caller does not have yet. Refusals answer 401 with `email_not_found`, `password_incorrect` or `password_not_set`. Accounts without a password recommend linked, configured providers through `password_not_set_google`, `password_not_set_github` or `password_not_set_google_github`. A deactivated user gets 403 `user_deactivated` only after the correct password; otherwise its refusal matches an equivalent active account. Human verification and the per-address rate limit run before these refusals. After a correct password the answer names the second factor that follows: a user with a connected authenticator app gets `AUTHENTICATOR_CODE_REQUIRED` and no mail; otherwise the emailed code method mails a code and answers `CODE_REQUIRED`, the authenticator app method starts a new app setup and answers `AUTHENTICATOR_SETUP_REQUIRED` with its secret, returned only here, and without a requirement the session is issued. A refused step sends no code, creates no new pending sign-in and leaves existing pending sign-ins unchanged.
+         * Sign in with a password
+         * @description Check `outcome` to decide what to do next:
+         *
+         *     - `COMPLETED`: use the session cookie.
+         *     - `CODE_REQUIRED`: submit the emailed code to `verifySignInCode`.
+         *     - `AUTHENTICATOR_CODE_REQUIRED`: use an app or recovery code instead.
+         *     - `AUTHENTICATOR_SETUP_REQUIRED`: save the one-time setup secret and call `confirmSignInAuthenticatorAppSetup`.
+         *
+         *     Disabled accounts return `403 user_deactivated` after a correct password.
          */
         post: operations["signIn"];
         /**
          * Sign out on all devices
-         * @description Ends every session of the signed-in user, the one that sends the request included. Other users' sessions and personal API tokens keep working, including the token used for this request.
+         * @description Ends all your browser sessions, including the current one. Personal API tokens keep working.
          */
         delete: operations["signOutEverywhere"];
         options?: never;
@@ -346,8 +363,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Sign out of the current session
-         * @description Ends the session that sends the request. The user's other sessions keep working. A Bearer request has no current session and returns 401 `unauthenticated`.
+         * Sign out of this session
+         * @description Send the session cookie. A Bearer token alone returns `401 unauthenticated`. Other sessions stay active.
          */
         post: operations["signOut"];
         delete?: never;
@@ -367,7 +384,9 @@ export interface paths {
         put?: never;
         /**
          * Sign in with GitHub
-         * @description Public, because it creates the session the caller does not have yet. The code from GitHub's authorization page signs in the user linked to the GitHub account, or the user with the same email address, linking the account and finishing the sign-up of an invited user. An unknown address creates a user under the same rules as sign-up. The second factor does not apply, because GitHub verified the user. A deactivated user gets 403 `user_deactivated`, an instance without the GitHub client gets 409 `oauth_not_configured`, and a code GitHub refuses or an account without an email address gets 400 `oauth_failed`.
+         * @description Exchange a GitHub code for a session. Databasus links matching email addresses or applies normal registration rules for new users. No additional second factor is required.
+         *
+         *     Check GitHub configuration on `409 oauth_not_configured`. An invalid code or missing email returns `400 oauth_failed`.
          */
         post: operations["signInWithGitHub"];
         delete?: never;
@@ -387,7 +406,9 @@ export interface paths {
         put?: never;
         /**
          * Sign in with Google
-         * @description Public, because it creates the session the caller does not have yet. The code from Google's authorization page signs in the user linked to the Google account, or the user with the same email address, linking the account and finishing the sign-up of an invited user. An unknown address creates a user under the same rules as sign-up. The second factor does not apply, because Google verified the user. A deactivated user gets 403 `user_deactivated`, an instance without the Google client gets 409 `oauth_not_configured`, and a code Google refuses or an account without an email address gets 400 `oauth_failed`.
+         * @description Exchange a Google code for a session. Databasus links matching email addresses or applies normal registration rules for new users. No additional second factor is required.
+         *
+         *     Check Google configuration on `409 oauth_not_configured`. An invalid code or missing email returns `400 oauth_failed`.
          */
         post: operations["signInWithGoogle"];
         delete?: never;
@@ -406,8 +427,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Mail a password reset code
-         * @description Public, because the caller cannot sign in. The answer is the same for an active user, a user who is not active and an address without a user; only an active user gets a code, valid for an hour. Three requests an hour per address, whether a user holds it or not.
+         * Request a password reset code
+         * @description Only active accounts receive email. The response is the same for every address. Codes expire in one hour. Limit: three requests per address per hour.
          */
         post: operations["requestPasswordReset"];
         delete?: never;
@@ -426,8 +447,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Replace the password with a mailed reset code
-         * @description Public, because the caller cannot sign in. Only the newest code of a user works, and it accepts five attempts. A wrong, used, expired, exhausted or older code and an address without an active user all get 400 `invalid_reset_code`. Every session issued before the reset stops working.
+         * Reset your password
+         * @description Use the latest emailed code. You have five attempts. Invalid or expired codes return `400 invalid_reset_code`. A successful reset ends all existing sessions.
          */
         post: operations["completePasswordReset"];
         delete?: never;
@@ -444,13 +465,13 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get the instance settings
-         * @description Every signed-in user reads them, because the interface offers registration, invitations and new workspaces by them. `isEmailConfigured` is the instance's own judgement about its mail server.
+         * Get instance settings
+         * @description Any signed-in user can check registration, invitation and workspace policies. `isEmailConfigured` reports whether a mail server is configured.
          */
         get: operations["getInstanceSettings"];
         /**
-         * Replace the instance settings
-         * @description Turning the second factor on is refused with 409 `email_not_configured` when the instance has no mail server, and with 409 `admin_email_missing` naming the administrator when an active administrator has no valid email address. Turning it off is never refused.
+         * Update instance settings
+         * @description Instance admins only. Before enabling two-factor authentication, configure email (`409 email_not_configured`) and check that all active admins have valid email addresses (`409 admin_email_missing`).
          */
         put: operations["updateInstanceSettings"];
         post?: never;
@@ -470,8 +491,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Send a test email to the signed-in administrator
-         * @description Refused with 409 `email_not_configured` without a mail server and with 409 `admin_email_missing` when the administrator has no valid email address. A message the mail server refuses is still a test that ran: the answer says it was not delivered and carries the mail server's response. Five per administrator in ten minutes.
+         * Test email delivery
+         * @description Sends to your admin address. Requires a mail server and a valid admin email. Limit: five tests per admin every ten minutes.
          */
         post: operations["sendTestEmail"];
         delete?: never;
@@ -493,8 +514,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Complete a pending sign-in with the emailed code or the authenticator app code
-         * @description Public, because it creates the session the caller does not have yet. A pending sign-in expires ten minutes after it was created and is destroyed by the fifth wrong code; then it answers 410 `pending_sign_in_not_usable`. Ten attempts a minute per pending sign-in. A pending sign-in that waits for an app code also accepts an unused recovery code; wrong ones count toward the user's limit of ten wrong codes an hour, beyond which the answer is 429 `too_many_wrong_codes` without checking. A pending sign-in that waits for an app setup is completed by `confirmSignInAuthenticatorAppSetup` instead.
+         * Verify a sign-in code
+         * @description Submit the emailed code, app code or an unused recovery code for the pending sign-in. For a new app, call `confirmSignInAuthenticatorAppSetup` instead.
+         *
+         *     After ten minutes or five wrong codes, sign in again (`410 pending_sign_in_not_usable`). Limit: ten attempts per minute.
          */
         post: operations["verifySignInCode"];
         delete?: never;
@@ -516,8 +539,13 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Send a new code that replaces the pending sign-in
-         * @description Public, because the caller is still signing in. The answer names the new pending sign-in, and the previous code stops working. One resend a minute and five codes an hour per user. A pending sign-in that waits for an authenticator app sends no mail and answers 409 `pending_sign_in_not_resendable`.
+         * Resend the sign-in email
+         * @description Use the new pending sign-in ID and code. The previous code expires.
+         *
+         *     - `429 sign_in_code_resent_too_soon`: wait one minute between requests.
+         *     - `429 too_many_sign_in_codes`: five codes per hour per user.
+         *     - `409 pending_sign_in_not_resendable`: use your authenticator app.
+         *     - `503 sign_in_code_not_sent`: email delivery failed.
          */
         post: operations["resendSignInCode"];
         delete?: never;
@@ -539,8 +567,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Complete a pending sign-in by connecting the required authenticator app
-         * @description Public, because it creates the session the caller does not have yet. A code the setup secret generated connects the app, and the answer carries the session and ten recovery codes, returned only here. A wrong code gets 400 `sign_in_code_incorrect` and counts only toward the pending sign-in's five. A pending sign-in that expired thirty minutes after the password step, was destroyed by wrong codes, was replaced by a later password step or waits for something else answers 410 `pending_sign_in_not_usable`. Ten attempts a minute per pending sign-in.
+         * Finish sign-in with a new authenticator app
+         * @description Send a code from the new app within 30 minutes. Five wrong codes or a new password sign-in invalidate setup. On `410 pending_sign_in_not_usable`, start again. Limit: ten attempts per minute.
          */
         post: operations["confirmSignInAuthenticatorAppSetup"];
         delete?: never;
@@ -557,8 +585,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get what the sign-in page offers
-         * @description Public, because the sign-in page reads it before anyone signs in. It tells whether the instance has a user yet, so the page offers the registration that claims the instance.
+         * Get sign-in options
+         * @description Check available sign-in methods before authentication. If no users exist, the first account becomes root admin.
          */
         get: operations["getSignInOptions"];
         put?: never;
@@ -577,14 +605,14 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List the workspaces of the signed-in user
-         * @description Ordered by name, then by ID. A user sees the workspaces they are a member of; an instance admin sees every workspace, with no `currentUserRole` in the ones they are not a member of.
+         * List workspaces
+         * @description Returns your workspaces by name, then ID. Instance admins see all workspaces. `currentUserRole` is absent where they are not members.
          */
         get: operations["listWorkspaces"];
         put?: never;
         /**
-         * Create a workspace owned by the signed-in user
-         * @description An instance admin may always create one. Anyone else may only while the instance settings let members create workspaces, and otherwise gets 403 `permission_denied`.
+         * Create a workspace
+         * @description You become the owner. Non-admins can create workspaces only when instance settings allow it.
          */
         post: operations["createWorkspace"];
         delete?: never;
@@ -605,18 +633,23 @@ export interface paths {
         };
         /**
          * Get a workspace
-         * @description A user who is not a member of the workspace gets 404 `not_found`, as for a workspace that does not exist.
+         * @description Returns `404 not_found` if the workspace is missing or inaccessible.
          */
         get: operations["getWorkspace"];
         /**
-         * Replace the name of a workspace
-         * @description Needs the role `WORKSPACE_ADMIN` or `WORKSPACE_OWNER`; a viewer or a member gets 403 `permission_denied`.
+         * Rename a workspace
+         * @description Requires `WORKSPACE_ADMIN` or `WORKSPACE_OWNER`.
          */
         put: operations["updateWorkspace"];
         post?: never;
         /**
-         * Delete a workspace with its notifiers, storages and members
-         * @description Needs the role `WORKSPACE_OWNER`. A workspace that still has databases gets 409 `workspace_not_empty`. Next, a deletion that would remove the last Databasus backup destination, because the workspace's storages hold every current destination, gets 409 `databasus_backup_in_use`. Its storages leave the Databasus backup selection and exclusions when the deletion succeeds. Retained storage references take priority over cleanup and get 409 `in_use`. Otherwise outstanding file cleanup on any affected storage gets 409 `cleanup_pending`; wait for cleanup or explicitly delete those storages individually. No bulk abandonment is available. Outsiders get 404 `not_found`, insufficient roles get 403 `permission_denied`. Instance admins retain workspace access. The deletion happens completely or not at all.
+         * Delete a workspace
+         * @description Requires `WORKSPACE_OWNER`. Removes memberships, notifiers and storages. A `409` leaves the workspace intact:
+         *
+         *     - `workspace_not_empty`: move or delete the databases first.
+         *     - `databasus_backup_in_use`: add another instance backup destination.
+         *     - `in_use`: a storage is still referenced.
+         *     - `cleanup_pending`: wait for file cleanup or delete affected storages individually.
          */
         delete: operations["deleteWorkspace"];
         options?: never;
@@ -637,8 +670,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Make another member the owner of a workspace
-         * @description Needs the role `WORKSPACE_OWNER`. The previous owner becomes `WORKSPACE_ADMIN`. A member of another workspace gets 404 `not_found`, and naming the current owner changes nothing.
+         * Transfer workspace ownership
+         * @description Only the owner can transfer ownership to another member. The previous owner becomes `WORKSPACE_ADMIN`.
          */
         post: operations["transferWorkspaceOwnership"];
         delete?: never;
@@ -655,14 +688,14 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List the members of a workspace
-         * @description Ordered by the time a member joined, the oldest first, then by ID. A user who is not a member of the workspace gets 404 `not_found`.
+         * List workspace members
+         * @description Ordered by join date, oldest first, then by ID.
          */
         get: operations["listWorkspaceMembers"];
         put?: never;
         /**
-         * Add a user to a workspace by email address
-         * @description Adds an existing user. Adding an admin needs the role `WORKSPACE_OWNER`, adding anyone else `WORKSPACE_ADMIN`; without it the answer is 403 `permission_denied` for any address. An address without a user gets 404 `user_not_found`, and a user who is already a member gets 409 `already_member`. A person without an account joins through a workspace invitation.
+         * Add a workspace member
+         * @description Admins can add existing users by email. Only the owner can add another admin. On `404 user_not_found`, send an invitation instead. `409 already_member` means the user already belongs to this workspace.
          */
         post: operations["addWorkspaceMember"];
         delete?: never;
@@ -683,14 +716,14 @@ export interface paths {
         };
         get?: never;
         /**
-         * Replace the role of a member
-         * @description Changing an admin or making a member an admin needs the role `WORKSPACE_OWNER`, changing anyone else `WORKSPACE_ADMIN`. Changing your own role gets 409 `cannot_change_own_role`, and changing the owner's role 409 `owner_requires_transfer`.
+         * Change a workspace role
+         * @description Admins can change member roles. Only the owner can grant or remove admin access. You cannot change your own role (`cannot_change_own_role`). Transfer ownership before changing the owner's role (`owner_requires_transfer`).
          */
         put: operations["changeWorkspaceMemberRole"];
         post?: never;
         /**
-         * Remove a member from a workspace
-         * @description Removing an admin needs the role `WORKSPACE_OWNER`, removing anyone else `WORKSPACE_ADMIN`. Removing the owner gets 409 `owner_requires_transfer`. The user keeps their account.
+         * Remove a workspace member
+         * @description Admins can remove members without deleting their accounts. Only the owner can remove admins. Transfer ownership before removing the owner (`409 owner_requires_transfer`).
          */
         delete: operations["removeWorkspaceMember"];
         options?: never;
@@ -706,14 +739,16 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List the live invitations of a workspace
-         * @description Ordered by `createdAt`, the oldest first, then by ID. An expired invitation is never listed. Needs the role `WORKSPACE_ADMIN`; another member gets 403 `permission_denied`, and a user who is not a member gets 404 `not_found`. No invitation carries its link.
+         * List active invitations
+         * @description Requires `WORKSPACE_ADMIN` or higher. Ordered by creation time, oldest first, then ID. Invitation links are only available at creation.
          */
         get: operations["listWorkspaceInvitations"];
         put?: never;
         /**
-         * Create a one-time invitation link into a workspace
-         * @description The invitation lives three days. Inviting an admin needs the role `WORKSPACE_OWNER`, inviting anyone else `WORKSPACE_ADMIN`, and a user who is not an instance admin also needs the instance settings to allow member invitations; otherwise the answer is 403 `permission_denied`. The response carries the token of the link once; the link is `<origin>/invite#<token>`. With `email`, the instance emails the link after the invitation is recorded and reports the delivery in `emailDelivery`; the address does not bind the sign-up. A request with `email` gets 409 `email_not_configured` without a mail server and 409 `public_url_not_configured` without DATABASUS_URL, and creates nothing.
+         * Create a one-time invitation
+         * @description Workspace admins can invite members. Only the owner can invite admins. If invitations are disabled, only instance admins can send them.
+         *
+         *     The link expires in three days. Anyone with the link can sign up, even with a different email.
          */
         post: operations["createWorkspaceInvitation"];
         delete?: never;
@@ -736,8 +771,8 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Revoke an invitation, so its link stops working
-         * @description Revoking an invitation for an admin needs the role `WORKSPACE_OWNER`, any other `WORKSPACE_ADMIN`. An invitation that does not exist, expired, was used or was already revoked gets 404 `not_found`.
+         * Revoke an invitation
+         * @description Invalidates the link immediately. Admins can revoke member invitations. Only the owner can revoke admin invitations. Inactive links return `404 not_found`.
          */
         delete: operations["revokeWorkspaceInvitation"];
         options?: never;
@@ -755,8 +790,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Check an invitation link before signing up through it
-         * @description Public, because the invited person has no account yet. The token goes in the body, so it stays out of the logs of proxies. An invitation that expired, was used or revoked, belongs to a deleted workspace or never existed gets the same 404 `invitation_not_found`.
+         * Check an invitation
+         * @description No sign-in required. Invalid, expired, used or revoked links return `404 invitation_not_found`.
          */
         post: operations["checkWorkspaceInvitation"];
         delete?: never;
@@ -774,7 +809,11 @@ export interface paths {
         };
         /**
          * List audit events
-         * @description Ordered by `createdAt`, the newest first, then by ID. The filters choose the view and its readers. With `workspaceId`, the events of that workspace, readable by its members of every role and by instance admins; a user who is not a member gets 404 `not_found`. With only `authorUserId`, the events that user authored, readable by that user and by instance admins. Without a filter, the events of the whole instance, readable only by instance admins. Any other reader gets 403 `permission_denied`. Both filters together list the events of one author in the workspace.
+         * @description Newest first by creation time and ID.
+         *
+         *     - `workspaceId`: workspace members and instance admins can read these events. Add `authorUserId` to filter by author.
+         *     - `authorUserId` alone: only that user and instance admins have access.
+         *     - No filters: instance admins only.
          */
         get: operations["listAuditEvents"];
         put?: never;
@@ -793,14 +832,14 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List the notifiers of a workspace
-         * @description Ordered by name, then by ID. A user who is not a member of the workspace gets 404 `not_found`. Secrets are never returned.
+         * List workspace notifiers
+         * @description Sorted by name, then ID. Responses omit secrets.
          */
         get: operations["listNotifiers"];
         put?: never;
         /**
-         * Create a notifier in a workspace
-         * @description Needs the role `WORKSPACE_MEMBER` or higher in the workspace. The type in `settings` is fixed once the notifier exists. Settings the provider refuses get 400 `invalid_request` with the field in `errors`.
+         * Create a notifier
+         * @description Requires `WORKSPACE_MEMBER` or higher. Choose `settings.type` carefully. You cannot change it later.
          */
         post: operations["createNotifier"];
         delete?: never;
@@ -820,19 +859,21 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get a notifier without its secrets
-         * @description A user who is not a member of the notifier's workspace gets 404 `not_found`, as for a notifier that does not exist.
+         * Get notifier settings
+         * @description Returns the saved configuration without secrets. For delivery failures, check `lastSendError`.
          */
         get: operations["getNotifier"];
         /**
-         * Replace the name and the settings of a notifier
-         * @description Needs the role `WORKSPACE_MEMBER` or higher. A secret the request leaves out keeps its stored value, and a webhook header sent without a value keeps the stored value of the header with the same name, while the notifier's resource address stays the stored one: the SMTP host and port, the Telegram Bot API URL and proxy, the Mattermost server URL or the webhook URL. With another resource address, a secret the settings use must be sent again or the answer is 400 `invalid_request` with a field error, and a secret they no longer use is removed. Settings of another type than the notifier's get 400 `invalid_request`, because the type is fixed when the notifier is created.
+         * Update a notifier
+         * @description Requires `WORKSPACE_MEMBER` or higher. Keep the same type. Omit secrets to reuse them at the same address.
+         *
+         *     Resend credentials when changing the SMTP host or port, Mattermost server URL or webhook URL. Changing the address removes unused secrets. See `TelegramNotifierSettings` for proxy changes.
          */
         put: operations["updateNotifier"];
         post?: never;
         /**
          * Delete a notifier
-         * @description Needs the role `WORKSPACE_MEMBER` or higher. A notifier that a database uses gets 409 `in_use`, and nothing is deleted.
+         * @description Requires `WORKSPACE_MEMBER` or higher. On `409 in_use`, detach the notifier from all databases first.
          */
         delete: operations["deleteNotifier"];
         options?: never;
@@ -853,8 +894,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Send a test message through a saved notifier
-         * @description Any member of the workspace may test, a viewer included. A message the channel refuses is still a 200 that reports the channel's error, and the outcome becomes the notifier's `lastSendError`.
+         * Test a saved notifier
+         * @description Viewers can send a test message. The result updates `lastSendError`.
          */
         post: operations["testNotifier"];
         delete?: never;
@@ -876,8 +917,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Move a notifier to another workspace
-         * @description Needs the role `WORKSPACE_MEMBER` or higher in both workspaces. While a database outside the target workspace uses the notifier, the answer is 409 `in_use`, and the notifier stays.
+         * Move a notifier
+         * @description Requires `WORKSPACE_MEMBER` or higher in both workspaces. On `409 in_use`, detach the notifier from databases outside the destination workspace.
          */
         post: operations["transferNotifier"];
         delete?: never;
@@ -896,8 +937,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Send a test message with settings that are not saved
-         * @description Needs the role `WORKSPACE_MEMBER` or higher in the workspace, because a test sends to wherever the request points. With `notifierId`, a secret the request leaves out is taken from that notifier, which must belong to the same workspace, or the answer is 404 `not_found`. With another resource address than the notifier's, a secret the settings use must be sent again or the answer is 400 `invalid_request`, as in `updateNotifier`. Nothing leaves the backend on a refusal. Nothing is saved, the notifier's `lastSendError` included.
+         * Test unsaved notifier settings
+         * @description Sends a real message without saving settings or updating `lastSendError`. Requires `WORKSPACE_MEMBER` or higher.
          */
         post: operations["testNotifierSettings"];
         delete?: never;
@@ -914,14 +955,14 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List the storages of a workspace
-         * @description Ordered by name, then by ID. A user who is not a member of the workspace gets 404 `not_found`. Secrets are never returned.
+         * List workspace storages
+         * @description Sorted by name, then ID. Responses omit secrets.
          */
         get: operations["listStorages"];
         put?: never;
         /**
-         * Create a storage in a workspace
-         * @description Needs the role `WORKSPACE_MEMBER` or higher in the workspace. The type in `settings` is fixed once the storage exists. Settings the provider refuses get 400 `invalid_request` with the field in `errors`.
+         * Add a storage destination
+         * @description Requires `WORKSPACE_MEMBER` or higher. The provider type and any S3 or Azure Blob prefix are permanent.
          */
         post: operations["createStorage"];
         delete?: never;
@@ -941,19 +982,31 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get a storage without its secrets
-         * @description A user who is not a member of the storage's workspace gets 404 `not_found`, as for a storage that does not exist.
+         * Get storage settings
+         * @description Returns settings without secrets. For S3, use `probeRevision` to test this exact configuration.
          */
         get: operations["getStorage"];
         /**
-         * Replace the name and the settings of a storage
-         * @description Needs the role `WORKSPACE_MEMBER` or higher. A secret the request leaves out keeps its stored value while the storage's resource address stays the stored one: the S3 endpoint, the Azure Blob endpoint and account name, or the host and port of FTP, NAS and SFTP. With another resource address, a secret the settings use must be sent again or the answer is 400 `invalid_request` with a field error, and a secret they no longer use is removed. SFTP retains only secrets selected by `authMethods` and removes excluded credentials. Settings of another type than the storage's, or an S3 or Azure Blob prefix other than the stored one, get 400 `invalid_request`, because both are fixed when the storage is created.
+         * Update storage settings
+         * @description Requires `WORKSPACE_MEMBER` or higher. To rename a storage, omit secrets and keep the settings. Keep the provider type and S3 or Azure Blob prefix unchanged.
+         *
+         *     Resend credentials when changing:
+         *
+         *     - S3: endpoint.
+         *     - Azure Blob: endpoint or account name.
+         *     - FTP, NAS or SFTP: host or port.
          */
         put: operations["updateStorage"];
         post?: never;
         /**
          * Delete a storage
-         * @description Needs the role `WORKSPACE_MEMBER` or higher. Deleting the last Databasus backup destination gets 409 `databasus_backup_in_use`, even when database backups also use it; one of several destinations is deleted like any other storage and leaves the Databasus backup selection and exclusions. Otherwise a storage that a backup config uses or that still holds backups gets 409 `in_use`, even with explicit abandonment. Otherwise pending file cleanup returns 409 `cleanup_pending` unless shouldAbandonCleanup is true. Explicit abandonment atomically removes the storage and its queue, recording a bounded audit snapshot. This request never contacts the provider or deletes its bucket or directory. Outsiders get 404 `not_found`, viewers get 403 `permission_denied`; instance admins retain workspace access.
+         * @description Requires `WORKSPACE_MEMBER` or higher. The bucket or directory stays on the provider.
+         *
+         *     If deletion returns `409`:
+         *
+         *     - `databasus_backup_in_use`: add another instance backup destination.
+         *     - `in_use`: move backups and remove storage references first.
+         *     - `cleanup_pending`: wait for cleanup or set `shouldAbandonCleanup=true` and **delete leftover files yourself**.
          */
         delete: operations["deleteStorage"];
         options?: never;
@@ -972,8 +1025,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get the recorded backup usage of a storage
-         * @description Needs WORKSPACE_VIEWER. Sums retained completed logical and physical backup stored sizes and committed archived WAL sizes recorded for this storage, counting each WAL segment once. This is catalog usage, not actual provider consumption; unfinished uploads and pending file deletions are excluded. No provider or source database is contacted. An outsider or missing storage gets 404 not_found; insufficient viewing permission gets 403 permission_denied. Existing administrator workspace privileges apply.
+         * Get backup storage usage
+         * @description Requires `WORKSPACE_VIEWER` or higher. Counts completed backups and archived WAL once per segment. Excludes unfinished uploads and files awaiting deletion.
          */
         get: operations["getStorageBackupUsage"];
         put?: never;
@@ -997,8 +1050,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Test the connection of a saved storage
-         * @description Any member of the workspace may test, a viewer included. A connection the storage refuses is still a 200 that reports the storage's error. The test changes nothing in the storage.
+         * Test a saved storage
+         * @description Viewers can test saved settings. For S3, pass `probeRevision` from `getStorage`. On `409 storage_test_changed`, reload and review the settings before retrying.
          */
         post: operations["testStorage"];
         delete?: never;
@@ -1020,8 +1073,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Move a storage to another workspace
-         * @description Needs the role `WORKSPACE_MEMBER` or higher in both workspaces. While the backup config of a database outside the target workspace uses the storage, the answer is 409 `in_use`, and the storage stays.
+         * Move a storage destination
+         * @description Requires `WORKSPACE_MEMBER` or higher in both workspaces. A backup configuration outside the destination workspace still using this storage blocks the move (`409 in_use`).
          */
         post: operations["transferStorage"];
         delete?: never;
@@ -1040,8 +1093,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Test the connection with settings that are not saved
-         * @description Needs the role `WORKSPACE_MEMBER` or higher in the workspace, because a test connects wherever the request points. With `storageId`, a secret the request leaves out is taken from that storage, which must belong to the same workspace, or the answer is 404 `not_found`; settings of another type or another prefix than that storage's get 400 `invalid_request`. With another resource address than the storage's, a secret the settings use must be sent again or the answer is 400 `invalid_request`, as in `updateStorage`. Nothing leaves the backend on a refusal, and nothing is saved. SFTP uses only credentials selected by `authMethods`, with the same retained-secret fallback and validation as saving.
+         * Test unsaved storage settings
+         * @description Requires `WORKSPACE_MEMBER` or higher. Nothing is saved. To reuse credentials, supply `storageId` from this workspace and keep the type, prefix and address unchanged.
          */
         post: operations["testStorageSettings"];
         delete?: never;
@@ -1059,7 +1112,7 @@ export interface paths {
         };
         /**
          * Get instance health diagnostics
-         * @description Public monitoring of local dependencies and periodic jobs, with wildcard CORS on both statuses.
+         * @description Public health check with wildcard CORS. On `503 instance_unhealthy`, inspect `checks` and `jobs` for failures.
          */
         get: operations["getInstanceHealth"];
         put?: never;
@@ -1078,8 +1131,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get data-volume disk usage
-         * @description Available to every signed-in user.
+         * Check disk usage
+         * @description Any signed-in user can check the space available on the data volume.
          */
         get: operations["getDiskUsage"];
         put?: never;
@@ -1099,7 +1152,7 @@ export interface paths {
         };
         /**
          * Download the verification agent
-         * @description Public self-update download for installed agents, independent of heartbeat acceptance. Streams the binary without HTTP gzip, even when the client accepts gzip, and includes Content-Length equal to the binary's exact byte count.
+         * @description Installed agents can download updates without signing in. `Content-Length` is the exact binary size. HTTP gzip is disabled.
          */
         get: operations["downloadVerificationAgent"];
         put?: never;
@@ -1118,8 +1171,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get the version of the running instance
-         * @description Public, because installed verification agents call it without a token to decide whether to update themselves. Its path and its body never change.
+         * Get the installed version
+         * @description Public endpoint used by verification agents to check for updates.
          */
         get: operations["getVersion"];
         put?: never;
@@ -1138,14 +1191,16 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List the databases of a workspace
-         * @description Ordered by name, then by ID. With `notifierId`, only the databases that use that notifier are listed. A user who is not a member of the workspace gets 404 `not_found`. Secrets are never returned.
+         * List workspace databases
+         * @description Filter by `notifierId` to find databases using a notifier. Results exclude secrets and are sorted by name, then ID.
          */
         get: operations["listDatabases"];
         put?: never;
         /**
-         * Create a database in a workspace
-         * @description For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher in the workspace. The type in `settings` is fixed once the database exists. The backend connects first and saves what the server reports, such as its version. Settings the type refuses get 400 `invalid_request` with the field in `errors`; a server that cannot be reached or refuses the connection gets 400 `database_connection_failed` with the server's reason in `detail`. A physical PostgreSQL source without a slot WAL limit (`max_slot_wal_keep_size`) gets 400 `slot_wal_limit_missing`, and nothing is created. Every notifier must belong to the workspace.
+         * Add a database
+         * @description Requires `WORKSPACE_MEMBER` or higher. Databasus tests the connection before saving. You cannot change the database type later.
+         *
+         *     On `database_connection_failed`, check `detail`. For physical PostgreSQL, set `max_slot_wal_keep_size` if you get `slot_wal_limit_missing`.
          */
         post: operations["createDatabase"];
         delete?: never;
@@ -1165,19 +1220,24 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get a database without its secrets
-         * @description A user who is not a member of the database's workspace gets 404 `not_found`, as for a database that does not exist.
+         * Get database settings
+         * @description Returns the saved configuration without credentials.
          */
         get: operations["getDatabase"];
         /**
-         * Replace the name, the settings and the notifiers of a database
-         * @description For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher. A secret the request leaves out keeps its stored value while the address it is used at stays the stored one. The password and the PostgreSQL client key follow the database's resource address: its host, its port, the address of its SSH tunnel and, for MongoDB, the SRV flag. The SSH secrets follow the tunnel's resource address: whether it is enabled, and its host and port while it is. The SSH secrets of a SQLite database follow its SSH host and port; its user name and file path are not part of that address. The SSH secrets of a Files database follow its SSH host and port too; its user name, paths and exclusion patterns are not part of that address. At another address, a secret the settings use must be sent again or the answer is 400 `invalid_request` with a field error, and a secret they no longer use is removed. Settings of another type than the database's get 400 `invalid_request`. The backend connects with the resulting settings first; when that fails, the answer is 400 `database_connection_failed`, and the database keeps its stored settings. A physical PostgreSQL source without a slot WAL limit gets 400 `slot_wal_limit_missing` instead, even for a rename.
+         * Update a database
+         * @description Requires `WORKSPACE_MEMBER` or higher. Omit secrets to keep them at the same address. Changing an address removes unused secrets.
+         *
+         *     - Resend the password and any PostgreSQL client key when changing the host, port, MongoDB SRV flag or SSH tunnel address or enabled state.
+         *     - Resend SSH credentials when enabling the tunnel or changing its host or port. For SQLite and Files, only the SSH host and port matter.
          */
         put: operations["updateDatabase"];
         post?: never;
         /**
-         * Delete a database with its backups
-         * @description Needs the role `WORKSPACE_MEMBER` or higher. The database, its settings, its notifier attachments, its backup configs and the records of its backups and WAL go in one step, and the files of those backups are handed to the deletion worker. While a logical backup of the database is in progress, the answer is 409 `in_use`, and nothing is deleted. A running physical backup is cancelled, the WAL stream stopped and the replication slots dropped only after the deletion has succeeded.
+         * Remove a database and its backups
+         * @description **Deletes backup history and WAL and schedules file deletion.** Requires `WORKSPACE_MEMBER` or higher.
+         *
+         *     A running logical backup blocks removal (`409 in_use`). After removal, Databasus stops physical backups and WAL streaming and drops the replication slots.
          */
         delete: operations["deleteDatabase"];
         options?: never;
@@ -1198,8 +1258,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Copy a database within its workspace
-         * @description Needs the role `WORKSPACE_MEMBER` or higher. The copy is named after the original with ` (Copy)` appended and has the same type, settings, secrets and notifiers, no backup history and, for physical PostgreSQL, a replication slot of its own. The copy does not connect.
+         * Copy a database configuration
+         * @description Requires `WORKSPACE_MEMBER` or higher. Copies settings, credentials and notifiers within this workspace. The copy starts without backup history. Physical PostgreSQL copies get a separate replication slot.
          */
         post: operations["copyDatabase"];
         delete?: never;
@@ -1221,8 +1281,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Test the connection of a saved database
-         * @description For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Any member of the workspace may test, a viewer included. A connection the server refuses is still a 200 that reports the reason. The test changes nothing in the database, its last backup error included.
+         * Test a saved database connection
+         * @description Viewers can test the connection without changing settings or the last backup error.
          */
         post: operations["testDatabase"];
         delete?: never;
@@ -1241,8 +1301,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Test the connection with settings that are not saved
-         * @description For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher in the workspace, because a test connects wherever the request points. With `databaseId`, a secret the request leaves out is taken from that database, which must belong to the same workspace, or the answer is 404 `not_found`; settings of another type than that database's get 400 `invalid_request`. With another resource address than the database's, a secret the settings use must be sent again or the answer is 400 `invalid_request`, as in `updateDatabase`. Nothing connects on a refusal, and nothing is saved.
+         * Test unsaved database settings
+         * @description Requires `WORKSPACE_MEMBER` or higher. To reuse credentials, supply a `databaseId` of the same type in this workspace. Resend secrets for a new address as in `updateDatabase`.
          */
         post: operations["testDatabaseSettings"];
         delete?: never;
@@ -1261,8 +1321,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Start a file scan of Files settings that are not saved
-         * @description Needs the role `WORKSPACE_MEMBER` or higher in the workspace and refuses the same requests as `testDatabaseSettings`, including a secret left out at another resource address, which gets 400 `invalid_request`; settings of a type that offers no scan get 400 `invalid_request` too. A refused start creates no scan and connects nowhere. Otherwise the answer comes at once with the scan in `RUNNING`, and `getFileScan` follows it. A user runs at most one scan: starting another cancels the previous one. A scan ends `FAILED` after 30 minutes.
+         * Scan files over SSH
+         * @description Starting a scan cancels your previous scan. Scans time out after 30 minutes. Requires `WORKSPACE_MEMBER` or higher.
          */
         post: operations["startFileScan"];
         delete?: never;
@@ -1282,8 +1342,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Read the progress or the result of a file scan
-         * @description Only the user who started the scan reads it; anyone else gets 404 `not_found`. Its workspace is then authorized as for `testDatabaseSettings`, so a starter who left the workspace gets 404 `not_found`. A scan that ended more than 10 minutes ago, or one started before Databasus restarted, gets 404 `not_found`.
+         * Check file scan progress
+         * @description Only the caller who started the scan can read it while they retain workspace access. Results expire ten minutes after completion or when Databasus restarts.
          */
         get: operations["getFileScan"];
         put?: never;
@@ -1307,8 +1367,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Cancel a running file scan
-         * @description Finds and authorizes the scan as `getFileScan` does. Ends a running scan as `CANCELED` and closes its SSH connection before it answers. A scan that has already ended is returned unchanged.
+         * Cancel a file scan
+         * @description Cancels your scan and closes the SSH connection. Finished scans keep their final status.
          */
         post: operations["cancelFileScan"];
         delete?: never;
@@ -1327,8 +1387,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Check whether the connecting user may do more than a backup needs
-         * @description Needs the role `WORKSPACE_MEMBER` or higher in the workspace, for the reason `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at another resource address, which gets 400 `invalid_request`. For physical PostgreSQL the check is about a replication-only user, for the other types about a read-only user. A SQLite or Files database has no users, so its check connects nowhere and answers that a limited user is not advisable, with no privileges. A server that cannot be reached gets 400 `database_connection_failed`.
+         * Check database user privileges
+         * @description Checks for permissions beyond those needed for backups. Physical PostgreSQL needs replication access. Other engines use read-only access. SQLite and Files skip this check.
          */
         post: operations["checkLimitedUser"];
         delete?: never;
@@ -1347,8 +1407,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Create a limited user on the database's server
-         * @description Needs the role `WORKSPACE_MEMBER` or higher in the workspace, for the reason `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at another resource address, which gets 400 `invalid_request`. Creates a read-only user, or for physical PostgreSQL a replication-only user, with a generated name and password. The password is returned only in this answer; the database itself is not changed. A SQLite or Files database has no users and gets 400 `invalid_request` without a connection.
+         * Create a backup user
+         * @description Creates a replication-only user on physical PostgreSQL or a read-only user on other supported servers. SQLite and Files have no database users. Saved connection settings stay unchanged.
          */
         post: operations["createLimitedUser"];
         delete?: never;
@@ -1367,8 +1427,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Check the slot WAL limit of a physical PostgreSQL source
-         * @description Needs the role `WORKSPACE_MEMBER` or higher in the workspace, for the reason `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at another resource address, which gets 400 `invalid_request`. Reads `max_slot_wal_keep_size`, the limit Databasus proposes and whether the connecting user may set it, and changes nothing on the source. Only physical PostgreSQL has the limit; another type gets 400 `invalid_request` without a connection. A server that cannot be reached gets 400 `database_connection_failed`.
+         * Check the PostgreSQL slot WAL limit
+         * @description Reads `max_slot_wal_keep_size` without changing the source. Requires `WORKSPACE_MEMBER` or higher.
          */
         post: operations["checkSlotWalLimit"];
         delete?: never;
@@ -1387,8 +1447,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Set the proposed slot WAL limit on a physical PostgreSQL source
-         * @description Needs the role `WORKSPACE_MEMBER` or higher in the workspace and refuses the same requests as `checkSlotWalLimit`. A source that already has a limit keeps it, and the answer carries that limit. Otherwise Databasus sets `max_slot_wal_keep_size` to the proposed limit with the connecting user's rights and reloads the configuration without a restart, and records an audit event. A user who may not set it, a source in recovery, another replication slot that holds more WAL than the proposed limit, or a source that refuses `ALTER SYSTEM` gets 409 `slot_wal_limit_not_settable`, and nothing changes.
+         * Set the PostgreSQL slot WAL limit
+         * @description Keeps an existing limit. Otherwise applies the proposed `max_slot_wal_keep_size` and reloads PostgreSQL without restarting it.
+         *
+         *     On `409 slot_wal_limit_not_settable`, check `ALTER SYSTEM` permissions, recovery mode and WAL retained by other slots.
          */
         post: operations["setSlotWalLimit"];
         delete?: never;
@@ -1411,7 +1473,12 @@ export interface paths {
         put?: never;
         /**
          * Move a database to another workspace
-         * @description Needs the role `WORKSPACE_MEMBER` or higher in both workspaces, because the move gives the target workspace's members the database's stored secrets. The database either takes every storage of its list along or replaces the list with one storage of the target workspace; a database whose config was never saved then gets the default config of its method with that storage. Moving a storage gets 409 `in_use` while another database lists it or it holds a copy of another database's backup or physical backup artifact. The move happens completely or not at all. SWITCH_TO_STORAGE commits removal of the copies in the previous storages and of the backups and physical backup artifacts left without a stored copy, and queues file cleanup in the background; for a physical config it gets 409 `in_use` and moves nothing while a restore set of the database is being downloaded. MOVE_WITH_DATABASE preserves history. Both options return 204 after commit.
+         * @description Requires `WORKSPACE_MEMBER` or higher in both workspaces. Destination members can use saved credentials.
+         *
+         *     - `MOVE_WITH_DATABASE` preserves history. Shared storage or another database's copies block the move.
+         *     - `SWITCH_TO_STORAGE` **deletes old copies and backups left without a copy**. A physical restore download blocks the switch.
+         *
+         *     Blocked moves return `409 in_use` and change nothing.
          */
         post: operations["transferDatabase"];
         delete?: never;
@@ -1428,8 +1495,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List the saved backup configs of a workspace or of a storage
-         * @description Takes exactly one of `workspaceId` and `storageId`; both or neither get 400 `invalid_request`. Ordered by database ID. A database whose config was never saved is not listed. A user who is not a member of the workspace, or of the storage's workspace, gets 404 `not_found`. Cleanup summaries also require view access to each database's current workspace; storage ownership alone does not grant that access.
+         * List saved backup configurations
+         * @description Pass exactly one of `workspaceId` and `storageId`. Results are sorted by database ID. Cleanup counts require access to the database's current workspace.
          */
         get: operations["listBackupConfigs"];
         put?: never;
@@ -1451,13 +1518,19 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get the backup config of a database
-         * @description A config that was never saved reads as the default of the database's method, and the read stores nothing. A user who is not a member of the database's workspace gets 404 `not_found`.
+         * Get backup settings
+         * @description Returns defaults if no settings are saved. Check `storages[].sync` for copy progress.
          */
         get: operations["getBackupConfig"];
         /**
-         * Save the backup config of a database
-         * @description Needs the role `WORKSPACE_MEMBER` or higher. The settings must be of the database's method, and a physical config must fit the database's physical backup type; otherwise the answer is 400 `invalid_request` with the field in `errors`. A storage that is not in the database's workspace or the same storage listed twice gets 400 `invalid_request`. A list that drops a storage deletes the copies in that storage and, in the same step, what is left without a stored copy: for a logical config the completed backups, for a physical config the full and incremental backups with every incremental backup built on them, the WAL segments and the timeline history files. A logical config gets 409 `in_use` while a running backup writes into the dropped storage or a restore of the database runs. A physical config gets 409 `in_use` while a restore set of the database is being downloaded; a physical backup or WAL stream writing into the dropped storage stops after the save instead. A storage added to the list gets a copy of every completed backup and, for a physical config, of every WAL segment and timeline history file. The first storage of the list is the primary storage, the one the dump, the physical backup, the WAL and the timeline history are written to. Every successful save returns 200 with the saved config, its sync summaries and computed current cleanup counts. File cleanup and copying run independently in the background.
+         * Save backup settings
+         * @description **Switching storage destinations can delete the only copy.** To move from A to B:
+         *
+         *     1. Save A and B together.
+         *     2. Poll `getBackupConfig` until B has no pending or failing copies. Counts exclude WAL and timeline history.
+         *     3. Check `getBackupConfigStorageRemovalImpact` for A before removing it.
+         *
+         *     Clearing `storages` keeps existing copies until you save a nonempty list that omits their destinations.
          */
         put: operations["updateBackupConfig"];
         post?: never;
@@ -1478,8 +1551,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Count the backups that removing storages from a config's list would delete
-         * @description Needs the role `WORKSPACE_VIEWER` or higher. Counts what a save that drops all the named storages from the list deletes. For a logical config these are the completed backups whose every stored copy lies in the named storages. For a physical config these are the full and incremental backups without a stored copy in the remaining storages, together with every incremental backup built on them, and the WAL segments without such a copy. The read changes nothing. A user who is not a member of the database's workspace gets 404 `not_found`.
+         * Preview backup and WAL loss
+         * @description Counts backups, dependent incrementals and WAL segments at risk if you remove these destinations but keep at least one. Clearing the entire list preserves copies. Requires `WORKSPACE_VIEWER` or higher.
          */
         get: operations["getBackupConfigStorageRemovalImpact"];
         put?: never;
@@ -1498,14 +1571,14 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List the physical backups of a database
-         * @description Needs WORKSPACE_VIEWER. Ordered newest first by creation time and ID. Includes full backups, incremental backups and WAL ranges. totalUsageMb covers every backup of the database, independently of the page and filters. An outsider gets 404 not_found; a nonphysical database, invalid limit or malformed cursor gets 400 invalid_request.
+         * List physical backups and WAL ranges
+         * @description Newest first by creation time and ID. Requires `WORKSPACE_VIEWER` or higher on a physical PostgreSQL database.
          */
         get: operations["listPhysicalBackups"];
         put?: never;
         /**
-         * Request a physical backup
-         * @description Needs WORKSPACE_MEMBER. Records the request and answers with no body, because the scheduler creates the backup on its next pass, once an earlier backup of the database has ended; the backup then appears in listPhysicalBackups. AUTO chooses an incremental when the backup type supports it and a chain can be extended, otherwise a full backup. An incremental without an extendable chain gets 409 no_extendable_chain. A nonphysical database, a database with backups turned off or a database whose config names no storage gets 400 invalid_request, and nothing is recorded.
+         * Queue a physical backup
+         * @description Requires `WORKSPACE_MEMBER` or higher. If a backup is running, the new one waits.
          */
         post: operations["startPhysicalBackup"];
         delete?: never;
@@ -1528,8 +1601,10 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Delete a physical backup and its descendants
-         * @description Needs WORKSPACE_MEMBER. Stops a running backup after removal. Returns 409 backup_deletion_blocked if S3 protection prevents deletion or cannot be checked. A full backup removes its incremental chain; an incremental removes its descendants. A WAL segment ID gets 404 not_found and deletes nothing.
+         * Delete a physical backup and dependent incrementals
+         * @description **Deletes all dependent incrementals.** Removing a full backup deletes its entire chain. A running backup stops after removal.
+         *
+         *     Requires `WORKSPACE_MEMBER` or higher. WAL segment IDs return `404 not_found`. If S3 protection blocks deletion or cannot be checked, you get `409 backup_deletion_blocked`.
          */
         delete: operations["deletePhysicalBackup"];
         options?: never;
@@ -1550,8 +1625,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Cancel a running physical backup
-         * @description Needs WORKSPACE_MEMBER. Records the backup as CANCELED and answers with it in that final status, as listPhysicalBackups shows it; its process stops afterwards. A finished backup gets 409 not_running.
+         * Cancel a physical backup
+         * @description Requires `WORKSPACE_MEMBER` or higher. Finished backups return `409 not_running`.
          */
         post: operations["cancelPhysicalBackup"];
         delete?: never;
@@ -1570,8 +1645,14 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Issue a token for one physical restore set
-         * @description Needs WORKSPACE_VIEWER. The token expires in 15 minutes. A database without a completed full backup or an unrestorable backup gets 409 no_restorable_backup. An unreachable target time gets 409 target_time_unreachable, with the latest restorable LSN in the detail for a WAL gap. Archive WAL replay on a timeline above 1 requires its published history in the selected storage. Without that history, latest recovery stops at the newest included completed backup and later target times get 409 target_time_unreachable. Explicit backup recovery does not require separate history. A running download or restore stream gets 409 already_running. A nonphysical database gets 400 invalid_request.
+         * Get a physical restore token
+         * @description Requires `WORKSPACE_VIEWER` or higher on a physical PostgreSQL database.
+         *
+         *     For `409`, check `code`:
+         *
+         *     - `no_restorable_backup`: choose another backup or wait for a full backup.
+         *     - `target_time_unreachable`: choose an earlier time. For a WAL gap, `detail` gives the last reachable LSN.
+         *     - `already_running`: wait for your download or restore to finish.
          */
         post: operations["createPhysicalRestoreToken"];
         delete?: never;
@@ -1589,7 +1670,9 @@ export interface paths {
         };
         /**
          * Download a physical restore set
-         * @description Public because the single-use restore token is the credential; a browser link cannot carry a session. Consumes the token before acquiring the user stream. Unknown, expired and used tokens get 401 unauthenticated. A running user stream gets 409 already_running and spends the token. The restore set and its required timeline history are checked again before streaming. A restore set that can no longer be built gets the same problem as at token issue. Streams the archive without HTTP gzip, even when the client accepts gzip. The complete archive length is not required in advance; Content-Length may be absent.
+         * @description Pass the token from `POST /physical-restore-tokens`. No session is required. Invalid, expired or used tokens return `401 unauthenticated`.
+         *
+         *     **Even `409 already_running` spends the token.** Wait for the other transfer to finish, then request a new token.
          */
         get: operations["downloadPhysicalRestoreSet"];
         put?: never;
@@ -1609,7 +1692,7 @@ export interface paths {
         };
         /**
          * Get the physical recovery script
-         * @description Public because this static script contains no instance address or credentials. Takes a restore set URL or path and an output directory as arguments.
+         * @description Public script. Pass a restore set URL or file path followed by an output directory.
          */
         get: operations["getRecoveryScript"];
         put?: never;
@@ -1631,8 +1714,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Read the current values of a WAL stream
-         * @description Needs WORKSPACE_VIEWER. An outsider or missing database gets 404 not_found. A nonphysical database gets 400 invalid_request. Source-side values come from the streamer probes and open no connection to the source.
+         * Check WAL streaming
+         * @description Shows receiver activity and WAL awaiting storage. Requires `WORKSPACE_VIEWER` or higher on a physical PostgreSQL database.
          */
         get: operations["getWalStream"];
         put?: never;
@@ -1654,8 +1737,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Read the statistics of a WAL stream
-         * @description Needs WORKSPACE_VIEWER. An outsider or missing database gets 404 not_found. A nonphysical database gets 400 invalid_request. Source-side values come from the streamer probes and open no connection to the source.
+         * Get WAL statistics and recovery ranges
+         * @description Choose a recovery time from `restorableRanges`. Compare destinations with `storageRestorability`. Requires `WORKSPACE_VIEWER` or higher on a physical PostgreSQL database.
          */
         get: operations["getWalStreamStatistics"];
         put?: never;
@@ -1674,14 +1757,14 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List the logical backups of a database
-         * @description Ordered newest first by creation time, then by ID. `status` and `createdBefore` filter the list. A user who is not a member of the database's workspace gets 404 `not_found`. A cursor this list did not issue gets 400 `invalid_request`. `totalUsageMb` sums the recorded stored sizes of every retained completed backup of the database independently of filters and pages, without contacting its source or storage provider.
+         * List logical backups
+         * @description Newest first by creation time and ID. `totalUsageMb` includes all retained completed backups, regardless of filters or pagination.
          */
         get: operations["listLogicalBackups"];
         put?: never;
         /**
-         * Start a backup of a database
-         * @description Needs the role `WORKSPACE_VIEWER` or higher. Answers at once with the backup in `IN_PROGRESS`; `getLogicalBackup` follows it. A backup of the database that is already running gets 409 `already_running`. A database whose config names no storage, or a physical PostgreSQL database, gets 400 `invalid_request`.
+         * Start a logical backup
+         * @description Manual backups work even when scheduling is off. Requires `WORKSPACE_VIEWER` or higher and at least one storage. A running backup blocks another start (`409 already_running`).
          */
         post: operations["startLogicalBackup"];
         delete?: never;
@@ -1702,14 +1785,20 @@ export interface paths {
         };
         /**
          * Get a logical backup
-         * @description A user who is not a member of the database's workspace gets 404 `not_found`.
+         * @description Check `status` for progress and `copies` for each destination.
          */
         get: operations["getLogicalBackup"];
         put?: never;
         post?: never;
         /**
-         * Delete a logical backup and its file
-         * @description Needs the role `WORKSPACE_MEMBER` or higher. Removes the backup and requests the deletion of the file of each of its copies in one step, and stops a copy that is being written. A running backup gets 409 `already_running`, and a backup a running restore reads gets 409 `in_use`. If S3 protection prevents deletion or cannot be checked, returns 409 `backup_deletion_blocked`. Each refusal leaves the backup intact.
+         * Delete a logical backup and all copies
+         * @description Stops copying and schedules file deletion. Requires `WORKSPACE_MEMBER` or higher.
+         *
+         *     `409` leaves the backup intact:
+         *
+         *     - `already_running`: the backup is still running.
+         *     - `in_use`: a restore is reading it.
+         *     - `backup_deletion_blocked`: S3 protection blocks deletion or cannot be checked.
          */
         delete: operations["deleteLogicalBackup"];
         options?: never;
@@ -1730,8 +1819,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Cancel a running logical backup
-         * @description Needs the role `WORKSPACE_MEMBER` or higher. Stops the dump tool and every process it started; the backup then shows `CANCELED`. A backup that is no longer running gets 409 `not_running` and stays as it is.
+         * Cancel a logical backup
+         * @description Requires `WORKSPACE_MEMBER` or higher. Finished backups return `409 not_running`.
          */
         post: operations["cancelLogicalBackup"];
         delete?: never;
@@ -1751,8 +1840,12 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Download the file of a logical backup
-         * @description Public, because a browser link cannot carry the session: the single-use `token` from `createDownloadToken` is the credential. Returns the decrypted file. An expired, used, unknown or mismatched token gets 401 `unauthenticated`. While another download or restore stream of the token's user runs, the request gets 409 `already_running` and the token stays usable. Streams the file without HTTP gzip, even when the client accepts gzip, and includes Content-Length equal to the decrypted file's exact byte count in its existing compression format. Encryption overhead in storage is not included in that length. A SQLite backup is also decompressed and downloads as the `.db` file, with Content-Length equal to the size of the database. A Files backup downloads as the `.tar.gz` archive it is stored as. A file its storage no longer holds gets 404 `not_found`.
+         * Download a logical backup
+         * @description Pass the single-use token from `POST /download-tokens`. No session is required.
+         *
+         *     - `401 unauthenticated`: request a new token for this backup.
+         *     - `404 not_found`: the file is missing from storage.
+         *     - `409 already_running`: wait for your transfer to finish. The token stays valid until expiry.
          */
         get: operations["downloadLogicalBackup"];
         put?: never;
@@ -1773,8 +1866,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Issue a single-use token to download a backup file
-         * @description Needs the role `WORKSPACE_VIEWER` or higher. The token downloads the backup once and expires after five minutes. While another download or restore stream of the user runs, the request gets 409 `already_running` and no token is issued.
+         * Get a logical backup download token
+         * @description Requires `WORKSPACE_VIEWER` or higher. On `409 already_running`, wait for your download or restore to finish.
          */
         post: operations["createDownloadToken"];
         delete?: never;
@@ -1791,14 +1884,18 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List the restores of a logical backup
-         * @description Ordered newest first by creation time, then by ID. A user who is not a member of the backup's workspace gets 404 `not_found`.
+         * List restores for a logical backup
+         * @description Newest first by creation time and ID.
          */
         get: operations["listRestores"];
         put?: never;
         /**
-         * Restore a logical backup into a target database
-         * @description Needs the role `WORKSPACE_VIEWER` or higher. Connects to the target and detects its version before it answers, then answers at once with the restore in `IN_PROGRESS`; `getRestore` follows it. A backup that is not completed, a backup of a SQLite or Files database, a target of another engine or a target whose version cannot take the backup gets 400 `invalid_request`; a SQLite or Files backup is refused before any connection, because it is restored by downloading it. A target that cannot be reached or refuses the credentials gets 400 `database_connection_failed`. A restore into the same database that is already running gets 409 `already_running`. A PostgreSQL restore that needs the archive as a file and lacks disk space gets 409 `insufficient_disk_space`, whose `detail` names the bytes needed and free. The target's secrets are used only by the running restore and are never stored.
+         * Restore a logical backup
+         * @description Requires `WORKSPACE_VIEWER` or higher. For SQLite or Files, download the backup instead.
+         *
+         *     - `400 database_connection_failed`: check the target address and credentials.
+         *     - `409 already_running`: another restore is using the target.
+         *     - `409 insufficient_disk_space`: check `detail` for required and available bytes on PostgreSQL.
          */
         post: operations["startRestore"];
         delete?: never;
@@ -1818,8 +1915,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get a restore
-         * @description Holds no field of the target. A user who is not a member of the backup's workspace gets 404 `not_found`.
+         * Check restore progress
+         * @description Poll while `status` is `IN_PROGRESS`. Target connection settings stay private.
          */
         get: operations["getRestore"];
         put?: never;
@@ -1843,8 +1940,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Cancel a running restore
-         * @description Needs the role `WORKSPACE_MEMBER` or higher. Stops the restore tool and every process it started, also while the backup is still read from storage; the restore then shows `CANCELED`. A restore that is no longer running gets 409 `not_running` and stays as it is.
+         * Cancel a restore
+         * @description Requires `WORKSPACE_MEMBER` or higher. You can cancel during download. Finished restores return `409 not_running`.
          */
         post: operations["cancelRestore"];
         delete?: never;
@@ -1861,8 +1958,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Read the number of verification agents
-         * @description Counts agents that have not been deleted, without exposing their details.
+         * Count verification agents
+         * @description Includes all registered agents except those deleted.
          */
         get: operations["getVerificationAgentCount"];
         put?: never;
@@ -1882,13 +1979,13 @@ export interface paths {
         };
         /**
          * List verification agents
-         * @description The newest entries come first, ordered by createdAt and id.
+         * @description Instance admins only. Newest first by creation time and ID.
          */
         get: operations["listVerificationAgents"];
         put?: never;
         /**
-         * Create a verification agent
-         * @description Issues a token returned only in this response.
+         * Register a verification agent
+         * @description Instance admins can register an agent. Use the returned token to connect it.
          */
         post: operations["createVerificationAgent"];
         delete?: never;
@@ -1906,7 +2003,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Rotate a verification agent token */
+        /**
+         * Rotate a verification agent token
+         * @description Instance admins only. The old token stops working immediately. Update the agent with the replacement.
+         */
         post: operations["rotateVerificationAgentToken"];
         delete?: never;
         options?: never;
@@ -1924,7 +2024,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Delete a verification agent */
+        /**
+         * Delete a verification agent
+         * @description Instance admins only. Revokes access. Another agent may take over unfinished checks.
+         */
         delete: operations["deleteVerificationAgent"];
         options?: never;
         head?: never;
@@ -1938,11 +2041,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read the verification config */
+        /**
+         * Get verification settings
+         * @description Check when automatic restore tests run and which outcomes trigger notifications.
+         */
         get: operations["getVerificationConfig"];
         /**
-         * Save the verification config
-         * @description Replaces the automatic verification settings and notification outcomes.
+         * Update verification settings
+         * @description Replaces the automatic verification schedule and notification triggers.
          */
         put: operations["updateVerificationConfig"];
         post?: never;
@@ -1960,14 +2066,14 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List the verifications of a database
-         * @description The newest entries come first, ordered by createdAt and id.
+         * List restore checks
+         * @description Newest first by creation time and ID.
          */
         get: operations["listVerifications"];
         put?: never;
         /**
-         * Start a manual backup verification
-         * @description Queues a verification of a completed logical backup for an agent to claim. A backup that is not completed gets 409 `backup_not_completed`, and a database that already has a pending or running manual verification gets 409 `already_running`.
+         * Queue a restore check
+         * @description An incomplete backup returns `409 backup_not_completed`. A manual check already queued or running for this database returns `409 already_running`.
          */
         post: operations["startVerification"];
         delete?: never;
@@ -1985,7 +2091,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Cancel a pending or running verification */
+        /**
+         * Cancel a restore check
+         * @description Only pending or running checks can be canceled. Finished checks return `409 not_running`.
+         */
         post: operations["cancelVerification"];
         delete?: never;
         options?: never;
@@ -2000,7 +2109,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read a verification with table counts */
+        /**
+         * Get a restore check result
+         * @description `COMPLETED` confirms a successful restore check. For `FAILED`, look for `failMessage`.
+         */
         get: operations["getVerification"];
         put?: never;
         post?: never;
@@ -2017,9 +2129,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read the healthcheck settings of a database */
+        /**
+         * Get availability check settings
+         * @description Returns the check interval, failure threshold, notification settings and history retention.
+         */
         get: operations["getHealthcheckConfig"];
-        /** Replace the healthcheck settings of a database */
+        /**
+         * Update availability checks
+         * @description Set how many consecutive failures mark the database unavailable.
+         */
         put: operations["updateHealthcheckConfig"];
         post?: never;
         delete?: never;
@@ -2036,8 +2154,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List the availability checks of a database
-         * @description Returns attempts at or after since, newest first by (createdAt, id). The chart needs every attempt in its period. The default and maximum page size of 1440 cover one day at the default interval, so a week takes seven pages.
+         * List availability checks
+         * @description Returns attempts at or after `since`, newest first by creation time and ID. At the default interval, 1,440 attempts cover one day.
          */
         get: operations["listHealthcheckAttempts"];
         put?: never;
@@ -2056,13 +2174,13 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get the Databasus backup settings
-         * @description Only root admin reads them; another instance admin gets 403 `permission_denied`. A new installation backs up to every storage with no exclusions, an hourly schedule and 30-day retention.
+         * Get instance backup settings
+         * @description Root admin only. New installations back up hourly to all storages and keep copies for 30 days.
          */
         get: operations["getInstanceBackupSettings"];
         /**
-         * Replace the Databasus backup settings
-         * @description Only root admin may change them. With `shouldBackUpEveryStorage` every storage of every workspace except `excludedStorageIds` is a destination; otherwise `selectedStorageIds` are. Both lists are kept whichever mode is on. They are live references to existing storages; their provider settings are not copied, and workspace editors keep editing them under the ordinary rules. An unknown or repeated storage ID in either list gets 400 `invalid_request` and nothing changes. Adding destinations requests a backup at once. Leaving no destination reports stopped protection at once.
+         * Update instance backup settings
+         * @description Root admin only. Adding destinations starts a backup request. **Removing all destinations stops protection.** Workspace editors can still change the underlying storage settings.
          */
         put: operations["updateInstanceBackupSettings"];
         post?: never;
@@ -2080,8 +2198,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get the protection state of the instance
-         * @description Only root admin reads it. It combines Databasus backup health per destination, the open incident and its mail delivery, whether the system mail server and root admin's address can carry incident mail, the onboarding steps root admin has not completed yet, the setup reminder and the latest recovery.
+         * Check instance backup health
+         * @description Root admin only. Review destination health, incident notifications, pending setup steps and the latest recovery.
          */
         get: operations["getInstanceBackupStatus"];
         put?: never;
@@ -2100,8 +2218,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List the storages root admin can select or exclude as destinations
-         * @description Only root admin lists them. Every storage of every workspace is a choice, ordered by workspace name, then storage name, then storage ID. `query` keeps the storages whose name or workspace name contains it, ignoring case. No provider settings or secrets are returned.
+         * List instance backup destinations
+         * @description Root admin only. Search all workspaces by storage or workspace name with `query` (case insensitive). Sorted by workspace name, storage name and storage ID.
          */
         get: operations["listInstanceBackupDestinations"];
         put?: never;
@@ -2120,14 +2238,14 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List the Databasus backups
-         * @description Only root admin lists them. The newest snapshot comes first, then the higher ID; a backup whose dump has not finished sorts by its start time.
+         * List instance backups
+         * @description Root admin only. Newest snapshot first, then highest ID. Backups still running use their start time.
          */
         get: operations["listInstanceBackups"];
         put?: never;
         /**
-         * Start a Databasus backup now
-         * @description Only root admin starts one. Answers at once with the backup in progress. Without a selected destination the answer is 400 `invalid_request`; while another Databasus backup is being produced it is 409 `already_running`.
+         * Start an instance backup
+         * @description Root admin only. Select at least one destination first (`400 invalid_request`). If another backup is running, wait for it to finish (`409 already_running`).
          */
         post: operations["startInstanceBackup"];
         delete?: never;
@@ -2147,8 +2265,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get a Databasus backup with the outcome of each copy
-         * @description Only root admin reads it.
+         * Check an instance backup
+         * @description Root admin only. Check each copy to see which destinations received the backup.
          */
         get: operations["getInstanceBackup"];
         put?: never;
@@ -2172,8 +2290,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Issue a single-use token to download a stored copy
-         * @description Only root admin gets one. The copy must have been stored successfully and its storage must still exist; otherwise the answer is 409 `storage_unavailable` or 404 `not_found` for an unknown copy. The token downloads the encrypted file once and expires after five minutes.
+         * Get an instance backup download token
+         * @description Root admin only. Select a successfully stored copy. An unknown copy returns `404 not_found`. An unavailable copy or storage returns `409 storage_unavailable`.
          */
         post: operations["createInstanceBackupDownloadToken"];
         delete?: never;
@@ -2190,8 +2308,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Download the encrypted file of a Databasus backup copy
-         * @description Public, because a browser link cannot carry the session: the single-use `token` from `createInstanceBackupDownloadToken` is the credential. The file stays encrypted with the master key and needs no separate metadata to be recovered. An expired, used, unknown or wrong-purpose token gets 401 `unauthenticated`. Streams the file without HTTP gzip, even when the client accepts gzip.
+         * Download an encrypted instance backup
+         * @description Pass the single-use token from `createInstanceBackupDownloadToken`. No session is required. Invalid or expired tokens return `401 unauthenticated`.
+         *
+         *     Keep the source master key. You need it to recover the instance.
          */
         get: operations["downloadInstanceBackup"];
         put?: never;
@@ -2212,8 +2332,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Ask root admin's second factor to confirm a master-key export
-         * @description Only root admin requests one, and only an instance that requires two-factor sign-in needs it; without the requirement the answer is 409 `identity_proof_unavailable`. When root admin has a connected authenticator app, no mail is sent and the answer names the `AUTHENTICATOR_APP` method: the export then takes a current app code or an unused recovery code. Otherwise a code is emailed: without a system mail server or a usable address on root admin's account the answer is 409 `identity_proof_unavailable`, and the interface explains how to copy the key from the host. The emailed code is bound to the requesting session or personal token, expires after five minutes and confirms only a master-key export. One code a minute.
+         * Request a master key export code
+         * @description Root admin only. Skip this step if two-factor sign-in is optional. A connected app takes priority over email.
+         *
+         *     Email codes expire in five minutes. Use the same session or token for export. Limit: one code per minute. On `409 identity_proof_unavailable`, check the two-factor policy and email settings.
          */
         post: operations["requestMasterKeyConfirmation"];
         delete?: never;
@@ -2232,8 +2354,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Get a single-use token that downloads the master key
-         * @description Only root admin exports the key. When the instance does not require two-factor sign-in, root admin's session or personal token is enough and `code` is ignored. When it does, the request carries the emailed `code` from `requestMasterKeyConfirmation` with the same credential, or a current app code or an unused recovery code when root admin has a connected authenticator app; a missing, wrong, expired, used or wrong-purpose code gets 400 `identity_proof_invalid`, and wrong app or recovery codes count toward the limit of ten an hour, beyond which the answer is 429 `too_many_wrong_codes`. The token is returned only here, downloads the key once and expires after 60 seconds. This is the one operation chain that lets a stored secret leave the server: `downloadMasterKey` returns exactly the existing master key as an attachment, and no JSON response ever carries it. The audit log records the export without the code, the token or the key.
+         * Get a master key download token
+         * @description Root admin only. Use `downloadMasterKey` within 60 seconds. Only the download returns the key itself.
+         *
+         *     A bad code returns `400 identity_proof_invalid`. Ten wrong app or recovery codes in an hour trigger `429 too_many_wrong_codes`.
          */
         post: operations["createMasterKeyExport"];
         delete?: never;
@@ -2250,8 +2374,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Download the master key once
-         * @description Public, because a browser link cannot carry the session: the single-use `token` from `createMasterKeyExport` is the credential. Returns exactly the bytes of the existing master key as an attachment with `Cache-Control: no-store`. An expired, used, unknown or wrong-purpose token gets 401 `unauthenticated`. The download records no acknowledgment; completing the `MASTER_KEY` step with `completeOnboardingStep` does. Returns the key without HTTP gzip, even when the client accepts gzip.
+         * Download the master key
+         * @description Pass the single-use token from `createMasterKeyExport`. No session is required. Invalid or expired tokens return `401 unauthenticated`.
+         *
+         *     After saving the key securely, call `completeOnboardingStep` with `MASTER_KEY`. Downloading alone leaves the step pending.
          */
         get: operations["downloadMasterKey"];
         put?: never;
@@ -2271,8 +2397,10 @@ export interface paths {
         };
         get?: never;
         /**
-         * Record that root admin completed an onboarding step
-         * @description Only root admin completes steps, and only in the order `pendingOnboardingSteps` of the backup status lists them: a step with an earlier step still pending gets 409 `onboarding_step_out_of_order` and changes nothing. Completing a completed step succeeds without a change. Completing `MASTER_KEY` records the current master key as saved outside the server, so it stays completed only while that key is current. Every other step stays completed for the installation. Exporting or downloading the key alone never completes `MASTER_KEY`.
+         * Complete an onboarding step
+         * @description Root admin only. Follow `pendingOnboardingSteps` in order (`409 onboarding_step_out_of_order`). Repeating a completed step is safe.
+         *
+         *     Complete `MASTER_KEY` only after saving the current key outside the server. A new key requires a new acknowledgment.
          */
         put: operations["completeOnboardingStep"];
         post?: never;
@@ -2292,8 +2420,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Upload a Databasus backup file and its master key to prepare a replacement
-         * @description Only root admin of this installation uploads; another administrator gets 403 `permission_denied` before any byte is staged. The multipart body carries the encrypted `archive` file and the source installation's master key as the text field `masterKey`, whose exact UTF-8 bytes are kept without trimming. Neither a matching history entry, a destination nor this installation's own key is needed. The archive is streamed into private staging and refused with 413 `archive_too_large` beyond the configured limit, 10 GiB by default, even without a declared length; the key is limited to 64 KiB. Missing disk space gets 409 `insufficient_disk_space`, another pending recovery gets 409 `already_running`. The answer is 202 with the recovery validating; the active installation stays usable until an explicit apply. A prepared recovery expires after one hour.
+         * Prepare an instance recovery
+         * @description Root admin only. Upload the encrypted backup and the **source** master key. Your installation stays active until you call `applyInstanceRecovery`.
+         *
+         *     Check available space on `409 insufficient_disk_space`. Resolve any pending recovery first (`409 already_running`).
          */
         post: operations["createInstanceRecovery"];
         delete?: never;
@@ -2313,8 +2443,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get a recovery from the local recovery journal
-         * @description Only the current root admin reads it, including root admin restored by this recovery. It exposes the authenticated snapshot time and source release, the archive fingerprint and a safe failure reason, never the key or the decrypted dump.
+         * Check recovery progress
+         * @description Only the current root admin can check the snapshot time, source version, archive fingerprint and any failure reason. After recovery, use the restored root account.
          */
         get: operations["getInstanceRecovery"];
         put?: never;
@@ -2338,8 +2468,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Ask root admin's second factor to confirm applying this recovery
-         * @description Only root admin requests one. While the instance does not require two-factor sign-in the answer is 409 `identity_proof_unavailable`. When root admin has a connected authenticator app, no mail is sent and the answer names the `AUTHENTICATOR_APP` method: apply then takes a current app code or an unused recovery code. Otherwise an emailed code expires after five minutes and confirms only this recovery with its archive fingerprint, for the current session or personal token; without a system mail server or a usable address the answer is 409 `identity_proof_unavailable`. A recovery that is not ready gets 409 `recovery_not_ready`. One code a minute.
+         * Request a recovery confirmation code
+         * @description Root admin only. Skip this step unless two-factor sign-in is required. Wait for `READY` (`409 recovery_not_ready`). A connected app takes priority over email.
+         *
+         *     Email codes work only for this recovery and the requesting session or token. They expire in five minutes. Limit: one per minute. On `409 identity_proof_unavailable`, check email settings and the two-factor policy.
          */
         post: operations["requestInstanceRecoveryConfirmation"];
         delete?: never;
@@ -2361,8 +2493,12 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Replace this installation with the prepared recovery
-         * @description Only root admin applies, with `isReplacementConfirmed`. While the instance requires two-factor sign-in the apply also needs the code emailed for this recovery with the same session or personal token, or a current app code or an unused recovery code when root admin has a connected authenticator app; a missing or wrong code, a master-key export code or a code for another recovery gets 400 `identity_proof_invalid`. A recovery that is not ready gets 409 `recovery_not_ready`. The answer is 202 once the apply is recorded durably, before the service stops. Publication then drains all work, replaces the database and the master key, and serves the recovered installation in the same process with its schedules running; every session ends, and sign-in uses the accounts of the snapshot. Personal API tokens return to their snapshot state, including tokens deleted since then. Later tokens disappear. Temporary credentials and verification agent tokens are cleared. Repeating apply for an accepted recovery returns its current state without a second publication.
+         * Replace the current instance
+         * @description **Replaces the database and master key.** Root admin only. Wait for `READY` (`409 recovery_not_ready`).
+         *
+         *     - Sign in again with an account from the snapshot. All sessions end.
+         *     - Personal tokens revert to the snapshot. Deleted tokens may work again. Newer tokens disappear.
+         *     - Temporary credentials and verification agent tokens are cleared. Restored schedules resume.
          */
         post: operations["applyInstanceRecovery"];
         delete?: never;
@@ -2384,8 +2520,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Cancel a recovery that was not applied
-         * @description Only root admin cancels. The answer comes after the staged archive, key and staging database are released, with the recovery `CANCELLED`; cancelling it again returns the same answer. Once apply was accepted, or for a recovery that already failed or completed, the answer is 409 `recovery_not_ready`.
+         * Cancel a pending recovery
+         * @description Root admin only. Removes the staged archive, key and temporary database. Repeating cancellation is safe. You cannot cancel after failure or once Databasus accepts `applyInstanceRecovery` (`409 recovery_not_ready`).
          */
         post: operations["cancelInstanceRecovery"];
         delete?: never;
@@ -2504,7 +2640,7 @@ export interface components {
          */
         VerificationTrigger: "MANUAL" | "SCHEDULED" | "AFTER_BACKUP";
         /**
-         * @description Verification Status
+         * @description Keep polling while PENDING or RUNNING. COMPLETED means the restore check succeeded. FAILED and CANCELED end the check without confirming that the backup can be restored.
          * @enum {string}
          */
         VerificationStatus: "PENDING" | "RUNNING" | "COMPLETED" | "FAILED" | "CANCELED";
@@ -2528,7 +2664,7 @@ export interface components {
             afterBackupKinds: components["schemas"]["PhysicalBackupKind"][];
             notificationTriggers: components["schemas"]["VerificationNotificationTrigger"][];
         };
-        /** @description What a manual verification restores: exactly one of a backup, logical or physical, and a WAL segment of a physical database. A WAL segment restores the database to the last transaction WAL holds up to the segment's end */
+        /** @description Supply `backupId` for a completed logical or physical backup. To restore through the last transaction available by the end of a WAL segment, supply only `walSegmentId` instead. */
         StartVerificationInput: {
             /** Format: uuid */
             backupId?: string;
@@ -2640,7 +2776,11 @@ export interface components {
             /** @description The token of a workspace invitation link, which the user accepts by signing up */
             invitationToken?: string;
         };
-        /** @description The credentials of a password sign-in */
+        /**
+         * @description - `400 human_verification_failed`: repeat the challenge.
+         *     - `401`: check for `email_not_found`, `password_incorrect` or `password_not_set`. A suffix such as `_google` suggests another sign-in method.
+         *     - `429 rate_limited`: wait before trying again.
+         */
         SignInRequest: {
             /** @description The address the user signs in with */
             email: string;
@@ -2705,14 +2845,14 @@ export interface components {
             /** @description The `after` of the next page, absent on the last page */
             nextCursor?: string;
         };
-        /** @description The answer of an identity provider's authorization page */
+        /** @description Disabled accounts return `403 user_deactivated` even with a valid provider code. */
         OAuthSignInRequest: {
             /** @description The authorization code the provider issued */
             code: string;
             /** @description The redirect URI the code was issued for */
             redirectUri: string;
         };
-        /** @description The session, or the pending sign-in that waits for the second factor */
+        /** @description A session or a pending second factor */
         SignInOutcome: components["schemas"]["SignInCompleted"] | components["schemas"]["SignInCodeRequired"] | components["schemas"]["SignInAuthenticatorCodeRequired"] | components["schemas"]["SignInAuthenticatorSetupRequired"];
         /** @description The user is signed in */
         SignInCompleted: {
@@ -2727,7 +2867,7 @@ export interface components {
              */
             userId: string;
         };
-        /** @description The password was correct, and a code went to the user's address */
+        /** @description Check your email for the sign-in code. */
         SignInCodeRequired: {
             /**
              * @description Always `CODE_REQUIRED` (enum property replaced by openapi-typescript)
@@ -2755,7 +2895,7 @@ export interface components {
              */
             pendingSignInId: string;
         };
-        /** @description The password was correct, and the instance requires an authenticator app the user has not connected yet; the user connects one before signing in */
+        /** @description Connect an authenticator app to finish signing in. */
         SignInAuthenticatorSetupRequired: {
             /**
              * @description Always `AUTHENTICATOR_SETUP_REQUIRED` (enum property replaced by openapi-typescript)
@@ -2787,7 +2927,7 @@ export interface components {
             /** @description Ten single-use codes that replace an app code, returned only in this response */
             recoveryCodes: string[];
         };
-        /** @description The code that completes a pending sign-in */
+        /** @description A wrong code returns `400 sign_in_code_incorrect`. Ten wrong app or recovery codes in an hour trigger `429 too_many_wrong_codes`. */
         VerifySignInCodeRequest: {
             /** @description The six digits from the message or the app, or an unused recovery code */
             code: string;
@@ -2814,7 +2954,7 @@ export interface components {
          * @example server-x64-docker
          */
         InstallationType: string;
-        /** @description What the sign-in page offers */
+        /** @description Available sign-in and registration options */
         SignInOptions: {
             installationType: components["schemas"]["InstallationType"];
             /** @description Whether the instance has a user; without one the page offers the first registration */
@@ -2850,7 +2990,7 @@ export interface components {
             /** @description How many recovery codes the user has not used yet; null without an app */
             unusedRecoveryCodeCount: number | null;
         };
-        /** @description A current second factor of the signed-in user */
+        /** @description A missing or incorrect code returns `400 second_factor_invalid`. Ten wrong codes in an hour trigger `429 too_many_wrong_codes`. */
         SecondFactorProof: {
             /** @description A current app code or an unused recovery code */
             code?: string;
@@ -3258,7 +3398,7 @@ export interface components {
             workspaceId: string;
             /**
              * Format: uuid
-             * @description A saved notifier of the workspace whose stored secrets fill the ones left out at its resource address
+             * @description Reuse omitted secrets from this notifier at the same address.
              */
             notifierId?: string;
             settings: components["schemas"]["NotifierSettings"];
@@ -3302,7 +3442,7 @@ export interface components {
          * @enum {string}
          */
         SmtpSecurity: "TLS" | "STARTTLS" | "NONE";
-        /** @description Messages of a Telegram bot */
+        /** @description Resend `botToken` if you change the Bot API URL, switch the proxy on or off, or supply a nonempty `proxyUrl`. Turning off the proxy clears its URL. */
         TelegramNotifierSettings: {
             /**
              * @description Always `TELEGRAM` (enum property replaced by openapi-typescript)
@@ -3411,7 +3551,7 @@ export interface components {
         WebhookHeader: {
             /** @description The name of the header, an RFC 9110 token: one or more ASCII letters, digits or the characters !#$%&'*+-.^_`|~. Any other name is refused with 400 */
             name: string;
-            /** @description The value; left out on a change at the same URL, it keeps the stored value of the header with this name */
+            /** @description At the same URL, omit `value` or send an empty string to reuse the value for this header name (case insensitive). Remove the header from the list to delete it. */
             value?: string;
         };
         /**
@@ -3486,7 +3626,7 @@ export interface components {
             workspaceId: string;
             /**
              * Format: uuid
-             * @description A saved storage of the workspace whose stored secrets fill the ones left out at its resource address
+             * @description Reuse omitted credentials from this storage at the same address.
              */
             storageId?: string;
             settings: components["schemas"]["StorageSettings"];
@@ -3520,7 +3660,7 @@ export interface components {
             /** @description The folder of the stored files relative to the data folder, absent to store them in the data folder itself. Segments are separated by `/` and hold Latin letters, digits, `.`, `_` and `-`. Fixed when the storage is created */
             subPath?: string;
         };
-        /** @description A bucket of Amazon S3 or of a service compatible with it */
+        /** @description Send both `s3AccessKey` and `s3SecretKey` on creation or when changing `s3Endpoint`. For a rename, omit both keys to keep them. Empty key strings at the same endpoint also reuse the saved values. */
         S3StorageSettings: {
             /** @description Irreversible COMPLIANCE days per new object on a lock-enabled bucket without a default. Omit to use bucket rules without checking a minimum. */
             objectLockDays?: number;
@@ -3531,13 +3671,19 @@ export interface components {
             type: "S3";
             /** @description The bucket */
             s3Bucket: string;
-            /** @description Omit or leave empty for discovery. With no endpoint, discovery uses https://s3.amazonaws.com and a supplied region selects https://s3.<region>.amazonaws.com. In that case the region must be a single DNS label of 1–63 ASCII letters or digits with internal hyphens allowed. Invalid labels produce a field error on `settings.s3Region`. */
+            /** @description Omit or leave empty to detect the region. Without a custom endpoint, use a single DNS label such as `us-east-1` (1–63 ASCII letters, digits or internal hyphens). */
             s3Region?: string;
             /** @description The access key ID */
             s3AccessKey?: string;
             /** @description The secret access key */
             s3SecretKey?: string;
-            /** @description Omit or leave empty for AWS. Supply a host with optional port and HTTP or HTTPS scheme (default HTTPS). User information, queries and fragments are forbidden, even when empty. A base path requires path-style addressing. Each segment must contain only ASCII letters, digits or `-._~` and cannot be empty, `.` or `..`. One trailing slash is optional. Changing the endpoint requires both keys again. Create, update and draft tests reject invalid addresses before contact with HTTP 400 `invalid_request` on `settings.s3Endpoint` or `settings.s3Region`, together with any missing key fields. An authorized saved test with a current revision returns HTTP 200 with `isConnected=false` for an invalid address without contacting the provider. */
+            /**
+             * @description Omit or leave empty for AWS. For other providers, enter the host and optional port. HTTPS is the default. HTTP is also supported.
+             *
+             *     - Leave out credentials, query strings and fragments.
+             *     - A base path requires path-style addressing. Use ASCII letters, digits or `-._~` in each segment. Empty segments, `.` and `..` are invalid. One trailing slash is allowed.
+             *     - Resend both keys when changing the endpoint.
+             */
             s3Endpoint?: string;
             /** @description The prefix of every stored object, fixed when the storage is created */
             s3Prefix?: string;
@@ -3709,7 +3855,7 @@ export interface components {
             /** @description Notifiers of the workspace that report the database's backups */
             notifierIds: string[];
         };
-        /** @description Settings that are not saved, to connect with */
+        /** @description These settings apply only to this request. */
         DatabaseSettingsTarget: {
             /**
              * Format: uuid
@@ -3718,7 +3864,7 @@ export interface components {
             workspaceId: string;
             /**
              * Format: uuid
-             * @description A saved database of the workspace whose stored secrets fill the ones left out at its resource address
+             * @description Reuse omitted credentials from this database at the same address.
              */
             databaseId?: string;
             settings: components["schemas"]["DatabaseSettings"];
@@ -3732,7 +3878,10 @@ export interface components {
             error?: string;
         };
         /**
-         * @description The class of a failed connection where the type tells it, absent for any other failure. DOCUMENTDB_COLLECTIONS means that the selected logical PostgreSQL database stores DocumentDB collections, which its backup cannot restore, so it must be added as MongoDB instead. NO_SLOT_WAL_LIMIT means that the source of a physical PostgreSQL database has no max_slot_wal_keep_size, so a replication slot left behind could fill its disk. The SQLite values name the step of a SQLite check that failed: HOST_PLATFORM_UNSUPPORTED for a server other than Linux on amd64 or arm64, READER_NOT_STARTED for a server that could not run the SQLite reader from the home directory, FILE_NOT_FOUND and FILE_NOT_READABLE for the database file, WAL_SHM_NOT_ACCESSIBLE for the `-wal` or `-shm` file of a WAL database the user cannot read, and NOT_SQLITE_DATABASE for a file that is not a SQLite 3 database. A Files test uses CONNECTION_FAILED and BAD_CREDENTIALS for the SSH sign-in, SFTP_UNAVAILABLE for a server that refuses the SFTP subsystem, and FILE_NOT_FOUND and FILE_NOT_READABLE for a listed path that is missing, cannot be read or listed, or is a socket, a FIFO or a device file
+         * @description - `DOCUMENTDB_COLLECTIONS`: add the source as MongoDB. Logical PostgreSQL backups cannot restore these collections.
+         *     - `NO_SLOT_WAL_LIMIT`: set `max_slot_wal_keep_size` to limit disk usage.
+         *     - SQLite: use Linux on amd64 or arm64. Check that the reader can run from the home directory and read the SQLite 3 file and any `-wal` and `-shm` files.
+         *     - Files: check SSH credentials, SFTP access and path permissions. Sockets, FIFOs and devices are unsupported.
          * @enum {string}
          */
         DatabaseConnectionFailure: "CONNECTION_FAILED" | "PG_HBA_NO_ENTRY" | "BAD_CREDENTIALS" | "NO_REPLICATION_PRIVILEGE" | "WAL_LEVEL_INVALID" | "NO_WAL_SENDERS" | "NO_REPLICATION_SLOTS" | "WAL_SUMMARY_DISABLED" | "CUSTOM_TABLESPACES" | "SYSTEM_IDENTIFIER_MISMATCH" | "NO_WAL_SWITCH_PRIVILEGE" | "NO_SLOT_WAL_LIMIT" | "PHYSICAL_REPLICATION_UNSUPPORTED" | "DOCUMENTDB_COLLECTIONS" | "HOST_PLATFORM_UNSUPPORTED" | "READER_NOT_STARTED" | "FILE_NOT_FOUND" | "FILE_NOT_READABLE" | "WAL_SHM_NOT_ACCESSIBLE" | "NOT_SQLITE_DATABASE" | "SFTP_UNAVAILABLE";
@@ -3783,7 +3932,7 @@ export interface components {
             /** @description Whether a replication-only user may force a WAL segment switch; always false for a read-only user */
             isForcedWalRotationAvailable: boolean;
         };
-        /** @description The settings of the database's type; `type` tells the types apart */
+        /** @description Use `type` to select the database engine and backup method. */
         DatabaseSettings: components["schemas"]["PostgresqlLogicalSettings"] | components["schemas"]["PostgresqlPhysicalSettings"] | components["schemas"]["MysqlSettings"] | components["schemas"]["MariadbSettings"] | components["schemas"]["MongodbSettings"] | components["schemas"]["SqliteSettings"] | components["schemas"]["FilesSettings"];
         /** @description The SSH bastion a database is reached through. When it is enabled, the host and the port of the database address it as the bastion sees it */
         SshTunnelSettings: {
@@ -3840,7 +3989,7 @@ export interface components {
             sshConnection: components["schemas"]["SshConnectionSettings"];
             /** @description Absolute paths of files or directories as the SSH user sees them, in the order they are archived. A path has no empty, `.` or `..` segment, no trailing `/` except `/` itself and no control character, lies neither in `/proc`, `/sys`, `/dev` or `/run` nor inside another listed path, and is not listed twice */
             paths: string[];
-            /** @description Patterns that leave entries below the paths out. A pattern without `/` matches a name at any depth; one that starts with `/` matches the whole path, segment by segment. `*` matches characters within a name, `?` one character, and `**` as a whole segment any number of segments. Matching is case-sensitive, and a pattern never leaves out a listed path. `[` and `\` are refused, and so is a pattern listed twice */
+            /** @description Case-sensitive exclusions apply below each listed path. A name without `/` matches at any depth. Start with `/` to match a full path. Use `*` within a name, `?` for one character and `**` for any number of path segments. Avoid duplicates, `[` and `\`. */
             exclusionPatterns: string[];
         };
         /**
@@ -3931,7 +4080,7 @@ export interface components {
          * @enum {string}
          */
         PostgresqlVersion: "12" | "13" | "14" | "15" | "16" | "17" | "18" | "19";
-        /** @description One PostgreSQL database backed up with pg_dump */
+        /** @description Use a PostgreSQL role that can dump all included table data with `pg_dump`. Validation rejects roles subject to row-level security on that data. */
         PostgresqlLogicalSettings: {
             /**
              * @description Always `POSTGRES_LOGICAL` (enum property replaced by openapi-typescript)
@@ -4034,7 +4183,7 @@ export interface components {
             /** @description Whether the connection is encrypted, without verifying the server certificate */
             isHttps: boolean;
             sshTunnel: components["schemas"]["SshTunnelSettings"];
-            /** @description The only tables and views the dump covers, matched by exact name, minus `excludeTables`. Empty or absent means the whole database, and an update without it clears the list. Procedures, functions and events are dumped for the whole database regardless. Every name must exist and be visible to the user, and a list whose names are all excluded is refused. A restore target ignores it. */
+            /** @description Use exact names of visible tables and views. `excludeTables` wins, but at least one listed name must remain. Omit or send `[]` to clear the filter. Procedures, functions and events are always included. Restore targets ignore this filter. */
             includeTables?: string[];
             /** @description The tables the dump leaves out */
             excludeTables: string[];
@@ -4067,7 +4216,7 @@ export interface components {
             /** @description Whether the connection is encrypted, without verifying the server certificate */
             isHttps: boolean;
             sshTunnel: components["schemas"]["SshTunnelSettings"];
-            /** @description The only tables and views the dump covers, matched by exact name, minus `excludeTables`. Empty or absent means the whole database, and an update without it clears the list. Procedures, functions and events are dumped for the whole database regardless. Every name must exist and be visible to the user, and a list whose names are all excluded is refused. A restore target ignores it. */
+            /** @description Use exact names of visible tables and views. `excludeTables` wins, but at least one listed name must remain. Omit or send `[]` to clear the filter. Procedures, functions and events are always included. Restore targets ignore this filter. */
             includeTables?: string[];
             /** @description The tables the dump leaves out */
             excludeTables: string[];
@@ -4229,7 +4378,10 @@ export interface components {
             excludedStorageIds: string[];
         };
         /**
-         * @description How well the instance is protected. `NOT_CONFIGURED` before any destination was selected, `INITIALIZING` until the first copy succeeds, `RESUMING` after destinations return following `STOPPED`, `PARTIAL` when some current destinations lack a fresh copy, `FAILED` when none has one, `OVERDUE` when a scheduled copy is more than 15 minutes late
+         * @description - `NOT_CONFIGURED`: no destination selected yet.
+         *     - `INITIALIZING` or `RESUMING`: waiting for the first successful copy after setup or restart of protection.
+         *     - `PARTIAL` or `FAILED`: some or all destinations lack a fresh copy.
+         *     - `OVERDUE`: a scheduled copy is more than 15 minutes late.
          * @enum {string}
          */
         InstanceBackupHealth: "NOT_CONFIGURED" | "INITIALIZING" | "HEALTHY" | "PARTIAL" | "FAILED" | "OVERDUE" | "STOPPED" | "RESUMING";
@@ -4487,7 +4639,7 @@ export interface components {
             expiresAt: string;
         };
         /**
-         * @description A step of root admin's onboarding. `LANGUAGE` asks to choose the interface language, `SETUP_CHOICE` completes only on continuing setup. Opening recovery leaves it pending. Completing a pending key before a pending choice returns 409. `MASTER_KEY` asks to save the master key, `SERVER_LOSS` explains recovery after the Databasus server is lost, and `CLOUD_LOSS` explains keeping backups in two clouds
+         * @description Complete `SETUP_CHOICE` only when continuing setup. Opening recovery leaves it pending. Save the master key before completing `MASTER_KEY`.
          * @enum {string}
          */
         OnboardingStep: "LANGUAGE" | "SETUP_CHOICE" | "MASTER_KEY" | "SERVER_LOSS" | "CLOUD_LOSS";
@@ -4573,7 +4725,7 @@ export interface components {
          * @enum {string}
          */
         StorageType: "LOCAL" | "S3" | "NAS" | "AZURE_BLOB" | "FTP" | "SFTP";
-        /** @description An error in the RFC 9457 format. The client chooses its text by `code` */
+        /** @description Branch on `code`. For `invalid_request`, check `errors` for field corrections when present. Use `detail` for diagnostics. A 401 `unauthenticated` requires a valid credential. A 403 `permission_denied` means the caller lacks permission. A 404 `not_found` can also mean the caller cannot see the workspace. */
         Problem: {
             /** @description A URI that identifies the kind of error */
             type: string;
@@ -4691,11 +4843,11 @@ export interface components {
             /** @description Up to 10 newest runs of lost WAL segments that are continuous on one timeline, newest first, each from the receive time of its first segment to that of its last; empty for a logical config */
             lostWalTimeRanges: components["schemas"]["WalStreamTimeRange"][];
         };
-        /** @description The editable fields of a backup config */
+        /** @description Match the database's backup method and physical backup type. A mismatch returns `400 invalid_request`. */
         BackupConfigInput: {
             /** @description Whether backups run on the schedule */
             isBackupsEnabled: boolean;
-            /** @description Storages of the database's workspace in list order, each at most once; the first is the primary storage. Empty to name none. */
+            /** @description Storages of the database's workspace in list order, each at most once; the first is the primary storage. An empty list keeps existing copies. A later nonempty list can delete them. See `updateBackupConfig` before switching destinations. */
             storages: components["schemas"]["BackupConfigStorageInput"][];
             encryption: components["schemas"]["BackupEncryption"];
             settings: components["schemas"]["BackupSettings"];
@@ -4767,7 +4919,7 @@ export interface components {
          * @enum {string}
          */
         ScheduleType: "HOURLY" | "DAILY" | "WEEKLY" | "MONTHLY" | "CRON";
-        /** @description Which logical backups are kept. `policy` picks the rule; the fields of the other rules keep their saved values. GFS selects successful backups using UTC calendar periods anchored to the creation time of the newest successful backup. Weeks start on Monday. Hourly and daily counts include the current period; weekly, monthly and yearly counts reserve completed periods and also protect the current period's newest successful candidate. A backup can represent several levels without duplicate files. A zero count disables its level and candidate. Empty periods are not filled with older backups. */
+        /** @description `policy` selects the active rule. Other settings are retained. GFS counts UTC periods from the latest successful backup. Weeks start on Monday. Zero disables a level. Empty periods stay empty. One backup can satisfy several levels. */
         LogicalRetention: {
             policy: components["schemas"]["LogicalRetentionPolicy"];
             period: components["schemas"]["RetentionPeriod"];
@@ -4794,7 +4946,7 @@ export interface components {
          * @enum {string}
          */
         RetentionPeriod: "DAY" | "WEEK" | "MONTH" | "THREE_MONTHS" | "SIX_MONTHS" | "YEAR" | "TWO_YEARS" | "THREE_YEARS" | "FOUR_YEARS" | "FIVE_YEARS" | "FOREVER";
-        /** @description Which physical backups are kept */
+        /** @description Keep chains to preserve incremental backups. Keeping a full backup alone does not protect its incrementals or WAL. */
         PhysicalRetention: {
             policy: components["schemas"]["PhysicalRetentionPolicy"];
             /** @description How many of the newest chains, a full backup with its incrementals, are kept; greater than 0 with `CHAINS` and `CHAINS_AND_FULL_BACKUPS`, and 0 with `FULL_BACKUPS` */
@@ -4807,7 +4959,7 @@ export interface components {
          * @enum {string}
          */
         PhysicalRetentionPolicy: "CHAINS" | "FULL_BACKUPS" | "CHAINS_AND_FULL_BACKUPS";
-        /** @description Which full backups are kept. GFS selects successful full backups using UTC calendar periods anchored to the creation time of the newest successful full backup. Weeks start on Monday. Hourly and daily counts include the current period; weekly, monthly and yearly counts reserve completed periods and also protect the current period's newest successful candidate. One full backup can represent several levels. This selection does not preserve its incrementals or WAL. A zero count disables its level and candidate. Empty periods are not filled with older full backups. */
+        /** @description Keeping a full backup alone does not preserve its incrementals or WAL. GFS counts UTC periods from the latest successful full backup. Weeks start on Monday. Zero disables a level. Empty periods stay empty. One backup can satisfy several levels. */
         FullBackupsRetention: {
             policy: components["schemas"]["FullBackupsRetentionPolicy"];
             /** @description How many of the newest full backups `LAST_N` keeps; 0 with `GFS` */
@@ -4893,7 +5045,7 @@ export interface components {
              * @description The expiry time, 15 minutes after issue
              */
             expiresAt: string;
-            /** @description The major of the source cluster the restore set comes from, which the restore runs */
+            /** @description Use this PostgreSQL major version for recovery. */
             postgresqlVersion: components["schemas"]["PostgresqlVersion"];
         };
         /** @description physical backup page */
@@ -4916,7 +5068,7 @@ export interface components {
              */
             id: string;
             type: components["schemas"]["PhysicalBackupListRowType"];
-            /** @description The copies of the row in the order of the config's current list, then the others. A completed full or incremental backup lists its copies; a WAL range lists one entry per storage of the current list, folded over its segments: `FAILING` when a copy of any segment fails, otherwise `PENDING` when any waits, otherwise `STORED`. Running, failed and canceled backups list none. */
+            /** @description Configured destinations come first, in order. Only completed backups list copies. For a WAL range, each configured destination shows `FAILING` if any segment failed, `PENDING` if any are still waiting, otherwise `STORED`. */
             copies: components["schemas"]["PhysicalBackupCopy"][];
             status: components["schemas"]["PhysicalBackupStatus"];
             /** @description timeline id */
@@ -4980,7 +5132,7 @@ export interface components {
          * @enum {string}
          */
         PhysicalBackupCopyStatus: "PENDING" | "STORED" | "FAILING";
-        /** @description wal stream current */
+        /** @description Latest measurements for the source, receiver and WAL archive */
         WalStreamCurrent: {
             /**
              * Format: date-time
@@ -5050,17 +5202,17 @@ export interface components {
             slotExtraWalSince: string | null;
             /**
              * Format: int64
-             * @description slot lag bytes
+             * @description WAL the replication slot retains on the source for Databasus
              */
             slotLagBytes: number | null;
             /**
              * Format: int64
-             * @description slot safe wal size bytes
+             * @description Additional WAL the source can write before the slot risks losing required WAL
              */
             slotSafeWalSizeBytes: number | null;
             /**
              * Format: int64
-             * @description unarchived wal bytes
+             * @description WAL still to receive plus WAL buffered locally awaiting storage
              */
             unarchivedWalBytes: number | null;
             /**
@@ -5070,12 +5222,12 @@ export interface components {
             archiveStalledSince: string | null;
             /**
              * Format: int64
-             * @description local queue bytes
+             * @description WAL buffered locally for upload
              */
             localQueueBytes: number;
             /**
              * Format: int64
-             * @description local queue pause bytes
+             * @description Local buffer size at which the receiver pauses
              */
             localQueuePauseBytes: number;
             /** @description receiver restarts */
@@ -5102,7 +5254,7 @@ export interface components {
          * @enum {string}
          */
         WalStreamHealthLevel: "NOT_STREAMING" | "COLLECTING_DATA" | "BROKEN" | "NEEDS_ATTENTION" | "HEALTHY";
-        /** @description wal stream keeping up */
+        /** @description Whether archiving keeps pace with WAL generation on the source */
         WalStreamKeepingUp: {
             state: components["schemas"]["WalStreamKeepingUpState"];
             /**
@@ -5117,22 +5269,22 @@ export interface components {
             archiveBytesPerSecond: number | null;
             /**
              * Format: int64
-             * @description unarchived wal bytes
+             * @description WAL still to receive plus WAL buffered locally awaiting storage
              */
             unarchivedWalBytes: number | null;
             /**
              * Format: double
-             * @description unarchived wal change bytes per second
+             * @description Growth rate of the archive backlog. Negative values mean it is shrinking.
              */
             unarchivedWalChangeBytesPerSecond: number | null;
             /**
              * Format: int64
-             * @description slot lag bytes
+             * @description WAL the replication slot retains on the source for Databasus
              */
             slotLagBytes: number | null;
             /**
              * Format: double
-             * @description slot lag change bytes per second
+             * @description Growth rate of replication slot lag. Negative values mean it is shrinking.
              */
             slotLagChangeBytesPerSecond: number | null;
             /**
@@ -5213,7 +5365,7 @@ export interface components {
          * @enum {string}
          */
         WalStreamReasonLevel: "BROKEN" | "NEEDS_ATTENTION" | "INFO";
-        /** @description wal stream series */
+        /** @description WAL measurements grouped into intervals of `bucketSeconds` seconds */
         WalStreamSeries: {
             period: components["schemas"]["WalStreamStatisticsPeriod"];
             /**
@@ -5234,7 +5386,7 @@ export interface components {
             /** @description points */
             points: components["schemas"]["WalStreamSeriesPoint"][];
         };
-        /** @description wal stream series point */
+        /** @description Rates and peak values for one interval starting at `startedAt` */
         WalStreamSeriesPoint: {
             /**
              * Format: date-time
@@ -5258,12 +5410,12 @@ export interface components {
             archivedStoredBytesPerSecond: number | null;
             /**
              * Format: int64
-             * @description max slot lag bytes
+             * @description Peak replication slot lag on the source during this interval
              */
             maxSlotLagBytes: number | null;
             /**
              * Format: int64
-             * @description max unarchived wal bytes
+             * @description Peak total WAL awaiting receipt or storage during this interval
              */
             maxUnarchivedWalBytes: number | null;
             /**
@@ -5273,7 +5425,7 @@ export interface components {
             maxLocalQueueBytes: number | null;
             /**
              * Format: int64
-             * @description local queue pause bytes
+             * @description Local buffer size at which the receiver pauses
              */
             localQueuePauseBytes: number | null;
             /** @description restarts */
@@ -5326,7 +5478,7 @@ export interface components {
          * @enum {string}
          */
         WalStreamStreamerState: "RUNNING" | "NOT_RUNNING" | "NOT_STARTED";
-        /** @description wal stream live values */
+        /** @description Live WAL positions and backlog at the source and on the receiver */
         WalStreamLiveValues: {
             /**
              * Format: date-time
@@ -5346,12 +5498,12 @@ export interface components {
             slotWalStatus: string | null;
             /**
              * Format: int64
-             * @description slot lag bytes
+             * @description WAL the replication slot retains on the source for Databasus
              */
             slotLagBytes: number | null;
             /**
              * Format: int64
-             * @description slot safe wal size bytes
+             * @description Additional WAL the source can write before the slot risks losing required WAL
              */
             slotSafeWalSizeBytes: number | null;
             /** @description archive progress lsn */
@@ -5363,17 +5515,17 @@ export interface components {
             lastArchivedWalAt: string | null;
             /**
              * Format: int64
-             * @description unarchived wal bytes
+             * @description WAL still to receive plus WAL buffered locally awaiting storage
              */
             unarchivedWalBytes: number | null;
             /**
              * Format: int64
-             * @description local queue bytes
+             * @description WAL buffered locally for upload
              */
             localQueueBytes: number;
             /**
              * Format: int64
-             * @description local queue pause bytes
+             * @description Local buffer size at which the receiver pauses
              */
             localQueuePauseBytes: number;
             /** @description is receiver running */
@@ -5436,11 +5588,13 @@ export interface components {
             to: string;
         };
         /**
-         * @description The requested kind, or AUTO for the scheduler choice
+         * @description - `AUTO`: take an incremental backup if possible, otherwise a full backup.
+         *     - `FULL`: back up the entire cluster.
+         *     - `INCREMENTAL`: back up changes since the previous backup. Without a usable base, this returns `409 no_extendable_chain`.
          * @enum {string}
          */
         PhysicalBackupStartKind: "AUTO" | "FULL" | "INCREMENTAL";
-        /** @description A request for the scheduler to start a physical backup */
+        /** @description Use `AUTO` unless you need a specific backup type. */
         PhysicalBackupStart: {
             /**
              * Format: uuid
@@ -5449,7 +5603,7 @@ export interface components {
             databaseId: string;
             kind: components["schemas"]["PhysicalBackupStartKind"];
         };
-        /** @description A database restored to a target time or its latest restorable moment */
+        /** @description On timelines above 1, replaying archived WAL requires timeline history in the selected storage. Without it, recovery stops at the latest included backup. You can still restore a specific backup. */
         PhysicalPointInTimeRestoreTokenCreate: {
             /**
              * @description Restore a database to a point in time (enum property replaced by openapi-typescript)
@@ -5483,7 +5637,7 @@ export interface components {
         /** @description What the restore token opens */
         PhysicalRestoreTokenCreate: components["schemas"]["PhysicalPointInTimeRestoreTokenCreate"] | components["schemas"]["PhysicalBackupRestoreTokenCreate"];
         /**
-         * @description Where a logical backup is in its life
+         * @description Current backup status
          * @enum {string}
          */
         LogicalBackupStatus: "IN_PROGRESS" | "COMPLETED" | "FAILED" | "CANCELED";
@@ -5587,7 +5741,7 @@ export interface components {
             expiresAt: string;
         };
         /**
-         * @description Where a restore is in its life
+         * @description Current restore status
          * @enum {string}
          */
         RestoreStatus: "IN_PROGRESS" | "COMPLETED" | "FAILED" | "CANCELED";
@@ -5744,7 +5898,7 @@ export interface components {
         };
     };
     responses: {
-        /** @description An error in the RFC 9457 format */
+        /** @description See `code` and `detail`. */
         Problem: {
             headers: {
                 [name: string]: unknown;
@@ -5832,14 +5986,14 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description The new account and the answer to the human-verification challenge. */
+        /** @description Include the human verification token if required. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SignUpRequest"];
             };
         };
         responses: {
-            /** @description The user exists and is signed in */
+            /** @description Account created and session cookie set */
             201: {
                 headers: {
                     /** @description The session cookie `databasus_session`: `HttpOnly`, `SameSite=Strict`, `Path=/api`, a `Max-Age` of 400 days, and `Secure` when the browser reached the instance over HTTPS */
@@ -5894,14 +6048,14 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description The name and the email address the user keeps after the change. */
+        /** @description Send both fields, including any unchanged value. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["UserUpdate"];
             };
         };
         responses: {
-            /** @description The user after the change */
+            /** @description Updated profile */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -5934,7 +6088,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The password is changed, and every session of the user has ended */
+            /** @description Password changed */
             204: {
                 headers: {
                     /** @description The deletion of the session cookie `databasus_session` */
@@ -6046,14 +6200,14 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description A current second factor, required when the user already has an app. */
+        /** @description To replace an app, send its current code or an unused recovery code. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SecondFactorProof"];
             };
         };
         responses: {
-            /** @description The started setup with its secret */
+            /** @description Save the secret or `otpauth://` URI now. Both appear only once. */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -6081,14 +6235,14 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description The code from the new app. */
+        /** @description Send a code from the new app. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["AuthenticatorAppCode"];
             };
         };
         responses: {
-            /** @description The app is connected */
+            /** @description Save the ten new recovery codes now. They appear only once. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -6114,7 +6268,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description A current second factor. */
+        /** @description Send a current app code or an unused recovery code. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SecondFactorProof"];
@@ -6148,14 +6302,14 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description A current second factor. */
+        /** @description Send a current app code or an unused recovery code. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SecondFactorProof"];
             };
         };
         responses: {
-            /** @description The new recovery codes */
+            /** @description Save the ten new codes now. They appear only once. */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -6237,7 +6391,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description The name to display in the profile. */
+        /** @description Choose a nonblank name you can recognize later. */
         requestBody: {
             content: {
                 "application/json": {
@@ -6247,7 +6401,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The token and its secret, disclosed once */
+            /** @description Save the secret now. You cannot retrieve it later. */
             201: {
                 headers: {
                     /** @description Prevents caching of the secret */
@@ -6326,14 +6480,14 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description The credentials and the answer to the human-verification challenge. */
+        /** @description Include the human verification token if required. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SignInRequest"];
             };
         };
         responses: {
-            /** @description The session, or the pending sign-in that waits for the second factor */
+            /** @description Sign-in result and any required next step */
             200: {
                 headers: {
                     /** @description The session cookie `databasus_session` when the outcome is `COMPLETED`, with the attributes of every sign-in; absent while a second factor is pending */
@@ -6405,7 +6559,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description The authorization code and the redirect URI it was issued for. */
+        /** @description Send the code and its original redirect URI. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["OAuthSignInRequest"];
@@ -6436,7 +6590,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description The authorization code and the redirect URI it was issued for. */
+        /** @description Send the code and its original redirect URI. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["OAuthSignInRequest"];
@@ -6467,7 +6621,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description The address and the answer to the human-verification challenge. */
+        /** @description Include the human verification token if required. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["PasswordResetRequest"];
@@ -6540,7 +6694,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description Every instance setting; settings left as they were stay unchanged. */
+        /** @description Send all settings, including unchanged values. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["InstanceSettingsUpdate"];
@@ -6571,7 +6725,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The test email that was attempted */
+            /** @description Check `isDelivered` even on HTTP 201. For failures, read `failureDetail`. */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -6597,7 +6751,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description The code from the email and the answer to the human-verification challenge. */
+        /** @description Use the method requested by `signIn`. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["VerifySignInCodeRequest"];
@@ -6631,14 +6785,14 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description The answer to the human-verification challenge. */
+        /** @description Include the human verification token if required. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ResendSignInCodeRequest"];
             };
         };
         responses: {
-            /** @description The pending sign-in that the new code completes */
+            /** @description New pending sign-in */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -6665,14 +6819,14 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description The code from the new app and the answer to the human-verification challenge. */
+        /** @description Include the human verification token if required. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["VerifySignInCodeRequest"];
             };
         };
         responses: {
-            /** @description The app is connected and the user is signed in */
+            /** @description Session cookie set. Save the ten recovery codes now. They appear only once. */
             200: {
                 headers: {
                     /** @description The session cookie `databasus_session`: `HttpOnly`, `SameSite=Strict`, `Path=/api`, a `Max-Age` of 400 days, and `Secure` when the browser reached the instance over HTTPS */
@@ -6804,7 +6958,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description The editable fields of the workspace. */
+        /** @description New workspace name */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["WorkspaceUpdate"];
@@ -7047,14 +7201,14 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description The workspace, the role and the temporary name of the invited person. */
+        /** @description To send email, configure a mail server (`email_not_configured`) and `DATABASUS_URL` (`public_url_not_configured`). Check `emailDelivery` afterward. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["WorkspaceInvitationCreation"];
             };
         };
         responses: {
-            /** @description The invitation with the token of its link */
+            /** @description Build `<origin>/invite#<token>` now. The token appears only once. */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -7104,7 +7258,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description The token of the link. */
+        /** @description Send the token after `#` in the request body. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["WorkspaceInvitationCheckRequest"];
@@ -7197,14 +7351,14 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description The notifier to create, with every secret its provider needs. */
+        /** @description Include all credentials required by the channel. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["NotifierCreate"];
             };
         };
         responses: {
-            /** @description The notifier as it was saved, without its secrets */
+            /** @description Saved notifier without secrets */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -7257,14 +7411,14 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description The editable fields of the notifier. */
+        /** @description Send the name and channel settings. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["NotifierUpdate"];
             };
         };
         responses: {
-            /** @description The notifier after the change, without its secrets */
+            /** @description Updated notifier without secrets */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -7319,7 +7473,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Whether the test message was delivered */
+            /** @description Check `isDelivered` and `error` even on HTTP 200. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -7345,7 +7499,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description The workspace the notifier moves to. */
+        /** @description Destination workspace */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["NotifierTransfer"];
@@ -7374,14 +7528,14 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description The settings to test. */
+        /** @description Use `notifierId` from this workspace to reuse secrets. Resend credentials for a new address, as in `updateNotifier`. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["NotifierSettingsTest"];
             };
         };
         responses: {
-            /** @description Whether the test message was delivered */
+            /** @description Check `isDelivered` and `error` even on HTTP 200. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -7436,14 +7590,14 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description The storage to create, with every secret its provider needs. */
+        /** @description Include all credentials required by the provider. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["StorageCreate"];
             };
         };
         responses: {
-            /** @description The storage as it was saved, without its secrets */
+            /** @description Saved storage without secrets */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -7496,14 +7650,14 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description The editable fields of the storage. */
+        /** @description Changing the address removes unused secrets. SFTP also removes credentials excluded from `authMethods`. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["StorageUpdate"];
             };
         };
         responses: {
-            /** @description The storage after the change, without its secrets */
+            /** @description Updated storage without secrets */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -7522,7 +7676,7 @@ export interface operations {
     deleteStorage: {
         parameters: {
             query?: {
-                /** @description Explicitly abandon all outstanding automatic file cleanup for this storage */
+                /** @description Stop automatic cleanup permanently. You must delete any remaining files yourself. */
                 shouldAbandonCleanup?: boolean;
             };
             header?: never;
@@ -7561,7 +7715,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The catalog-recorded backup usage */
+            /** @description Recorded usage can differ from the provider's total. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -7581,7 +7735,7 @@ export interface operations {
     testStorage: {
         parameters: {
             query?: {
-                /** @description Required for saved S3 tests. Missing values return 400 invalid_request and stale values return 409 storage_test_changed before any provider call. */
+                /** @description Required for S3. Use the latest value from `getStorage`. */
                 probeRevision?: string;
             };
             header?: never;
@@ -7593,7 +7747,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Whether the storage could be reached and written */
+            /** @description Check `isConnected` even on HTTP 200. If false, inspect `error`, `failureCode` and `multipartStage` when present. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -7619,7 +7773,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description The workspace the storage moves to. */
+        /** @description Destination workspace */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["StorageTransfer"];
@@ -7648,14 +7802,14 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description The settings to test. */
+        /** @description For a new address, resend credentials as in `updateStorage`. SFTP uses only the selected `authMethods`. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["StorageSettingsTest"];
             };
         };
         responses: {
-            /** @description Whether the storage could be reached and written */
+            /** @description Check `isConnected` and `error` even on HTTP 200. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -7815,14 +7969,14 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description The database to create, with every secret its type needs. */
+        /** @description Include required credentials and only notifiers from this workspace. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["DatabaseCreate"];
             };
         };
         responses: {
-            /** @description The database as it was saved, without its secrets */
+            /** @description Saved database with detected settings and no secrets */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -7875,14 +8029,14 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description The editable fields of the database. */
+        /** @description Keep the database type. Even a rename requires a successful connection check and, for physical PostgreSQL, a slot WAL limit. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["DatabaseUpdate"];
             };
         };
         responses: {
-            /** @description The database after the change, without its secrets */
+            /** @description Updated database without secrets */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -7937,7 +8091,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The copy, without its secrets */
+            /** @description New configuration named after the original with ` (Copy)` appended */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -7965,7 +8119,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Whether the database could be connected to */
+            /** @description Check `isConnected` even on HTTP 200. For failures, inspect `reason` and `error`. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -7987,14 +8141,14 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description The settings to test. */
+        /** @description Connection settings to test without saving */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["DatabaseSettingsTarget"];
             };
         };
         responses: {
-            /** @description Whether the database could be connected to */
+            /** @description Check `isConnected` even on HTTP 200. For failures, inspect `reason` and `error`. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -8017,14 +8171,14 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description The settings to scan. */
+        /** @description Use Files settings. The credential rules of `testDatabaseSettings` apply. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["DatabaseSettingsTarget"];
             };
         };
         responses: {
-            /** @description The scan has started */
+            /** @description Scan is `RUNNING`. Poll `getFileScan` for results. */
             202: {
                 headers: {
                     [name: string]: unknown;
@@ -8101,14 +8255,14 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description The settings to connect with. */
+        /** @description Requires `WORKSPACE_MEMBER` or higher. Use the same credentials as `testDatabaseSettings`. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["DatabaseSettingsTarget"];
             };
         };
         responses: {
-            /** @description Whether a limited user is advisable, and why */
+            /** @description Recommendation and excess privileges */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -8131,14 +8285,14 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description The settings to connect with. */
+        /** @description Requires `WORKSPACE_MEMBER` or higher. Use the same credentials as `testDatabaseSettings`. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["DatabaseSettingsTarget"];
             };
         };
         responses: {
-            /** @description The created user with its password */
+            /** @description Save the generated username and password now. The password appears only once. */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -8162,14 +8316,14 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description The settings to connect with. */
+        /** @description Use physical PostgreSQL settings with the same credentials as `testDatabaseSettings`. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["DatabaseSettingsTarget"];
             };
         };
         responses: {
-            /** @description The source's slot WAL limit and the limit Databasus proposes */
+            /** @description Current and proposed limits and whether the user can apply the change */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -8192,14 +8346,14 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description The settings to connect with. */
+        /** @description Requires `WORKSPACE_MEMBER` or higher. Use the same settings as `checkSlotWalLimit`. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["DatabaseSettingsTarget"];
             };
         };
         responses: {
-            /** @description The slot WAL limit the source has now */
+            /** @description Effective slot WAL limit */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -8226,7 +8380,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description The target workspace and what happens to the storage and the notifiers. */
+        /** @description Choose the destination workspace and how to handle storage and notifiers. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["DatabaseTransfer"];
@@ -8251,9 +8405,9 @@ export interface operations {
     listBackupConfigs: {
         parameters: {
             query?: {
-                /** @description The workspace whose databases' configs to list */
+                /** @description Filter by workspace */
                 workspaceId?: string;
-                /** @description The storage whose configs to list, the ones whose storage list holds it */
+                /** @description Filter by storage */
                 storageId?: string;
                 /** @description The largest number of configs on the page */
                 limit?: number;
@@ -8318,14 +8472,14 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description The editable fields of the config. */
+        /** @description Requires `WORKSPACE_MEMBER` or higher. Logical restores, logical backups writing to A and physical restore downloads can block removal (`409 in_use`). */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["BackupConfigInput"];
             };
         };
         responses: {
-            /** @description The config as it was saved */
+            /** @description Settings saved. Copying and cleanup continue in the background. Physical backup and WAL writes to removed destinations stop. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -8394,7 +8548,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description List the physical backups of a database */
+            /** @description One page of results and total storage usage across all pages and filters */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -8416,14 +8570,14 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description The request to apply */
+        /** @description Enable backups and select at least one storage first. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["PhysicalBackupStart"];
             };
         };
         responses: {
-            /** @description Request a physical backup */
+            /** @description Empty response. Check progress with `GET /physical-backups?databaseId={databaseId}`. */
             202: {
                 headers: {
                     [name: string]: unknown;
@@ -8450,7 +8604,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Delete a physical backup and its descendants */
+            /** @description Backup and dependent incrementals deleted */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -8477,7 +8631,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The backup in its final status */
+            /** @description The status is `CANCELED`. The backup process stops shortly afterward. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -8501,14 +8655,14 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description The request to apply */
+        /** @description Choose a backup, a recovery time or the latest available point. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["PhysicalRestoreTokenCreate"];
             };
         };
         responses: {
-            /** @description Issue a token for one physical restore set */
+            /** @description A single-use token valid for 15 minutes */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -8536,7 +8690,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Download a physical restore set */
+            /** @description Archive streamed without HTTP gzip. `Content-Length` may be absent. */
             200: {
                 headers: {
                     /** @description The archive or script file name */
@@ -8563,7 +8717,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Get the physical recovery script */
+            /** @description Recovery script */
             200: {
                 headers: {
                     /** @description The archive or script file name */
@@ -8589,7 +8743,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Read the current values of a WAL stream */
+            /** @description Latest measurements from the WAL streamer */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -8619,7 +8773,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Read the statistics of a WAL stream */
+            /** @description Stream health, throughput and recovery points */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -8683,7 +8837,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The backup started */
+            /** @description The backup is `IN_PROGRESS`. Poll `GET /logical-backups/{backupId}` for completion. */
             202: {
                 headers: {
                     [name: string]: unknown;
@@ -8798,7 +8952,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The decrypted backup file */
+            /** @description Decrypted file with the exact download size in `Content-Length`. SQLite downloads as an uncompressed `.db` file and Files as `.tar.gz`. No HTTP gzip is applied. */
             200: {
                 headers: {
                     /** @description The file name of the backup */
@@ -8830,7 +8984,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The issued token */
+            /** @description A single-use token valid for five minutes */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -8884,14 +9038,14 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description The backup and the target to restore it into. */
+        /** @description Choose a completed backup and a compatible target running the same engine. Target credentials are never saved. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["RestoreStart"];
             };
         };
         responses: {
-            /** @description The restore started */
+            /** @description The restore is `IN_PROGRESS`. Poll `GET /restores/{restoreId}` for completion. */
             202: {
                 headers: {
                     [name: string]: unknown;
@@ -8973,7 +9127,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Read the number of verification agents */
+            /** @description Agent count without agent details */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -9002,7 +9156,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description List verification agents */
+            /** @description One page of agents */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -9024,14 +9178,14 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description The editable fields for this operation */
+        /** @description A name for the new agent */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["VerificationAgentInput"];
             };
         };
         responses: {
-            /** @description Create a verification agent */
+            /** @description Agent and token. Save the token now. It appears only once. */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -9058,7 +9212,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Rotate a verification agent token */
+            /** @description New token, shown only once */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -9086,7 +9240,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Delete a verification agent */
+            /** @description Agent deleted */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -9112,7 +9266,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Read the verification config */
+            /** @description Current settings for this database */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -9138,14 +9292,14 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description The editable fields for this operation */
+        /** @description For physical backups, select which backup types trigger checks after completion. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["VerificationConfigInput"];
             };
         };
         responses: {
-            /** @description Save the verification config */
+            /** @description Saved verification settings */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -9177,7 +9331,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description List the verifications of a database */
+            /** @description One page of checks for this database */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -9200,14 +9354,14 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description The editable fields for this operation */
+        /** @description Send exactly one ID: `backupId` for a logical or physical backup, or `walSegmentId` for a physical recovery point. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["StartVerificationInput"];
             };
         };
         responses: {
-            /** @description Start a manual backup verification */
+            /** @description `PENDING` until an agent picks it up. Poll `GET /verifications/{verificationId}` using the returned `id`. */
             202: {
                 headers: {
                     [name: string]: unknown;
@@ -9236,7 +9390,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Cancel a pending or running verification */
+            /** @description Canceled check */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -9265,7 +9419,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Read a verification with table counts */
+            /** @description Verification details and table counts */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -9293,7 +9447,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The healthcheck config of the database */
+            /** @description Current settings for this database */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -9319,14 +9473,14 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description All editable healthcheck settings */
+        /** @description Send all settings, including unchanged values. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["HealthcheckConfigInput"];
             };
         };
         responses: {
-            /** @description The healthcheck config of the database */
+            /** @description Saved availability check settings */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -9406,7 +9560,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description Every Databasus backup setting. */
+        /** @description Send both lists. With `shouldBackUpEveryStorage` enabled, `excludedStorageIds` lists exceptions. Otherwise only `selectedStorageIds` receive backups. Use existing IDs without duplicates. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["InstanceBackupSettings"];
@@ -9468,7 +9622,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description One page of choices */
+            /** @description Available destinations without provider settings or secrets */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -9521,7 +9675,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The backup in progress */
+            /** @description Backup started. Poll `getInstanceBackup` for progress. */
             202: {
                 headers: {
                     [name: string]: unknown;
@@ -9582,7 +9736,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The issued token */
+            /** @description A single-use token valid for five minutes */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -9611,7 +9765,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The encrypted Databasus backup file */
+            /** @description Encrypted archive without HTTP gzip */
             200: {
                 headers: {
                     /** @description The file name of the Databasus backup */
@@ -9639,7 +9793,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The method of the confirmation, and the emailed code's expiry when one was sent */
+            /** @description Confirmation method and email code expiry, if applicable */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -9662,14 +9816,14 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description The confirmation code, when the instance requires two-factor sign-in. */
+        /** @description If two-factor sign-in is required, use an app or recovery code, or the email code from `requestMasterKeyConfirmation` with the same session or token. Otherwise omit `code`. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["MasterKeyExportCreate"];
             };
         };
         responses: {
-            /** @description The single-use download token */
+            /** @description Single-use token shown only once */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -9697,7 +9851,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The master key file */
+            /** @description Original key bytes as an attachment with `Cache-Control: no-store` and no HTTP gzip */
             200: {
                 headers: {
                     /** @description The file name of the master key */
@@ -9725,7 +9879,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description The completion. */
+        /** @description Confirm the completed step. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["OnboardingStepCompletion"];
@@ -9755,14 +9909,14 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description The archive file and the source master key. */
+        /** @description Multipart fields: `archive` (10 GiB default limit, `413 archive_too_large`) and `masterKey` (up to 64 KiB of exact UTF-8 text, including whitespace). */
         requestBody: {
             content: {
                 "multipart/form-data": components["schemas"]["InstanceRecoveryUpload"];
             };
         };
         responses: {
-            /** @description The recovery being validated */
+            /** @description Poll `getInstanceRecovery` until `READY`. A prepared recovery expires after one hour. */
             202: {
                 headers: {
                     [name: string]: unknown;
@@ -9819,7 +9973,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The method of the confirmation, and the emailed code's expiry when one was sent */
+            /** @description Confirmation method and email code expiry, if applicable */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -9847,14 +10001,14 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description The replacement confirmation and, with two-factor sign-in, the confirmation code. */
+        /** @description Set `isReplacementConfirmed` to `true`. If required, use an app or recovery code, or the email code for this recovery with the same session or token (`400 identity_proof_invalid`). */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["InstanceRecoveryApply"];
             };
         };
         responses: {
-            /** @description The recovery being applied */
+            /** @description Replacement accepted. Repeating the request returns the current state without applying twice. */
             202: {
                 headers: {
                     [name: string]: unknown;
@@ -9884,7 +10038,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The cancelled recovery */
+            /** @description Recovery status is `CANCELLED` */
             200: {
                 headers: {
                     [name: string]: unknown;

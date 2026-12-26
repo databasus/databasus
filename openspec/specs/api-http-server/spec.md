@@ -43,9 +43,9 @@ The HTTP server SHALL NOT end a response because a fixed time has passed since t
 - **WHEN** a user downloads a backup whose transfer takes longer than 130 seconds
 - **THEN** the download completes
 
-### Requirement: The application serves no API documentation interface
+### Requirement: Legacy Swagger paths remain unavailable
 
-The application SHALL NOT serve an API documentation interface (Swagger UI) or the API description that interface was built from, in any mode: neither with `ENV_MODE=production` nor with `ENV_MODE=development`. Requests to the former paths of the interface and of the description SHALL get the same `404` `Problem` response with `code` `not_found` as any unknown path under `/api/`. The description was built from code comments the compiler does not check, and it described neither errors nor authentication. A published map of every operation also makes weak spots easier to find and is of no use to the user of an installed instance.
+The application SHALL NOT serve Swagger UI or its legacy generated description in production or development. Requests to their former paths SHALL return the same `404` `Problem` with `code` `not_found` as any unknown path under `/api/`.
 
 #### Scenario: Documentation requested on an installed instance
 
@@ -83,12 +83,17 @@ When a contract operation fails for a reason the client did not cause, the respo
 
 ### Requirement: A contract route without an operation answers 500
 
-A route mounted among the API routes, whose method and path neither API contract describes, SHALL answer every request with `500` and code `internal` and SHALL NOT run its handler. The failure SHALL be logged with the method and path. No API controller SHALL bypass the contract and its access checks through a separate unguarded route group. An unknown API path with no mounted route SHALL keep answering 404 as specified separately.
+A route mounted among the API operations whose method and path neither contract describes SHALL answer `500` with code `internal` without running its handler. The log SHALL name the method and path. No API controller SHALL bypass the contract or access checks. Only `GET /api/docs`, `GET /api/docs/scalar.js` and `GET /api/docs/openapi.yaml` are published separately under `/api/`. Unknown API paths SHALL keep returning `404`.
 
 #### Scenario: An operation is mounted but missing from the contract
 
 - **WHEN** an API route is mounted for a method and path neither contract describes, and a client calls it
 - **THEN** the response is 500 with code `internal`, the handler does not run, and the log names the method and path
+
+#### Scenario: A caller guesses another document
+
+- **WHEN** a caller requests `GET /api/docs/agent.yaml`
+- **THEN** the server returns `404 not_found` without publishing another document
 
 ### Requirement: The version operation keeps its path and body
 
@@ -396,3 +401,28 @@ The user API SHALL accept a personal token only as `Authorization: Bearer <token
 
 - **WHEN** a caller uses a personal token as a session cookie or as verification-agent credentials
 - **THEN** authentication fails
+
+### Requirement: Anyone can read the installed user API contract
+
+In production and development, `GET /api/docs/openapi.yaml` SHALL return `200` with media type `application/yaml` and the running build's complete user OpenAPI document without requiring a session or token. The document SHALL contain no instance data, credentials or verification-agent contract. The rule rejecting a session cookie and a Bearer credential together SHALL still apply.
+
+#### Scenario: An agent discovers the API before signing in
+
+- **WHEN** an agent requests `GET /api/docs/openapi.yaml` without credentials in either mode
+- **THEN** the response is `200` with the user contract as YAML and the API base URL `/api/v1`
+- **AND** the response sets no session cookie
+
+#### Scenario: The caller sends conflicting credentials
+
+- **WHEN** a request for the page, script or YAML carries both a session cookie and a Bearer credential
+- **THEN** the server returns `400 invalid_request` without using either credential
+
+### Requirement: Interactive user API reference
+
+In both modes `GET /api/docs` SHALL serve a public HTML page that renders the installed user contract using only local resources. It SHALL provide search, schemas, curl examples and interactive requests. Requests SHALL use the existing API access checks.
+
+#### Scenario: Exploring the installed API
+
+- **WHEN** a visitor opens `/api/docs` before signing in
+- **THEN** the browser loads `/api/docs/scalar.js` and `/api/docs/openapi.yaml` from the same instance
+- **AND** the visitor can inspect a curl example and send a request to `/api/v1/system/health`

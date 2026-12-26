@@ -139,6 +139,8 @@ Each provider owns its behavior and settings. Common fields live in a parent row
 
 We generate server interfaces and client types from two OpenAPI contracts, [one for the browser](../backend/api/openapi.yaml) and [one for verification agents](../backend/api/agent.yaml). The server rejects requests to routes missing from their contract so they cannot bypass access checks.
 
+Three public GET resources sit outside the contract's `/api/v1` base so the documentation has a stable address across API versions. `/api/docs` renders the user contract with the bundled `/api/docs/scalar.js`. Scripts can fetch the embedded YAML at `/api/docs/openapi.yaml` or read `/app/openapi.yaml` in Docker. All three routes reject mixed credentials without signing users in or renewing sessions. Interactive requests go directly to the same instance and follow the usual API access checks.
+
 Modules implement operations by tag. The `system` tag belongs to `app` because it describes the running installation. Transport adapters pass the HTTP request context to application code. Gin reuses its own contexts after requests finish, so those stay inside adapters and middleware.
 
 - **User requests** use the browser session cookie or a [personal API token](glossary.md) as Bearer. After the cross-site check, `users` rejects requests carrying both, even on public routes. On protected routes it resolves the active account and current role and enforces instance admin requirements. [Workspace authorization](#authorization-and-audit) stays with `workspaces`. Emailed confirmations bind to the requesting credential's digest. Only browser sessions have a device and renew a cookie.

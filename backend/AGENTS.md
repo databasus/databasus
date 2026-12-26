@@ -150,7 +150,7 @@ ALTER TABLE storages_s3
 - Group statements per [Blank lines separate logical steps](../.agents/skills/code-shape/SKILL.md#blank-lines-separate-logical-steps).
 - `modernize` enforces current standard-library idioms.
 - Use `omitzero` instead of `omitempty` for `time.Time`, `time.Duration`, structs, slices and maps.
-- Every HTTP operation is described in the contract. Go code carries no API annotations.
+- Every HTTP operation is described in the contract. Only the [fixed documentation resources](../docs/architecture.md#http-api) sit outside the generated routes. Go code carries no API annotations.
 - A `switch` on an enum covers every value.
 - Use the fixed import aliases declared in the lint configuration.
 - Only commands and tools print directly or exit the process. Application code logs through its logger and returns errors.

@@ -29,6 +29,7 @@ require (
 	github.com/minio/minio-go/v7 v7.4.1
 	github.com/moby/moby/api v1.57.0
 	github.com/moby/moby/client v0.6.3
+	github.com/natalie-o-perret/go-libs/api-docs v0.2.0
 	github.com/oapi-codegen/runtime v1.10.0
 	github.com/pkg/sftp v1.13.13
 	github.com/pressly/goose/v3 v3.30.2

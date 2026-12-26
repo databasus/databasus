@@ -170,6 +170,7 @@ WORKDIR /app
 
 # Copy app binary
 COPY --from=backend-build /app/main .
+COPY --from=backend-build /app/api/openapi.yaml .
 
 # Expose the binary as the `databasus` command on PATH (e.g. `databasus healthcheck`)
 RUN ln -s /app/main /usr/local/bin/databasus

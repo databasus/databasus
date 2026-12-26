@@ -20,6 +20,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	contract "databasus-backend/api"
 	"databasus-backend/internal/lib/background"
 	"databasus-backend/internal/lib/config"
 	"databasus-backend/internal/lib/httpserver"
@@ -225,30 +226,73 @@ func TestServe(t *testing.T) {
 }
 
 func TestRouter(t *testing.T) {
-	swaggerPaths := []string{"/api/v1/docs/swagger/index.html", "/api/v1/docs/swagger/doc.json"}
-
+	// newTestApp sets process environment variables.
 	for _, envMode := range []config.EnvMode{config.EnvModeProduction, config.EnvModeDevelopment} {
-		t.Run("answers Problem 404 for the API documentation in "+string(envMode)+" mode", func(t *testing.T) {
+		t.Run("serves only the user contract with "+string(envMode)+" mode enabled", func(t *testing.T) {
 			testApp := newTestApp(t)
 			testApp.environment.Config.EnvMode = envMode
 			handler, err := testApp.NewHandler()
 			require.NoError(t, err)
 
-			for _, swaggerPath := range swaggerPaths {
+			getOKWithoutCookies := func(path string) *httptest.ResponseRecorder {
 				response := httptest.NewRecorder()
-				handler.ServeHTTP(
-					response,
-					httptest.NewRequestWithContext(t.Context(), http.MethodGet, swaggerPath, nil),
-				)
 
-				assert.Equal(t, http.StatusNotFound, response.Code, swaggerPath)
-				assert.Equal(t, "application/problem+json", response.Header().Get("Content-Type"), swaggerPath)
+				handler.ServeHTTP(response, httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil))
+
+				require.Equal(t, http.StatusOK, response.Code, path)
+				assert.Empty(t, response.Header().Values("Set-Cookie"), path)
+
+				return response
+			}
+
+			page := getOKWithoutCookies("/api/docs")
+
+			assert.Equal(t, "text/html; charset=utf-8", page.Header().Get("Content-Type"))
+			assert.Contains(t, page.Body.String(), "/api/docs/openapi.yaml")
+			assert.Contains(t, page.Body.String(), "/api/docs/scalar.js")
+			assert.Contains(t, page.Header().Get("Content-Security-Policy"), "default-src 'self'")
+
+			script := getOKWithoutCookies("/api/docs/scalar.js")
+
+			assert.Equal(t, "text/javascript; charset=utf-8", script.Header().Get("Content-Type"))
+
+			document := getOKWithoutCookies("/api/docs/openapi.yaml")
+
+			assert.Equal(t, "application/yaml", document.Header().Get("Content-Type"))
+			assert.Equal(t, contract.OpenAPI, document.Body.Bytes())
+
+			for _, scenario := range []struct {
+				path                string
+				hasMixedCredentials bool
+				status              int
+				code                string
+			}{
+				{"/api/docs", true, http.StatusBadRequest, "invalid_request"},
+				{"/api/docs/openapi.yaml", true, http.StatusBadRequest, "invalid_request"},
+				{"/api/docs/scalar.js", true, http.StatusBadRequest, "invalid_request"},
+				{"/api/docs/agent.yaml", false, http.StatusNotFound, "not_found"},
+				{"/api/v1/docs/swagger/index.html", false, http.StatusNotFound, "not_found"},
+				{"/api/v1/docs/swagger/doc.json", false, http.StatusNotFound, "not_found"},
+			} {
+				request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, scenario.path, nil)
+
+				if scenario.hasMixedCredentials {
+					request.Header.Set("Cookie", "databasus_session=invalid")
+					request.Header.Set("Authorization", "Bearer invalid")
+				}
+
+				response := httptest.NewRecorder()
+
+				handler.ServeHTTP(response, request)
+
+				assert.Equal(t, scenario.status, response.Code, scenario.path)
+				assert.Equal(t, "application/problem+json", response.Header().Get("Content-Type"), scenario.path)
 
 				var problemBody struct {
 					Code string `json:"code"`
 				}
-				require.NoError(t, json.Unmarshal(response.Body.Bytes(), &problemBody), swaggerPath)
-				assert.Equal(t, "not_found", problemBody.Code, swaggerPath)
+				require.NoError(t, json.Unmarshal(response.Body.Bytes(), &problemBody), scenario.path)
+				assert.Equal(t, scenario.code, problemBody.Code, scenario.path)
 			}
 		})
 	}

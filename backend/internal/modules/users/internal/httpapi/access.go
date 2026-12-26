@@ -25,14 +25,29 @@ func NewAccess(signIn *signin.Service, logger *slog.Logger) *Access {
 	return &Access{signIn: signIn, logger: logger}
 }
 
-// Check for conflicting credentials even on public routes, before either credential is used.
+func getRequestTokensOrRejectMixedCredentials(ginContext *gin.Context) (requestTokens, bool) {
+	cookie, cookieErr := ginContext.Cookie(sessionCookieName)
+	bearer, hasBearer := getBearer(ginContext.Request.Header.Values("Authorization"))
+
+	if cookieErr == nil && hasBearer {
+		apierror.Write(ginContext, errMixedCredentials)
+
+		return requestTokens{}, false
+	}
+
+	return requestTokens{cookie: cookie, bearer: bearer}, true
+}
+
+func RefuseMixedCredentials(ginContext *gin.Context) {
+	if _, isValid := getRequestTokensOrRejectMixedCredentials(ginContext); isValid {
+		ginContext.Next()
+	}
+}
+
 func (a *Access) GetAccessMiddleware() gin.HandlerFunc {
 	return func(ginContext *gin.Context) {
-		cookie, cookieErr := ginContext.Cookie(sessionCookieName)
-		bearer, hasBearer := getBearer(ginContext.Request.Header.Values("Authorization"))
-		if cookieErr == nil && hasBearer {
-			apierror.Write(ginContext, errMixedCredentials)
-
+		tokens, isValid := getRequestTokensOrRejectMixedCredentials(ginContext)
+		if !isValid {
 			return
 		}
 
@@ -43,7 +58,7 @@ func (a *Access) GetAccessMiddleware() gin.HandlerFunc {
 			return
 		}
 
-		actor, isSignedIn := a.signInRequest(ginContext, requestTokens{cookie: cookie, bearer: bearer})
+		actor, isSignedIn := a.signInRequest(ginContext, tokens)
 		if !isSignedIn {
 			return
 		}

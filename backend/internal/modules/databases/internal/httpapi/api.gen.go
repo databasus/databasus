@@ -659,14 +659,17 @@ type Database struct {
 	// NotifierIds The notifiers of the workspace that report the database's backups
 	NotifierIds []openapi_types.UUID `json:"notifierIds"`
 
-	// Settings The settings of the database's type; `type` tells the types apart
+	// Settings Use `type` to select the database engine and backup method.
 	Settings DatabaseSettings `json:"settings"`
 
 	// WorkspaceId The workspace the database belongs to
 	WorkspaceId openapi_types.UUID `json:"workspaceId"`
 }
 
-// DatabaseConnectionFailure The class of a failed connection where the type tells it, absent for any other failure. DOCUMENTDB_COLLECTIONS means that the selected logical PostgreSQL database stores DocumentDB collections, which its backup cannot restore, so it must be added as MongoDB instead. NO_SLOT_WAL_LIMIT means that the source of a physical PostgreSQL database has no max_slot_wal_keep_size, so a replication slot left behind could fill its disk. The SQLite values name the step of a SQLite check that failed: HOST_PLATFORM_UNSUPPORTED for a server other than Linux on amd64 or arm64, READER_NOT_STARTED for a server that could not run the SQLite reader from the home directory, FILE_NOT_FOUND and FILE_NOT_READABLE for the database file, WAL_SHM_NOT_ACCESSIBLE for the `-wal` or `-shm` file of a WAL database the user cannot read, and NOT_SQLITE_DATABASE for a file that is not a SQLite 3 database. A Files test uses CONNECTION_FAILED and BAD_CREDENTIALS for the SSH sign-in, SFTP_UNAVAILABLE for a server that refuses the SFTP subsystem, and FILE_NOT_FOUND and FILE_NOT_READABLE for a listed path that is missing, cannot be read or listed, or is a socket, a FIFO or a device file
+// DatabaseConnectionFailure - `DOCUMENTDB_COLLECTIONS`: add the source as MongoDB. Logical PostgreSQL backups cannot restore these collections.
+// - `NO_SLOT_WAL_LIMIT`: set `max_slot_wal_keep_size` to limit disk usage.
+// - SQLite: use Linux on amd64 or arm64. Check that the reader can run from the home directory and read the SQLite 3 file and any `-wal` and `-shm` files.
+// - Files: check SSH credentials, SFTP access and path permissions. Sockets, FIFOs and devices are unsupported.
 type DatabaseConnectionFailure string
 
 // DatabaseCreate A new database
@@ -677,7 +680,7 @@ type DatabaseCreate struct {
 	// NotifierIds Notifiers of the workspace that report the database's backups
 	NotifierIds []openapi_types.UUID `json:"notifierIds"`
 
-	// Settings The settings of the database's type; `type` tells the types apart
+	// Settings Use `type` to select the database engine and backup method.
 	Settings DatabaseSettings `json:"settings"`
 
 	// WorkspaceId The workspace the database belongs to
@@ -696,17 +699,17 @@ type DatabasePage struct {
 	NextCursor *string `json:"nextCursor,omitempty"`
 }
 
-// DatabaseSettings The settings of the database's type; `type` tells the types apart
+// DatabaseSettings Use `type` to select the database engine and backup method.
 type DatabaseSettings struct {
 	union json.RawMessage
 }
 
-// DatabaseSettingsTarget Settings that are not saved, to connect with
+// DatabaseSettingsTarget These settings apply only to this request.
 type DatabaseSettingsTarget struct {
-	// DatabaseId A saved database of the workspace whose stored secrets fill the ones left out at its resource address
+	// DatabaseId Reuse omitted credentials from this database at the same address.
 	DatabaseId *openapi_types.UUID `json:"databaseId,omitempty"`
 
-	// Settings The settings of the database's type; `type` tells the types apart
+	// Settings Use `type` to select the database engine and backup method.
 	Settings DatabaseSettings `json:"settings"`
 
 	// WorkspaceId The workspace whose content the settings belong to
@@ -721,7 +724,10 @@ type DatabaseTestResult struct {
 	// IsConnected Whether the database could be connected to and backed up
 	IsConnected bool `json:"isConnected"`
 
-	// Reason The class of a failed connection where the type tells it, absent for any other failure. DOCUMENTDB_COLLECTIONS means that the selected logical PostgreSQL database stores DocumentDB collections, which its backup cannot restore, so it must be added as MongoDB instead. NO_SLOT_WAL_LIMIT means that the source of a physical PostgreSQL database has no max_slot_wal_keep_size, so a replication slot left behind could fill its disk. The SQLite values name the step of a SQLite check that failed: HOST_PLATFORM_UNSUPPORTED for a server other than Linux on amd64 or arm64, READER_NOT_STARTED for a server that could not run the SQLite reader from the home directory, FILE_NOT_FOUND and FILE_NOT_READABLE for the database file, WAL_SHM_NOT_ACCESSIBLE for the `-wal` or `-shm` file of a WAL database the user cannot read, and NOT_SQLITE_DATABASE for a file that is not a SQLite 3 database. A Files test uses CONNECTION_FAILED and BAD_CREDENTIALS for the SSH sign-in, SFTP_UNAVAILABLE for a server that refuses the SFTP subsystem, and FILE_NOT_FOUND and FILE_NOT_READABLE for a listed path that is missing, cannot be read or listed, or is a socket, a FIFO or a device file
+	// Reason - `DOCUMENTDB_COLLECTIONS`: add the source as MongoDB. Logical PostgreSQL backups cannot restore these collections.
+	// - `NO_SLOT_WAL_LIMIT`: set `max_slot_wal_keep_size` to limit disk usage.
+	// - SQLite: use Linux on amd64 or arm64. Check that the reader can run from the home directory and read the SQLite 3 file and any `-wal` and `-shm` files.
+	// - Files: check SSH credentials, SFTP access and path permissions. Sockets, FIFOs and devices are unsupported.
 	Reason *DatabaseConnectionFailure `json:"reason,omitempty"`
 }
 
@@ -733,7 +739,7 @@ type DatabaseUpdate struct {
 	// NotifierIds Notifiers of the workspace that report the database's backups
 	NotifierIds []openapi_types.UUID `json:"notifierIds"`
 
-	// Settings The settings of the database's type; `type` tells the types apart
+	// Settings Use `type` to select the database engine and backup method.
 	Settings DatabaseSettings `json:"settings"`
 }
 
@@ -814,7 +820,7 @@ type FileScanSums struct {
 
 // FilesSettings Files and directories of a server, read over SFTP and backed up as one `.tar.gz` archive. Databasus only reads there and does not restore the archive; the backup downloads as it is
 type FilesSettings struct {
-	// ExclusionPatterns Patterns that leave entries below the paths out. A pattern without `/` matches a name at any depth; one that starts with `/` matches the whole path, segment by segment. `*` matches characters within a name, `?` one character, and `**` as a whole segment any number of segments. Matching is case-sensitive, and a pattern never leaves out a listed path. `[` and `\` are refused, and so is a pattern listed twice
+	// ExclusionPatterns Case-sensitive exclusions apply below each listed path. A name without `/` matches at any depth. Start with `/` to match a full path. Use `*` within a name, `?` for one character and `**` for any number of path segments. Avoid duplicates, `[` and `\`.
 	ExclusionPatterns []string `json:"exclusionPatterns"`
 
 	// Paths Absolute paths of files or directories as the SSH user sees them, in the order they are archived. A path has no empty, `.` or `..` segment, no trailing `/` except `/` itself and no control character, lies neither in `/proc`, `/sys`, `/dev` or `/run` nor inside another listed path, and is not listed twice
@@ -862,7 +868,7 @@ type MariadbSettings struct {
 	// Host The host of the server. Must not contain a line break or another control character.
 	Host string `json:"host"`
 
-	// IncludeTables The only tables and views the dump covers, matched by exact name, minus `excludeTables`. Empty or absent means the whole database, and an update without it clears the list. Procedures, functions and events are dumped for the whole database regardless. Every name must exist and be visible to the user, and a list whose names are all excluded is refused. A restore target ignores it.
+	// IncludeTables Use exact names of visible tables and views. `excludeTables` wins, but at least one listed name must remain. Omit or send `[]` to clear the filter. Procedures, functions and events are always included. Restore targets ignore this filter.
 	IncludeTables *[]string `json:"includeTables,omitempty"`
 
 	// IsExcludeEvents Whether the dump leaves out the scheduled events
@@ -964,7 +970,7 @@ type MysqlSettings struct {
 	// Host The host of the server. Must not contain a line break or another control character.
 	Host string `json:"host"`
 
-	// IncludeTables The only tables and views the dump covers, matched by exact name, minus `excludeTables`. Empty or absent means the whole database, and an update without it clears the list. Procedures, functions and events are dumped for the whole database regardless. Every name must exist and be visible to the user, and a list whose names are all excluded is refused. A restore target ignores it.
+	// IncludeTables Use exact names of visible tables and views. `excludeTables` wins, but at least one listed name must remain. Omit or send `[]` to clear the filter. Procedures, functions and events are always included. Restore targets ignore this filter.
 	IncludeTables *[]string `json:"includeTables,omitempty"`
 
 	// IsHttps Whether the connection is encrypted, without verifying the server certificate
@@ -1001,7 +1007,7 @@ type MysqlVersion string
 // PhysicalBackupType What the physical backups of the cluster take
 type PhysicalBackupType string
 
-// PostgresqlLogicalSettings One PostgreSQL database backed up with pg_dump
+// PostgresqlLogicalSettings Use a PostgreSQL role that can dump all included table data with `pg_dump`. Validation rejects roles subject to row-level security on that data.
 type PostgresqlLogicalSettings struct {
 	// CpuCount The number of parallel jobs of the dump and the restore
 	CpuCount int `json:"cpuCount"`
@@ -1112,7 +1118,7 @@ type PostgresqlSslMode string
 // PostgresqlVersion A PostgreSQL major version
 type PostgresqlVersion string
 
-// Problem An error in the RFC 9457 format. The client chooses its text by `code`
+// Problem Branch on `code`. For `invalid_request`, check `errors` for field corrections when present. Use `detail` for diagnostics. A 401 `unauthenticated` requires a valid credential. A 403 `permission_denied` means the caller lacks permission. A 404 `not_found` can also mean the caller cannot see the workspace.
 type Problem struct {
 	// Code The cause of the error for programs; a value never changes its meaning
 	Code ProblemCode `json:"code"`
@@ -1605,49 +1611,49 @@ func (t *DatabaseSettings) UnmarshalJSON(b []byte) error {
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
-	// TestDatabaseSettings Test the connection with settings that are not saved
+	// TestDatabaseSettings Test unsaved database settings
 	// (POST /database-tests)
 	TestDatabaseSettings(c *gin.Context)
-	// ListDatabases List the databases of a workspace
+	// ListDatabases List workspace databases
 	// (GET /databases)
 	ListDatabases(c *gin.Context, params ListDatabasesParams)
-	// CreateDatabase Create a database in a workspace
+	// CreateDatabase Add a database
 	// (POST /databases)
 	CreateDatabase(c *gin.Context)
-	// DeleteDatabase Delete a database with its backups
+	// DeleteDatabase Remove a database and its backups
 	// (DELETE /databases/{databaseId})
 	DeleteDatabase(c *gin.Context, databaseId DatabaseId)
-	// GetDatabase Get a database without its secrets
+	// GetDatabase Get database settings
 	// (GET /databases/{databaseId})
 	GetDatabase(c *gin.Context, databaseId DatabaseId)
-	// UpdateDatabase Replace the name, the settings and the notifiers of a database
+	// UpdateDatabase Update a database
 	// (PUT /databases/{databaseId})
 	UpdateDatabase(c *gin.Context, databaseId DatabaseId)
-	// CopyDatabase Copy a database within its workspace
+	// CopyDatabase Copy a database configuration
 	// (POST /databases/{databaseId}/copy)
 	CopyDatabase(c *gin.Context, databaseId DatabaseId)
-	// TestDatabase Test the connection of a saved database
+	// TestDatabase Test a saved database connection
 	// (POST /databases/{databaseId}/test)
 	TestDatabase(c *gin.Context, databaseId DatabaseId)
-	// StartFileScan Start a file scan of Files settings that are not saved
+	// StartFileScan Scan files over SSH
 	// (POST /file-scans)
 	StartFileScan(c *gin.Context)
-	// GetFileScan Read the progress or the result of a file scan
+	// GetFileScan Check file scan progress
 	// (GET /file-scans/{fileScanId})
 	GetFileScan(c *gin.Context, fileScanId FileScanId)
-	// CancelFileScan Cancel a running file scan
+	// CancelFileScan Cancel a file scan
 	// (POST /file-scans/{fileScanId}/cancel)
 	CancelFileScan(c *gin.Context, fileScanId FileScanId)
-	// CheckLimitedUser Check whether the connecting user may do more than a backup needs
+	// CheckLimitedUser Check database user privileges
 	// (POST /limited-user-checks)
 	CheckLimitedUser(c *gin.Context)
-	// CreateLimitedUser Create a limited user on the database's server
+	// CreateLimitedUser Create a backup user
 	// (POST /limited-users)
 	CreateLimitedUser(c *gin.Context)
-	// CheckSlotWalLimit Check the slot WAL limit of a physical PostgreSQL source
+	// CheckSlotWalLimit Check the PostgreSQL slot WAL limit
 	// (POST /slot-wal-limit-checks)
 	CheckSlotWalLimit(c *gin.Context)
-	// SetSlotWalLimit Set the proposed slot WAL limit on a physical PostgreSQL source
+	// SetSlotWalLimit Set the PostgreSQL slot WAL limit
 	// (POST /slot-wal-limits)
 	SetSlotWalLimit(c *gin.Context)
 }
@@ -3448,49 +3454,49 @@ func (response SetSlotWalLimitdefaultApplicationProblemPlusJSONResponse) VisitSe
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
-	// TestDatabaseSettings Test the connection with settings that are not saved
+	// TestDatabaseSettings Test unsaved database settings
 	// (POST /database-tests)
 	TestDatabaseSettings(ctx context.Context, request TestDatabaseSettingsRequestObject) (TestDatabaseSettingsResponseObject, error)
-	// ListDatabases List the databases of a workspace
+	// ListDatabases List workspace databases
 	// (GET /databases)
 	ListDatabases(ctx context.Context, request ListDatabasesRequestObject) (ListDatabasesResponseObject, error)
-	// CreateDatabase Create a database in a workspace
+	// CreateDatabase Add a database
 	// (POST /databases)
 	CreateDatabase(ctx context.Context, request CreateDatabaseRequestObject) (CreateDatabaseResponseObject, error)
-	// DeleteDatabase Delete a database with its backups
+	// DeleteDatabase Remove a database and its backups
 	// (DELETE /databases/{databaseId})
 	DeleteDatabase(ctx context.Context, request DeleteDatabaseRequestObject) (DeleteDatabaseResponseObject, error)
-	// GetDatabase Get a database without its secrets
+	// GetDatabase Get database settings
 	// (GET /databases/{databaseId})
 	GetDatabase(ctx context.Context, request GetDatabaseRequestObject) (GetDatabaseResponseObject, error)
-	// UpdateDatabase Replace the name, the settings and the notifiers of a database
+	// UpdateDatabase Update a database
 	// (PUT /databases/{databaseId})
 	UpdateDatabase(ctx context.Context, request UpdateDatabaseRequestObject) (UpdateDatabaseResponseObject, error)
-	// CopyDatabase Copy a database within its workspace
+	// CopyDatabase Copy a database configuration
 	// (POST /databases/{databaseId}/copy)
 	CopyDatabase(ctx context.Context, request CopyDatabaseRequestObject) (CopyDatabaseResponseObject, error)
-	// TestDatabase Test the connection of a saved database
+	// TestDatabase Test a saved database connection
 	// (POST /databases/{databaseId}/test)
 	TestDatabase(ctx context.Context, request TestDatabaseRequestObject) (TestDatabaseResponseObject, error)
-	// StartFileScan Start a file scan of Files settings that are not saved
+	// StartFileScan Scan files over SSH
 	// (POST /file-scans)
 	StartFileScan(ctx context.Context, request StartFileScanRequestObject) (StartFileScanResponseObject, error)
-	// GetFileScan Read the progress or the result of a file scan
+	// GetFileScan Check file scan progress
 	// (GET /file-scans/{fileScanId})
 	GetFileScan(ctx context.Context, request GetFileScanRequestObject) (GetFileScanResponseObject, error)
-	// CancelFileScan Cancel a running file scan
+	// CancelFileScan Cancel a file scan
 	// (POST /file-scans/{fileScanId}/cancel)
 	CancelFileScan(ctx context.Context, request CancelFileScanRequestObject) (CancelFileScanResponseObject, error)
-	// CheckLimitedUser Check whether the connecting user may do more than a backup needs
+	// CheckLimitedUser Check database user privileges
 	// (POST /limited-user-checks)
 	CheckLimitedUser(ctx context.Context, request CheckLimitedUserRequestObject) (CheckLimitedUserResponseObject, error)
-	// CreateLimitedUser Create a limited user on the database's server
+	// CreateLimitedUser Create a backup user
 	// (POST /limited-users)
 	CreateLimitedUser(ctx context.Context, request CreateLimitedUserRequestObject) (CreateLimitedUserResponseObject, error)
-	// CheckSlotWalLimit Check the slot WAL limit of a physical PostgreSQL source
+	// CheckSlotWalLimit Check the PostgreSQL slot WAL limit
 	// (POST /slot-wal-limit-checks)
 	CheckSlotWalLimit(ctx context.Context, request CheckSlotWalLimitRequestObject) (CheckSlotWalLimitResponseObject, error)
-	// SetSlotWalLimit Set the proposed slot WAL limit on a physical PostgreSQL source
+	// SetSlotWalLimit Set the PostgreSQL slot WAL limit
 	// (POST /slot-wal-limits)
 	SetSlotWalLimit(ctx context.Context, request SetSlotWalLimitRequestObject) (SetSlotWalLimitResponseObject, error)
 }

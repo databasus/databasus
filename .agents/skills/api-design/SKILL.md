@@ -12,6 +12,8 @@ description: Design HTTP operations of Databasus in backend/api/openapi.yaml and
 
 ## Contract first
 
+Only the [fixed documentation resources](../../../docs/architecture.md#http-api) may bypass generated routing. Keep the shared credential conflict check on those routes.
+
 1. Edit the contract.
 2. Run `mise run generate-api`.
 3. Implement the generated strict server interface in the module's `internal/httpapi`, and call the operation from the frontend through the generated types. A module serving `agent.yaml` implements its generated strict server in `internal/agentapi`. The `system` tag is the one exception: it is not a module, and `internal/app/systemhttpapi` serves it.
