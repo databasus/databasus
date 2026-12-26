@@ -15,6 +15,11 @@ A request to a path under `/api/` that matches no API route SHALL get the status
 - **THEN** the response status is `404`
 - **AND** the content type is `application/problem+json` and the body's `code` is `not_found`
 
+#### Scenario: A script calls a user API path removed in a new release
+
+- **WHEN** a script requests a path that the installed release removed from the user API
+- **THEN** the server returns `404 not_found` without forwarding the request to a replacement operation
+
 #### Scenario: Frontend route on reload
 
 - **WHEN** a browser requests the frontend route `/auth/callback`

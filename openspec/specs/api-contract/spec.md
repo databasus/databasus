@@ -20,6 +20,15 @@ The repository SHALL hold two OpenAPI documents. The user API contract describes
 - **WHEN** a developer adds a field to the heartbeat response in the agent API contract and runs `mise run generate-api`
 - **THEN** the backend's agent server interface, the agent's client and the agent test client all carry the new field
 
+### Requirement: The user API contract applies to one release
+
+Each release SHALL publish its own user API contract. The user API offers no backward compatibility guarantee for automation across upgrades. Operations MAY change or disappear between releases. The verification agent's version and download operations SHALL retain their existing compatibility guarantees.
+
+#### Scenario: An upgrade replaces a user operation
+
+- **WHEN** a release replaces a user operation used by the frontend, a Databasus MCP tool or an agent skill
+- **THEN** the affected callers for that release use the replacement
+
 ### Requirement: Stale generated code fails the lint
 
 `mise run lint` SHALL fail when any generated backend or frontend file differs from what `mise run generate-api` would produce from the current contracts, and SHALL name the stale file. `mise run lint` SHALL also fail when either contract breaks a rule of the API design rules, such as an operation without a default `Problem` response, and SHALL name the rule and the place. An exception to a rule SHALL be written next to the rule with its reason, and SHALL cover only the operations it names.

@@ -74,7 +74,9 @@ A file the browser downloads is returned with `Content-Disposition` and with `ap
 
 ## Compatibility
 
-Follow the compatibility policy in [architecture.md, HTTP API](../../../docs/architecture.md#http-api), including frozen agent-discovery paths and explicit approval of request-shape breaks.
+Design and review the user API for the current release only. Update the frontend and any affected Databasus MCP tools and skills in the same release. Do not add or require aliases, fallback parsing or parallel API versions to keep old scripts working.
+
+Follow the separate [verification agent compatibility rules](../../../docs/architecture.md#compatibility), including the fixed discovery and download operations.
 
 ## Backend side
 
