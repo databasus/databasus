@@ -53,10 +53,11 @@ func subscribeToStorageEvents(storagesModule storages.Module, backupsModule back
 }
 
 type databaseSubscriptions struct {
-	Databases    databases.Module
-	Backups      backups.Module
-	Verification verification.Module
-	Healthcheck  healthcheck.Module
+	Databases       databases.Module
+	Backups         backups.Module
+	Verification    verification.Module
+	Healthcheck     healthcheck.Module
+	InstanceBackups instancebackups.Module
 }
 
 func subscribeToDatabaseEvents(subscriptions databaseSubscriptions) {
@@ -67,6 +68,7 @@ func subscribeToDatabaseEvents(subscriptions databaseSubscriptions) {
 	subscriptions.Databases.SubscribeToDatabaseDeleting(subscriptions.Backups.OnDatabaseDeleting)
 	subscriptions.Databases.SubscribeToDatabaseDeleting(subscriptions.Verification.OnDatabaseDeleting)
 	subscriptions.Databases.SubscribeToDatabaseCreated(subscriptions.Healthcheck.OnDatabaseCreated)
+	subscriptions.Databases.SubscribeToDatabaseCreated(subscriptions.InstanceBackups.OnDatabaseCreated)
 	subscriptions.Databases.SubscribeToDatabaseCopied(subscriptions.Healthcheck.OnDatabaseCopied)
 	subscriptions.Databases.SubscribeToDatabaseDeleting(subscriptions.Healthcheck.OnDatabaseDeleting)
 }

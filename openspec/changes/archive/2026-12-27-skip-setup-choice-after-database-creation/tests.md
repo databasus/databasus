@@ -4,12 +4,11 @@
 
 | Changed | Tests it can break | Why |
 |---|---|---|
-| First visit after API setup | `TestCompleteOnboardingStep`, `TestCreateMasterKeyExport`, `MasterKeyOnboardingPage.test.tsx` | Create a database in another workspace before sign-in. Compare two authorized key downloads without printing the key. Verify only the choice disappears, the UI advances from language to key at step 2 of 4 and explicit owner confirmation is still required. Preserve empty-installation order, recovery choice, access restrictions and confirmation codes. |
+| First visit after API setup | `TestCompleteOnboardingStep`, `TestCreateMasterKeyExport`, `MasterKeyOnboardingPage.test.tsx` | Verify only the choice disappears after creation in another workspace. Two separately authorized exports must return the same key and leave confirmation pending. Check the transition from language to key at step 2 of 4. |
 | Database creation transaction and event wiring | `TestCreateDatabase`, `TestCompleteOnboardingStep` | A failed first creation must leave the choice pending. A successful one must persist progress even after deletion. Existing database creation checks catch a subscriber that prevents valid saves. |
 | First database after upgrade with an acknowledged key | `TestCompleteOnboardingStep` | In the existing no-database branch, assert that the choice is pending before API creation and that only `LANGUAGE`, `SERVER_LOSS`, `CLOUD_LOSS` remain afterward. This catches accidental loss of the key acknowledgment. Keep the existing deletion branch and its expectation unchanged. |
 | Upgrade with existing data | `TestSetupChoiceMigration`, `upgrade` | Exercise a database created after the original migration and preserve previous progress for a completed choice or a storage-only instance. The release upgrade checks pending steps after the new migration. |
 | Progress saved in an instance backup | `TestRecoveryCycle` | Its source creates databases before explicitly completing the choice. Repeating completion must stay safe and the recovered installation must retain the recorded steps. |
-| User API description and generated clients | Backend and frontend lint in task 1.2, plus the API and screen tests above | The step list changes in the documented case. Existing clients must consume the same enum and ordered response. |
 
 ## Not selected
 

@@ -114,6 +114,8 @@ func newStartup(deps StartupDeps) (*recovery.Startup, error) {
 }
 
 type Module interface {
+	OnDatabaseCreated(ctx context.Context, event databases.DatabaseCreated) error
+
 	IsInstanceBackupEnabled(ctx context.Context) (bool, error)
 
 	RegisterRoutes(routes gin.IRouter, hooks *apierror.Hooks)
@@ -233,9 +235,10 @@ func New(deps Deps) (Module, error) {
 			RecoveryUploads: uploadService,
 			Backups:         catalogService,
 		}),
-		Configs: configService,
-		Catalog: catalogService,
-		Health:  healthService,
+		Configs:    configService,
+		Catalog:    catalogService,
+		Health:     healthService,
+		Onboarding: onboardingService,
 		Jobs: []background.Job{
 			{
 				Name:       recovery.PreparationJobName,

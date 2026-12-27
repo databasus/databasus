@@ -1,6 +1,7 @@
 package instancebackups_test
 
 import (
+	"bytes"
 	"net/http"
 	"strings"
 	"testing"
@@ -31,6 +32,52 @@ func TestCompleteOnboardingStep(t *testing.T) {
 			apiclient.OnboardingStepSERVERLOSS,
 			apiclient.OnboardingStepCLOUDLOSS,
 		}, pendingSteps)
+	})
+
+	t.Run("skips only the setup choice after another user adds and deletes a database", func(t *testing.T) {
+		t.Parallel()
+		owner := newInstanceOwner(t)
+		workspace := apptest.CreateWorkspace(t, owner.OtherAdmin, "Other")
+		settings := startPostgresForOnboardingSettings(t)
+		initialSteps := getStatus(t, owner.RootAdmin).PendingOnboardingSteps
+
+		refused, err := owner.OtherAdmin.Client.CreateDatabaseWithResponse(t.Context(), apiclient.DatabaseCreate{
+			WorkspaceId: workspace.Id,
+			Name:        "",
+			Settings:    settings,
+			NotifierIds: []uuid.UUID{},
+		})
+		require.NoError(t, err)
+
+		require.Equal(t, http.StatusBadRequest, refused.StatusCode())
+		assert.Equal(t, initialSteps, getStatus(t, owner.RootAdmin).PendingOnboardingSteps)
+
+		created := apptest.CreateDatabase(t, owner.OtherAdmin, workspace.Id, settings)
+
+		agentExport := requireMasterKeyExport(t, owner.RootAdmin, nil)
+		agentDownload := downloadMasterKey(t, owner.App, agentExport.Token)
+
+		require.Equal(t, http.StatusOK, agentDownload.StatusCode())
+		require.NotEmpty(t, agentDownload.Body)
+
+		remaining := []apiclient.OnboardingStep{
+			apiclient.OnboardingStepLANGUAGE, apiclient.OnboardingStepMASTERKEY,
+			apiclient.OnboardingStepSERVERLOSS, apiclient.OnboardingStepCLOUDLOSS,
+		}
+		assert.Equal(t, remaining, getStatus(t, owner.RootAdmin).PendingOnboardingSteps)
+
+		ownerSession := signInAgain(t, owner.App, owner.RootAdmin.Email)
+
+		ownerExport := requireMasterKeyExport(t, ownerSession, nil)
+		ownerDownload := downloadMasterKey(t, owner.App, ownerExport.Token)
+
+		require.Equal(t, http.StatusOK, ownerDownload.StatusCode())
+		assert.True(t, bytes.Equal(agentDownload.Body, ownerDownload.Body), "both exports must return the same key")
+		assert.Equal(t, remaining, getStatus(t, ownerSession).PendingOnboardingSteps)
+
+		deleteDatabase(t, owner.OtherAdmin, created.Id)
+
+		assert.Equal(t, remaining, getStatus(t, owner.RootAdmin).PendingOnboardingSteps)
 	})
 
 	t.Run("removes completed steps from the list for every session, until it is empty", func(t *testing.T) {
@@ -126,23 +173,12 @@ func TestCompleteOnboardingStep(t *testing.T) {
 			if hasDatabase {
 				deleteDatabase(t, owner.RootAdmin, databaseID)
 			} else {
-				server := containers.StartPostgres(t, "postgres:16")
-				settings := enginetest.NewDatabaseSettings(t, apiclient.PostgresqlLogicalSettings{
-					Host:             server.Host,
-					Port:             server.Port,
-					Username:         containers.PostgresUsername,
-					Password:         new(containers.PostgresPassword),
-					Database:         new(containers.PostgresDatabase),
-					SslMode:          apiclient.PostgresqlSslModeDisable,
-					IncludeSchemas:   []string{},
-					ExcludeTables:    []string{},
-					ExcludeTableData: []string{},
-					CpuCount:         1,
-				})
-				apptest.CreateDatabase(t, owner.RootAdmin, workspace.Id, settings)
+				apptest.CreateDatabase(t, owner.RootAdmin, workspace.Id, startPostgresForOnboardingSettings(t))
 			}
 
-			assert.Equal(t, steps, getStatus(t, owner.RootAdmin).PendingOnboardingSteps)
+			assert.Equal(t, []apiclient.OnboardingStep{
+				apiclient.OnboardingStepLANGUAGE, apiclient.OnboardingStepSERVERLOSS, apiclient.OnboardingStepCLOUDLOSS,
+			}, getStatus(t, owner.RootAdmin).PendingOnboardingSteps)
 		})
 	}
 
@@ -228,6 +264,24 @@ func TestCompleteOnboardingStep(t *testing.T) {
 		require.NoError(t, err)
 		requireProblemCode(t, response.StatusCode(), response.Body,
 			http.StatusUnauthorized, apiclient.ProblemCodeUnauthenticated)
+	})
+}
+
+func startPostgresForOnboardingSettings(t *testing.T) apiclient.DatabaseSettings {
+	t.Helper()
+	server := containers.StartPostgres(t, "postgres:16")
+
+	return enginetest.NewDatabaseSettings(t, apiclient.PostgresqlLogicalSettings{
+		Host:             server.Host,
+		Port:             server.Port,
+		Username:         containers.PostgresUsername,
+		Password:         new(containers.PostgresPassword),
+		Database:         new(containers.PostgresDatabase),
+		SslMode:          apiclient.PostgresqlSslModeDisable,
+		IncludeSchemas:   []string{},
+		ExcludeTables:    []string{},
+		ExcludeTableData: []string{},
+		CpuCount:         1,
 	})
 }
 

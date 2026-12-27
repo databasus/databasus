@@ -272,7 +272,9 @@ describe('Master key onboarding page', () => {
     useKeyExport();
     const completions = useStepCompletions();
     const { user } = renderPage(
-      buildStatus({ pendingOnboardingSteps: ['LANGUAGE', 'MASTER_KEY'] }),
+      buildStatus({
+        pendingOnboardingSteps: ['LANGUAGE', 'MASTER_KEY', 'SERVER_LOSS', 'CLOUD_LOSS'],
+      }),
     );
     const russian = DICTIONARIES.ru.masterKey.onboarding;
     const languages = within(await screen.findByRole('group', { name: russian.language.label }));
@@ -297,11 +299,12 @@ describe('Master key onboarding page', () => {
     expect(tiles[1].getAttribute('aria-pressed')).toBe('true');
     expect(tiles[0].getAttribute('aria-pressed')).toBe('false');
     expect(tiles[0].textContent).toBe('Русский');
-    expect(screen.getByText(getStepIndicator(1, 2))).toBeTruthy();
+    expect(screen.getByText(getStepIndicator(1, 4))).toBeTruthy();
 
     await user.click(screen.getByRole('button', { name: text.onboarding.next }));
 
     expect(await findTitle()).toBeTruthy();
+    expect(screen.getByText(getStepIndicator(2, 4))).toBeTruthy();
     expect(completions.map((completion) => completion.step)).toEqual(['LANGUAGE']);
   });
 

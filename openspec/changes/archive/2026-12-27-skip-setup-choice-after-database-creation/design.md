@@ -20,7 +20,7 @@ Keep the explicit root-admin completion checks in `backend/internal/modules/inst
 
 ### Cover databases already added
 
-The earlier migration cannot run twice on an upgraded installation. Add one forward data migration with the same conditional insert and conflict handling. Preserve existing completion times, acknowledgments and encrypted data. No schema change or recurring job. Clarify the existing step description in `backend/api/openapi.yaml:7932-7937` and regenerate using the normal tooling.
+The earlier migration cannot run twice on an upgraded installation. Add one forward data migration with the same conditional insert and conflict handling. Preserve existing completion times, acknowledgments and encrypted data. No schema change or recurring job.
 
 ## Screens
 
