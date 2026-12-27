@@ -27,6 +27,7 @@ const openProfile = async (onUserChanged = vi.fn()) => {
       authenticatorAppConnectedAt: null,
       unusedRecoveryCodeCount: null,
     }),
+    mockApi.get('/api-tokens', 200, { items: [] }),
     mockApi.get('/sessions', 200, { items: [] }),
   );
   const view = renderScreen(<ProfilePage onUserChanged={onUserChanged} />);
@@ -259,6 +260,7 @@ describe('ProfilePage', () => {
         authenticatorAppConnectedAt: null,
         unusedRecoveryCodeCount: null,
       }),
+      mockApi.get('/api-tokens', 200, { items: [] }),
       mockApi.get('/sessions', 500, buildProblem('internal', 500)),
       mockApi.put('/users/{userId}', 200, {
         id: 'owner-id',
@@ -503,6 +505,7 @@ describe('ProfilePage', () => {
     activateSession({ userId: 'owner-id' });
     mockServer.use(
       mockApi.get('/users/{userId}', 500, buildProblem('internal', 500)),
+      mockApi.get('/api-tokens', 200, { items: [] }),
       mockApi.get('/sessions', 200, { items: [] }),
     );
     renderScreen(<ProfilePage />);
@@ -611,6 +614,7 @@ describe('ProfilePage authenticator app', () => {
     let account = initialAccount;
     mockServer.use(
       http.get(`*${API_BASE_PATH}/users/:userId`, () => HttpResponse.json(account)),
+      mockApi.get('/api-tokens', 200, { items: [] }),
       mockApi.get('/sessions', 200, { items: [] }),
     );
 

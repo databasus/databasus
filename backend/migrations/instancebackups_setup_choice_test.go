@@ -9,21 +9,24 @@ import (
 func TestSetupChoiceMigration(t *testing.T) {
 	t.Parallel()
 
-	const migration = "20261216142713_instancebackups_setup_choice.sql"
+	const original = "20261216142713_instancebackups_setup_choice.sql"
+	const backfill = "20261227202300_instancebackups_complete_setup_with_database.sql"
 
 	for _, scenario := range []struct {
 		name        string
+		migration   string
 		hasDatabase bool
 		steps       []string
 	}{
-		{"fresh installation", false, nil},
-		{"storage alone", false, []string{"LANGUAGE", "SERVER_LOSS", "CLOUD_LOSS"}},
-		{"database in another workspace", true, []string{"LANGUAGE"}},
+		{"leaves all steps pending after a fresh installation", original, false, nil},
+		{"leaves the choice pending with storage alone", original, false, []string{"LANGUAGE", "SERVER_LOSS", "CLOUD_LOSS"}},
+		{"completes the choice with a database in another workspace", original, true, []string{"LANGUAGE"}},
+		{"completes the choice when a database was added after upgrade", backfill, true, []string{"LANGUAGE"}},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			t.Parallel()
 
-			db := openDatabaseMigratedBefore(t, migration)
+			db := openDatabaseMigratedBefore(t, scenario.migration)
 
 			if scenario.steps != nil {
 				insertStorage(t, db, insertWorkspace(t, db))
@@ -42,7 +45,7 @@ func TestSetupChoiceMigration(t *testing.T) {
 				insertMigratedDatabase(t, db, &workspaceID)
 			}
 
-			applyAllMigrations(t, db, migration)
+			applyAllMigrations(t, db, scenario.migration)
 
 			const query = "SELECT step FROM instancebackups_onboarding_steps"
 			steps := scenario.steps

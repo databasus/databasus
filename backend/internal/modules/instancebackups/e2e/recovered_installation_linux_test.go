@@ -22,6 +22,20 @@ func requireRecoveredSnapshot(
 ) (accountSession, apiclient.InstanceRecovery) {
 	t.Helper()
 
+	script := accountSession{Client: apiclient.New(t, instance.getURL(t), apiclient.WithBearer(lost.snapshotToken))}
+
+	history := listLogicalBackupIDs(t, script, lost.remoteDatabaseID)
+
+	require.Contains(t, history, lost.remoteBackupID)
+	require.NotContains(t, history, lost.laterBackupID)
+
+	later := apiclient.New(t, instance.getURL(t), apiclient.WithBearer(lost.laterToken))
+
+	tokens, err := later.ListApiTokensWithResponse(t.Context(), nil)
+	require.NoError(t, err)
+
+	require.Equal(t, http.StatusUnauthorized, tokens.StatusCode())
+
 	root := signIn(t, instance, lost.rootEmail)
 	rootAccount := root.getOwnAccount(t)
 	require.Equal(t, http.StatusOK, rootAccount.StatusCode(), string(rootAccount.Body))

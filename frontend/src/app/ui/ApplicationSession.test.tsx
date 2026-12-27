@@ -112,6 +112,7 @@ const seedAccount = () => {
     mockApi.get('/backup-configs', 200, { items: [] }),
     mockApi.get('/storages', 200, { items: [] }),
     mockApi.get('/notifiers', 200, { items: [] }),
+    mockApi.get('/api-tokens', 200, { items: [] }),
     mockApi.get('/sessions', 200, { items: [] }),
     mockApi.post('/sign-outs', 204, undefined),
     http.get('https://api.github.com/repos/databasus/databasus', () =>

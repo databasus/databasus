@@ -65,7 +65,7 @@ func (g *processGroup) launch(ctx context.Context, cmd *exec.Cmd, _ Spec) error 
 		cmd.Stdin = input
 	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{
-		CreationFlags: windows.CREATE_SUSPENDED | windows.CREATE_NEW_PROCESS_GROUP,
+		CreationFlags: windows.CREATE_SUSPENDED | windows.CREATE_NEW_PROCESS_GROUP | windows.CREATE_NO_WINDOW,
 	}
 	cmd.Cancel = func() error {
 		g.mu.Lock()

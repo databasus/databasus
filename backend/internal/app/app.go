@@ -341,10 +341,11 @@ func New(ctx context.Context, environment *Environment) (*App, error) {
 	subscribeToStorageEvents(storagesModule, backupsModule)
 	subscribeToStorageDeleting(storagesModule, instanceBackupsModule)
 	subscribeToDatabaseEvents(databaseSubscriptions{
-		Databases:    databasesModule,
-		Backups:      backupsModule,
-		Verification: verificationModule,
-		Healthcheck:  healthcheckModule,
+		Databases:       databasesModule,
+		Backups:         backupsModule,
+		Verification:    verificationModule,
+		Healthcheck:     healthcheckModule,
+		InstanceBackups: instanceBackupsModule,
 	})
 	subscribeToLogicalBackupEvents(backupsModule, verificationModule)
 

@@ -2,6 +2,8 @@
 
 > Free, open source and self-hosted tool for scheduled database backups. Save them locally and to clouds, and get notifications in Slack, Discord and other channels.
 
+- [Installation skill for AI agents](https://databasus.com/SKILL.MD): install Databasus, create an account and connect to the API.
+- Already running Databasus? Read `http(s)://<ip>:<port>/SKILL.MD` on your instance to manage databases, backups and restores through its API.
 - License: Apache 2.0
 - Repository: [github.com/databasus/databasus](https://github.com/databasus/databasus)
 - Website: [databasus.com](https://databasus.com/index.md)

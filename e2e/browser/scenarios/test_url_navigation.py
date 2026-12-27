@@ -10,6 +10,20 @@ from second_factor_api import send_without_session
 
 
 class TestUrlNavigation:
+    def test_shows_api_requests_without_signing_in(self, page: Page) -> None:
+        page.goto("/api/docs")
+
+        expect(page.get_by_role("heading", name="Databasus API")).to_be_visible()
+        example = page.locator("pre").filter(has_text="/api/v1/system/health")
+        expect(example).to_contain_text("curl ")
+
+        page.get_by_role("button", name="Test Request (get /system/health)").click()
+        with page.expect_response("/api/v1/system/health") as health:
+            page.get_by_role("button", name="Send get request to").click()
+
+        assert health.value.request.method == "GET"
+        assert health.value.status == 200
+
     def test_restores_a_database_tab_after_reload_and_browser_history_navigation(
         self, page: Page, instance_admin: Account
     ) -> None:

@@ -212,24 +212,7 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
               </div>
             </div>
             <InstallationComponent lang="ru" isGuide />
-            <InstallationComparison
-              labels={{
-                title: "Чем отличаются Desktop и Server",
-                yes: "Да",
-                no: "Нет",
-                feature: "Возможность",
-                physical: "Физические бекапы PostgreSQL и восстановление на момент времени",
-                verification: "Автоматическая проверка восстановления",
-                team: "Приглашение пользователей и назначение ролей",
-                logical: "Логические бекапы и восстановление",
-                schedule: "Бекапы по расписанию, в том числе по cron",
-                retention: "Хранение по сроку, числу копий или схеме GFS",
-                multiple: "Копирование бекапа в несколько хранилищ",
-                encryption: "Шифрование бекапов AES-256-GCM",
-                notifications: "Уведомления об успешных бекапах и ошибках",
-              }}
-            />
-            <article className="prose prose-blue mx-auto max-w-4xl">
+            <article className="prose prose-blue mx-auto mt-12 max-w-4xl">
               <h2 id="desktop-installation">Установка Databasus Desktop</h2>
               <p>
                 Скачайте с <a href="https://github.com/databasus/databasus/releases">GitHub Releases</a> пакет для своей системы и архитектуры процессора. В Windows запустите установщик, в Linux установите пакет через пакетный менеджер. Docker не нужен. Чтобы бекапы запускались по расписанию, компьютер должен быть включен и не переходить в спящий режим.
@@ -738,6 +721,23 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
                 </div>
               </div>
             </article>
+            <InstallationComparison
+              labels={{
+                title: "Чем отличаются Desktop и Server",
+                yes: "Да",
+                no: "Нет",
+                feature: "Возможность",
+                physical: "Физические бекапы PostgreSQL и восстановление на момент времени",
+                verification: "Автоматическая проверка восстановления",
+                team: "Приглашение пользователей и назначение ролей",
+                logical: "Логические бекапы и восстановление",
+                schedule: "Бекапы по расписанию, в том числе по cron",
+                retention: "Хранение по сроку, числу копий или схеме GFS",
+                multiple: "Копирование бекапа в несколько хранилищ",
+                encryption: "Шифрование бекапов AES-256-GCM",
+                notifications: "Уведомления об успешных бекапах и ошибках",
+              }}
+            />
           </div>
         </main>
 

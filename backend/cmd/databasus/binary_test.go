@@ -1,14 +1,18 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -91,12 +95,20 @@ func TestBinary(t *testing.T) {
 		assert.Contains(t, string(output), "ENV_MODE")
 	})
 	t.Run("stops without an environment file when the connection string is empty", func(t *testing.T) {
-		binaryRun := runBinary(t, newOperatorHost(t), map[string]string{"ENV_MODE": "production", "DATABASE_DSN": ""})
+		host := newOperatorHost(t)
+		environment := map[string]string{"ENV_MODE": "production", "DATABASE_DSN": ""}
+
+		binaryRun := runBinary(t, host, environment)
 
 		assert.NotEqual(t, 0, binaryRun.exitCode, binaryRun.output)
 		assert.Contains(t, binaryRun.output, "no .env file found")
 		assert.Contains(t, binaryRun.output, "required environment variable is not set: DATABASE_DSN")
 		assert.NotContains(t, binaryRun.output, "http server listening")
+
+		refused := runBinary(t, host, environment, "--create-api-token", "--email=owner@databasus.local")
+
+		assert.NotZero(t, refused.exitCode)
+		assert.True(t, refused.stdout == "" && strings.Contains(refused.stderr, "DATABASE_DSN"))
 	})
 
 	t.Run("probes only the selected directory without Desktop settings", func(t *testing.T) {
@@ -152,6 +164,120 @@ func TestBinary(t *testing.T) {
 		leftProbes, err := filepath.Glob(filepath.Join(host.dataDirectory, "backups", ".databasus-storage-test-*"))
 		require.NoError(t, err)
 		assert.Empty(t, leftProbes)
+	})
+
+	t.Run("generates a password only when omitted", func(t *testing.T) {
+		t.Parallel()
+
+		host := newOperatorHost(t)
+		databaseDsn := testdb.Open(t)
+		environment := newDatabaseEnvironment(databaseDsn)
+		const email = "--email=owner@databasus.local"
+
+		for _, invalid := range []struct {
+			flags  []string
+			reason string
+		}{
+			{[]string{"--role=admin", "--password="}, "at least 8 characters"},
+			{[]string{"--role="}, "role must be admin or member"},
+		} {
+			refused := runBinary(t, host, environment, append([]string{"--create-user", email}, invalid.flags...)...)
+			require.NotZero(t, refused.exitCode)
+			hasReason := strings.Contains(refused.output, invalid.reason)
+			assert.True(t, hasReason && !strings.Contains(refused.output, "Password:"))
+
+			accountCount := len(listAccountRows(t, databaseDsn))
+			require.Zero(t, accountCount)
+		}
+
+		created := runBinary(t, host, environment, "--create-user", email, "--role=admin")
+		require.Zero(t, created.exitCode)
+
+		const startup = "environment variables loaded"
+		assert.True(t, strings.Contains(created.stdout, startup) && !strings.Contains(created.stderr, startup))
+
+		_, password, hasPassword := strings.Cut(created.stdout, "\nPassword: ")
+		password = strings.TrimSpace(password)
+		require.True(t, hasPassword && password != "" && strings.Count(created.output, password) == 1)
+
+		logs, err := os.ReadFile(filepath.Join(host.dataDirectory, "databasus.log"))
+		require.NoError(t, err)
+
+		assert.False(t, bytes.Contains(logs, []byte(password)))
+	})
+
+	t.Run("prints only the token on stdout when issuance succeeds", func(t *testing.T) {
+		t.Parallel()
+
+		host := newOperatorHost(t)
+		environment := newDatabaseEnvironment(testdb.Open(t))
+		const email = "--email=owner@databasus.local"
+		created := runBinary(t, host, environment, "--create-user", email, "--role=admin")
+		require.Zero(t, created.exitCode)
+
+		issued := runBinary(t, host, environment, "--create-api-token", email)
+		require.Zero(t, issued.exitCode)
+
+		require.True(t, regexp.MustCompile(`^dbs_[A-Za-z0-9_-]+\n$`).MatchString(issued.stdout))
+
+		token := strings.TrimSpace(issued.stdout)
+		digest := fmt.Sprintf("%x", sha256.Sum256([]byte(token)))
+
+		hasStartupLogs := strings.Contains(issued.stderr, "environment variables loaded")
+		assert.True(
+			t,
+			hasStartupLogs && !strings.Contains(issued.stderr, token) && !strings.Contains(issued.stderr, digest),
+		)
+
+		logs, err := os.ReadFile(filepath.Join(host.dataDirectory, "databasus.log"))
+		require.NoError(t, err)
+
+		assert.False(t, bytes.Contains(logs, []byte(token)) || bytes.Contains(logs, []byte(digest)))
+		assert.True(t, bytes.Contains(logs, []byte("target_user_id")))
+
+		refused := runBinary(t, host, environment, "--create-api-token", "--email=nobody@databasus.local")
+
+		assert.NotZero(t, refused.exitCode)
+		assert.True(t, refused.stdout == "" && strings.Contains(refused.stderr, "no user"))
+	})
+
+	t.Run("reports committed credentials when stdout is full", func(t *testing.T) {
+		t.Parallel()
+
+		host := newOperatorHost(t)
+		databaseDsn := testdb.Open(t)
+		full, err := os.OpenFile("/dev/full", os.O_WRONLY, 0)
+		require.NoError(t, err)
+		t.Cleanup(func() { assert.NoError(t, full.Close()) })
+
+		for _, attempt := range []struct {
+			flags    []string
+			recovery string
+		}{
+			{[]string{"--create-user", "--role=admin"}, "--new-password"},
+			{[]string{"--create-api-token"}, "delete the token"},
+		} {
+			command := exec.CommandContext(
+				t.Context(),
+				binaryPath,
+				append(attempt.flags, "--email=owner@databasus.local")...,
+			)
+			command.Dir = host.workingDirectory
+			command.Env = []string{"DATABASUS_INSTALLATION=docker", "HOME=" + host.workingDirectory}
+			for name, value := range newDatabaseEnvironment(databaseDsn) {
+				command.Env = append(command.Env, name+"="+value)
+			}
+
+			var stderr bytes.Buffer
+			command.Stdout, command.Stderr = full, &stderr
+
+			err := command.Run()
+			require.Error(t, err)
+
+			diagnostic := stderr.String()
+			assert.True(t, strings.Contains(diagnostic, "stdout") && strings.Contains(diagnostic, attempt.recovery))
+			assert.False(t, strings.Contains(diagnostic, "dbs_") || strings.Contains(diagnostic, "Password:"))
+		}
 	})
 
 	t.Run("runs every console command on a new database without opening the server port", func(t *testing.T) {
@@ -508,6 +634,8 @@ func requireNoMigrationRan(t *testing.T, databaseDsn string, serverRun binaryRun
 type binaryRun struct {
 	exitCode int
 	output   string
+	stdout   string
+	stderr   string
 }
 
 // runBinary starts the binary with only the given variables, so nothing from the test process or the
@@ -531,15 +659,18 @@ func runBinary(t *testing.T, host operatorHost, variables map[string]string, arg
 		command.Env = append(command.Env, name+"="+value)
 	}
 
-	output, err := command.CombinedOutput()
+	var stdout, stderr bytes.Buffer
+	command.Stdout, command.Stderr = &stdout, &stderr
 
-	if exitError, isExitError := errors.AsType[*exec.ExitError](err); isExitError {
-		return binaryRun{exitCode: exitError.ExitCode(), output: string(output)}
+	err := command.Run()
+	if _, isExitError := errors.AsType[*exec.ExitError](err); !isExitError {
+		require.NoError(t, err)
 	}
 
-	require.NoError(t, err, string(output))
-
-	return binaryRun{exitCode: 0, output: string(output)}
+	return binaryRun{
+		exitCode: command.ProcessState.ExitCode(), output: stdout.String() + stderr.String(),
+		stdout: stdout.String(), stderr: stderr.String(),
+	}
 }
 
 func newDatabaseEnvironment(databaseDsn string) map[string]string {

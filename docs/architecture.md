@@ -139,9 +139,11 @@ Each provider owns its behavior and settings. Common fields live in a parent row
 
 We generate server interfaces and client types from two OpenAPI contracts, [one for the browser](../backend/api/openapi.yaml) and [one for verification agents](../backend/api/agent.yaml). The server rejects requests to routes missing from their contract so they cannot bypass access checks.
 
+Only [fixed public documentation resources](../backend/internal/app/api_docs.go) sit outside the generated API routes so their addresses stay stable across API versions. They reject mixed credentials without signing users in or renewing sessions. Interactive requests go directly to the same instance and follow the usual API access checks.
+
 Modules implement operations by tag. The `system` tag belongs to `app` because it describes the running installation. Transport adapters pass the HTTP request context to application code. Gin reuses its own contexts after requests finish, so those stay inside adapters and middleware.
 
-- **Browser requests** use a session cookie. An origin check protects state changes against cross-site requests. The `users` middleware authenticates the session and enforces instance admin requirements. [Workspace authorization](#authorization-and-audit) stays with `workspaces`.
+- **User requests** use the browser session cookie or a [personal API token](glossary.md) as Bearer. After the cross-site check, `users` rejects requests carrying both, even on public routes. On protected routes it resolves the active account and current role and enforces instance admin requirements. [Workspace authorization](#authorization-and-audit) stays with `workspaces`. Emailed confirmations bind to the requesting credential's digest. Only browser sessions have a device and renew a cookie.
 - **Agent requests** use a separate route group. The verification module authenticates each request with the agent's token.
 
 Clients use stable error codes for translation. Internal errors stay on the server. The [API guide](../.agents/skills/api-design/SKILL.md) describes the contract conventions.
@@ -300,7 +302,7 @@ Only the root admin can [export the key](../openspec/specs/master-key-export/spe
 Recovery requires the exact source release and a compatible schema. Recover first, then upgrade normally. Two entry points protect different kinds of installations.
 
 - **Startup recovery** runs before modules access the database. It accepts only fresh or automatically initialized installations. A refusal stops startup and leaves the target unchanged.
-- **UI import** can replace existing user data. It requires the root admin's current session and explicit confirmation. The server drains active work, replaces the state and rebuilds the application in the same process.
+- **UI import** can replace existing user data. It requires root admin's session or personal API token and explicit confirmation. The server drains active work, replaces the state and rebuilds the application in the same process.
 
 PostgreSQL switches databases in one transaction. If the switch fails, the original database and key stay in place. The filesystem cannot participate in the transaction, so a journal outside the database records progress. After a crash the server can resume without importing the same archive twice.
 
@@ -308,7 +310,7 @@ If the key cannot be installed after the database switch, the server refuses req
 
 Console commands do not read the recovery journal or compare the master key with its recorded value. Run commands that open the internal database only outside recovery. After an interruption, start the server and let recovery finish first. Otherwise, a command could update a database about to be replaced or use the wrong key.
 
-Recovery revokes old sessions and tokens and marks unfinished work as interrupted. The snapshot's deletion requests may be stale, so recovery drops them instead of risking deletion of files still in use. Physical backups start a new chain because the old local WAL queue is gone.
+Both paths restore personal API tokens with their owners as of the snapshot. Tokens deleted later work again, and tokens created later disappear. Recovery clears browser sessions, temporary credentials and verification agent tokens and marks unfinished work as interrupted. The snapshot's deletion requests may be stale, so recovery drops them instead of risking deletion of files still in use. Physical backups start a new chain because the old local WAL queue is gone.
 
 The [recovered instance](../openspec/specs/databasus-recovery/spec.md) resumes schedules and writes immediately. The old instance must be stopped first, or both can write to the same storages and databases.
 
@@ -351,7 +353,7 @@ The launcher requires exclusive access to change service settings or data. Unsaf
 
 The server assigns its own request IDs so clients cannot attach activity to someone else's trace. Request, job and entity IDs travel with the operation. The log handler masks email addresses, secret fields and recognizable secrets in messages before any destination sees them.
 
-Logs go to standard output and a rotating file on the data volume. The file includes audit events with user IDs so investigators retain a record even if the internal database is lost. An unavailable OpenTelemetry collector can lose records without blocking requests.
+Logs go to standard output and a rotating file on the data volume. The `--create-api-token` command sends console logs to standard error so scripts can capture the token alone on standard output. The file includes audit events with user IDs so investigators retain a record even if the internal database is lost. An unavailable OpenTelemetry collector can lose records without blocking requests.
 
 ## Frontend
 

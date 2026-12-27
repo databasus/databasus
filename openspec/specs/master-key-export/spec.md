@@ -16,14 +16,14 @@ The key SHALL leave the server only through the explicitly authorized file downl
 
 ### Requirement: Only root admin exports the master key, with an emailed code when the instance requires two-factor sign-in
 
-Export SHALL require an active root-admin session. Ordinary instance administrators and workspace members SHALL receive no key or export capability.
+Export SHALL require root admin's active browser session or valid personal API token. Ordinary instance administrators and workspace members SHALL receive no key or export capability.
 
-When the instance does not require two-factor sign-in, the active root-admin session SHALL be sufficient, and the export SHALL ask for no further identity confirmation, whether or not root admin has a connected authenticator app. Anyone holding root admin's session can then download the key; requiring two-factor sign-in is the protection against that. A confirmation request SHALL then be refused with 409 `identity_proof_unavailable`.
+When the instance does not require two-factor sign-in, either root-admin credential SHALL be sufficient, and the export SHALL ask for no further identity confirmation, whether or not root admin has a connected authenticator app. Anyone holding either credential can then download the key; requiring two-factor sign-in is the protection against that. A confirmation request SHALL then be refused with 409 `identity_proof_unavailable`.
 
 When the instance requires two-factor sign-in, by either method, export SHALL additionally require a single-use confirmation by root admin's second factor:
 
 - When root admin has a connected authenticator app, the confirmation SHALL be a current app code or an unused recovery code, checked under the rules of the `authenticator-app` spec. Requesting a confirmation SHALL send no mail, SHALL need no mail server, and SHALL answer that the app code is expected, with no expiry time.
-- Otherwise the confirmation SHALL be a code sent to root admin's address through the configured system mail server and bound to root admin's session and to the export purpose. When the instance has no mail server or root admin's address is not usable, a confirmation request SHALL be refused with 409 `identity_proof_unavailable`. This holds under the authenticator app method too, for a root admin whose app was reset or who signs in only through an external identity provider.
+- Otherwise the confirmation SHALL be a code sent to root admin's address through the configured system mail server and bound to the exact session or personal token that requested it and to the export purpose. When the instance has no mail server or root admin's address is not usable, a confirmation request SHALL be refused with 409 `identity_proof_unavailable`. This holds under the authenticator app method too, for a root admin whose app was reset or who signs in only through an external identity provider.
 
 The account password SHALL NOT be accepted as this confirmation. A missing, wrong, expired, reused or wrong-purpose code SHALL yield no key.
 
@@ -58,7 +58,7 @@ The downloaded file SHALL contain exactly the existing key; export SHALL NOT reg
 #### Scenario: Root admin without an app under the app method and without mail
 
 - **WHEN** the instance requires the authenticator app method and has no mail server, root admin's app was reset or disconnected, and root admin requests a confirmation
-- **THEN** the request is refused with 409 `identity_proof_unavailable` and no key is transferred
+- **THEN** the answer is 409 `identity_proof_unavailable` and no key is transferred
 
 #### Scenario: Two-factor sign-in is required and no valid code is supplied
 
@@ -69,6 +69,16 @@ The downloaded file SHALL contain exactly the existing key; export SHALL NOT reg
 
 - **WHEN** another administrator directly requests key export
 - **THEN** the request is refused with 403 and no key is transferred
+
+#### Scenario: Root admin uses a personal token for both steps
+
+- **WHEN** an agent requests email confirmation with root admin's token and supplies the owner's valid code with that same token
+- **THEN** the export issues the usual single-use download credential
+
+#### Scenario: An emailed code crosses credentials
+
+- **WHEN** the caller submits an emailed export code using a different root-admin token or session
+- **THEN** the export fails with `400 identity_proof_invalid` and issues no download credential
 
 ### Requirement: Onboarding blocks until root admin confirms saving the current key
 
@@ -90,7 +100,7 @@ The instance settings SHALL offer a Download master key action in the Databasus 
 
 #### Scenario: First visit of a new installation
 
-- **WHEN** root admin signs in to an installation whose key has no acknowledgment
+- **WHEN** root admin signs in to a new installation and all five steps are pending when onboarding opens
 - **THEN** the onboarding takes the whole screen instead of the interface, opens on the language step marked "Step 1 of 5", then shows the setup choice marked "Step 2 of 5" and, on continuing setup, the key marked "Step 3 of 5", and offers no way to skip or defer any step
 - **AND** no floating master-key notice appears
 
@@ -116,6 +126,7 @@ The instance settings SHALL offer a Download master key action in the Databasus 
 
 #### Scenario: Root admin confirms saving
 
+- **GIVEN** all five steps were pending when onboarding opened
 - **WHEN** root admin presses "I've saved it in a safe place" after copying or downloading the key on a new installation
 - **THEN** the acknowledgment is recorded for the current key
 - **AND** the step about losing the Databasus server appears, marked "Step 4 of 5"
@@ -184,7 +195,7 @@ The instance SHALL define the onboarding steps in one fixed order (`LANGUAGE`, `
 
 #### Scenario: A new installation lists every step
 
-- **WHEN** root admin reads the backup status of a new installation
+- **WHEN** root admin reads the backup status at the start of onboarding on a new installation with all five steps pending
 - **THEN** the pending steps are the language step, the setup choice, the key step, the step about losing the Databasus server and the step about losing a cloud, in this order
 
 #### Scenario: The status follows completed steps
@@ -198,9 +209,9 @@ The instance SHALL define the onboarding steps in one fixed order (`LANGUAGE`, `
 - **WHEN** root admin completes a step in one browser
 - **THEN** the backup status read from another session of root admin no longer lists that step
 
-### Requirement: Steps are completed only in order and only by root admin
+### Requirement: Only root admin can complete steps by request, and only in order
 
-Completing a step SHALL require root admin. The instance SHALL refuse to complete a step while an earlier step is still pending, and the refusal SHALL change nothing. Completing a step that is already completed SHALL succeed without changing anything. Completing the key step SHALL record the acknowledgment for the current key.
+Requests to complete a step SHALL require root admin. The instance SHALL refuse to complete a step on request while an earlier step is still pending, and the refusal SHALL change nothing. Completing a step that is already completed SHALL succeed without changing anything. Completing the key step SHALL record the acknowledgment for the current key. Automatic completion of the setup choice on database creation or upgrade SHALL NOT grant anyone permission to complete steps.
 
 #### Scenario: Another administrator completes a step
 
@@ -224,7 +235,7 @@ Completing a step SHALL require root admin. The instance SHALL refuse to complet
 
 ### Requirement: An upgrade shows only the steps that were never completed
 
-An upgrade SHALL preserve progress and show new and outstanding steps in order. The migration completes only setup choice if any workspace has a database at migration time. Storage and empty workspaces do not count. Later database changes have no effect.
+An upgrade SHALL preserve progress and show new and outstanding steps in order. If any workspace has a database, the upgrade SHALL complete only the setup choice if pending, including on installations that added a database after an earlier upgrade. Storage and empty workspaces do not count.
 
 #### Scenario: An installation with an acknowledged key is upgraded
 
@@ -366,7 +377,7 @@ The scenes SHALL use the colors of the current light or dark interface theme and
 
 ### Requirement: Databasus setup choice
 
-Immediately after language selection root admin SHALL see “How would you like to start?”, a primary “Continue Databasus setup” button (“Open Databasus” for the last step), “Recover Databasus from backup” and a gray hint below them reading “You can also recover from a backup later in Databasus settings.” Use the selected language. Both actions work immediately with a keyboard and on narrow screens. This step never requests the new key.
+If the choice is pending after language selection, root admin SHALL see “How would you like to start?”, a primary “Continue Databasus setup” button (“Open Databasus” for the last step), “Recover Databasus from backup” and a gray hint below them reading “You can also recover from a backup later in Databasus settings.” Use the selected language. Both actions work immediately with a keyboard and on narrow screens. This step never requests the new key.
 
 #### Scenario: Continue setup
 
@@ -385,3 +396,30 @@ Immediately after language selection root admin SHALL see “How would you like 
 - **WHEN** root admin chooses recovery
 - **THEN** the settings recovery dialog opens over the choice before key export and training
 - **AND** opening, validation, failure and cancellation leave the choice and key pending if pending before
+
+### Requirement: Creating a database settles the setup choice
+
+Successfully adding a database in any workspace SHALL permanently complete only `SETUP_CHOICE` for the installation, even before language selection. This rule applies regardless of who created the database or which client they used. It SHALL preserve the key, its acknowledgment state, all other progress and recovery in settings.
+
+#### Scenario: An agent sets up a database before first sign-in
+
+- **WHEN** a database is added and the existing key is downloaded for the owner before any onboarding step has been confirmed
+- **THEN** the pending steps are `LANGUAGE`, `MASTER_KEY`, `SERVER_LOSS`, `CLOUD_LOSS` in order
+- **AND** the owner goes from “Step 1 of 4” directly to “Save the master key” at “Step 2 of 4”, where the same key is available again under the usual export rules
+- **AND** the owner must still save and confirm it before the two recovery explanations
+
+#### Scenario: First database after an upgrade with an acknowledged key
+
+- **GIVEN** `LANGUAGE`, `SETUP_CHOICE`, `SERVER_LOSS` and `CLOUD_LOSS` are pending after upgrade
+- **WHEN** a user adds the first database
+- **THEN** only `LANGUAGE`, `SERVER_LOSS` and `CLOUD_LOSS` remain pending and the current key stays acknowledged
+
+#### Scenario: The last database is deleted
+
+- **WHEN** the only database is deleted before first sign-in
+- **THEN** the setup choice stays completed and all other progress stays intact
+
+#### Scenario: No database was created
+
+- **WHEN** a fresh installation has only a workspace and storage or a first attempt to add a database fails
+- **THEN** all five onboarding steps remain pending

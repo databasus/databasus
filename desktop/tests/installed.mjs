@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import test from "node:test";
@@ -155,6 +155,17 @@ async function verifyInstalledCli(page) {
   assert.ok(
     adminsOutput.includes(workspace.account.email),
     "installed CLI --list-admins did not list the administrator",
+  );
+
+  const issuance = spawnSync(
+    serverBinary,
+    ["--create-api-token", "--email=" + workspace.account.email],
+    { encoding: "utf8", timeout: 30000 },
+  );
+
+  assert.ok(
+    issuance.status === 0 && /^dbs_[A-Za-z0-9_-]+\r?\n?$/.test(issuance.stdout),
+    "installed CLI --create-api-token did not return a token",
   );
 
   const rotatedPassword = "rotated-" + crypto.randomUUID();

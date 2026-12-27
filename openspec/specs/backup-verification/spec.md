@@ -118,7 +118,7 @@ Whenever a logical backup is removed, whether a member deletes it, retention dro
 
 ### Requirement: Only an instance admin manages verification agents
 
-Creating, listing, rotating the token of and deleting verification agents SHALL be allowed only to an instance admin. Any other signed-in user SHALL get `403` with `code` `permission_denied`, a request without a session SHALL get `401` with `code` `unauthenticated`, and neither SHALL change anything. Creating an agent and rotating its token SHALL return the agent's token once, in that response only. No other response SHALL carry a token or its hash. After a rotation the previous token SHALL stop authenticating the agent. A deleted agent SHALL no longer be listed, its token SHALL stop authenticating it, and a verification it was running SHALL be handed back for another agent while attempts remain, as when an agent goes silent. Agents SHALL be listed newest first, one page at a time, and a cursor the list did not issue SHALL get `400` with `code` `invalid_request`.
+Creating, listing, rotating the token of and deleting verification agents SHALL be allowed only to an instance admin authenticated under `api-http-server`. Any other signed-in user SHALL get `403` with `code` `permission_denied`, an unauthenticated request SHALL get `401` with `code` `unauthenticated`, and neither SHALL change anything. Creating an agent and rotating its token SHALL return the agent's token once, in that response only. No other response SHALL carry that token or its hash. After a rotation the previous token SHALL stop authenticating the agent. A deleted agent SHALL no longer be listed, its token SHALL stop authenticating it, and a verification it was running SHALL be handed back for another agent while attempts remain, as when an agent goes silent. Agents SHALL be listed newest first, one page at a time, and a cursor the list did not issue SHALL get `400` with `code` `invalid_request`.
 
 #### Scenario: An admin creates an agent
 
@@ -132,7 +132,7 @@ Creating, listing, rotating the token of and deleting verification agents SHALL 
 
 #### Scenario: A request without a session
 
-- **WHEN** a request without a session creates or lists agents
+- **WHEN** a request with neither a valid session nor a valid personal token creates or lists agents
 - **THEN** each response is `401` with `code` `unauthenticated`, and no agent is added
 
 #### Scenario: A workspace owner manages agents
@@ -647,7 +647,7 @@ The server SHALL store an accepted failed report's diagnostic atomically with it
 
 ### Requirement: Verification diagnostic access matches detail access
 
-Only a signed-in user authorized to view the verification's database SHALL be able to retrieve its diagnostic, through the existing verification detail operation. Verification list responses SHALL omit diagnostics. A user outside the workspace SHALL receive the existing `404` response without diagnostic content; a request without a session SHALL receive `401`.
+Only a user authenticated under `api-http-server` and authorized to view the verification's database SHALL be able to retrieve its diagnostic, through the existing verification detail operation. Verification list responses SHALL omit diagnostics. A user outside the workspace SHALL receive the existing `404` response without diagnostic content; an unauthenticated request SHALL receive `401`.
 
 #### Scenario: An authorized member opens details
 

@@ -469,7 +469,7 @@ type JobHealth struct {
 // JobHealthLastOutcome The outcome of the most recent completed pass
 type JobHealthLastOutcome string
 
-// Problem An error in the RFC 9457 format. The client chooses its text by `code`
+// Problem Branch on `code`. For `invalid_request`, check `errors` for field corrections when present. Use `detail` for diagnostics. A 401 `unauthenticated` requires a valid credential. A 403 `permission_denied` means the caller lacks permission. A 404 `not_found` can also mean the caller cannot see the workspace.
 type Problem struct {
 	// Code The cause of the error for programs; a value never changes its meaning
 	Code ProblemCode `json:"code"`
@@ -555,7 +555,7 @@ type DownloadVerificationAgentParams struct {
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
-	// GetDiskUsage Get data-volume disk usage
+	// GetDiskUsage Check disk usage
 	// (GET /system/disk-usages)
 	GetDiskUsage(c *gin.Context)
 	// GetInstanceHealth Get instance health diagnostics
@@ -564,7 +564,7 @@ type ServerInterface interface {
 	// DownloadVerificationAgent Download the verification agent
 	// (GET /system/verification-agent)
 	DownloadVerificationAgent(c *gin.Context, params DownloadVerificationAgentParams)
-	// GetVersion Get the version of the running instance
+	// GetVersion Get the installed version
 	// (GET /system/version)
 	GetVersion(c *gin.Context)
 }
@@ -924,7 +924,7 @@ func (response GetVersiondefaultApplicationProblemPlusJSONResponse) VisitGetVers
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
-	// GetDiskUsage Get data-volume disk usage
+	// GetDiskUsage Check disk usage
 	// (GET /system/disk-usages)
 	GetDiskUsage(ctx context.Context, request GetDiskUsageRequestObject) (GetDiskUsageResponseObject, error)
 	// GetInstanceHealth Get instance health diagnostics
@@ -933,7 +933,7 @@ type StrictServerInterface interface {
 	// DownloadVerificationAgent Download the verification agent
 	// (GET /system/verification-agent)
 	DownloadVerificationAgent(ctx context.Context, request DownloadVerificationAgentRequestObject) (DownloadVerificationAgentResponseObject, error)
-	// GetVersion Get the version of the running instance
+	// GetVersion Get the installed version
 	// (GET /system/version)
 	GetVersion(ctx context.Context, request GetVersionRequestObject) (GetVersionResponseObject, error)
 }

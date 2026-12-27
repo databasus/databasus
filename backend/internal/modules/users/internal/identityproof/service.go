@@ -69,12 +69,12 @@ func NewService(deps Deps) *Service {
 
 // SendCode asks for root admin's second factor for the binding. Without the two-factor requirement
 // there is nothing to confirm. With a connected app nothing is sent and the app code is expected;
-// otherwise a code is emailed for the binding in the current session. A newer emailed code
+// otherwise a code is emailed for the binding and the requesting credential. A newer emailed code
 // replaces older ones, and one code a minute may be sent.
 func (s *Service) SendCode(ctx context.Context, actor identity.Actor, binding Binding) (Confirmation, error) {
-	sessionSha256, hasSession := identity.GetSessionSha256(ctx)
-	if !hasSession {
-		return Confirmation{}, errNoSession
+	digest, hasCredential := identity.GetCredentialDigest(ctx)
+	if !hasCredential {
+		return Confirmation{}, errNoCredential
 	}
 
 	rootAdmin, err := s.directory.RequireRootAdmin(ctx, actor)
@@ -100,7 +100,7 @@ func (s *Service) SendCode(ctx context.Context, actor identity.Actor, binding Bi
 		return Confirmation{Method: MethodAuthenticatorApp, ExpiresAt: nil}, nil
 	}
 
-	expiresAt, err := s.sendEmailedCode(ctx, rootAdmin, sessionSha256, binding)
+	expiresAt, err := s.sendEmailedCode(ctx, rootAdmin, digest, binding)
 	if err != nil {
 		return Confirmation{}, err
 	}
@@ -109,13 +109,13 @@ func (s *Service) SendCode(ctx context.Context, actor identity.Actor, binding Bi
 }
 
 // Verify consumes root admin's app code or recovery code once when root admin has an app, and the
-// emailed code for the binding in the current session otherwise. Any refusal answers
+// emailed code for the binding and requesting credential otherwise. Any refusal answers
 // identity_proof_invalid without telling which part was wrong, apart from the per-account limit on
 // wrong app codes.
 func (s *Service) Verify(ctx context.Context, actor identity.Actor, binding Binding, code *string) error {
-	sessionSha256, hasSession := identity.GetSessionSha256(ctx)
-	if !hasSession {
-		return errNoSession
+	digest, hasCredential := identity.GetCredentialDigest(ctx)
+	if !hasCredential {
+		return errNoCredential
 	}
 
 	rootAdmin, err := s.directory.RequireRootAdmin(ctx, actor)
@@ -136,7 +136,7 @@ func (s *Service) Verify(ctx context.Context, actor identity.Actor, binding Bind
 		return s.verifyAppCode(ctx, rootAdmin, *code)
 	}
 
-	return s.verifyCode(ctx, actor, sessionSha256, binding, *code)
+	return s.verifyCode(ctx, actor, digest, binding, *code)
 }
 
 func (s *Service) DeleteExpired(ctx context.Context, now time.Time) (int64, error) {

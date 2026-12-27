@@ -129,7 +129,7 @@ Databasus SHALL delete samples older than 7 days at least once an hour, whether 
 
 ### Requirement: Only users who can view the database can read its WAL stream statistics
 
-The WAL stream statistics of a database and the current values of its WAL stream SHALL be returned only to an authenticated user who can view that database. A user who is neither a member of the database's workspace nor an instance admin SHALL get `404` with `code` `not_found`, the same answer as for a database that does not exist. A request without a valid session SHALL get `401` with `code` `unauthenticated`. The statistics and the current values SHALL contain no connection details, credentials, error messages from the source or WAL contents.
+The WAL stream statistics of a database and the current values of its WAL stream SHALL be returned only to a user authenticated under `api-http-server` who can view that database. A user who is neither a member of the database's workspace nor an instance admin SHALL get `404` with `code` `not_found`, the same answer as for a database that does not exist. An unauthenticated request SHALL get `401` with `code` `unauthenticated`. The statistics and the current values SHALL contain no connection details, credentials, error messages from the source or WAL contents.
 
 #### Scenario: Member of the database's workspace
 

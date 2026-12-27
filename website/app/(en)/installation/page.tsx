@@ -212,24 +212,7 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
               </div>
             </div>
             <InstallationComponent lang="en" isGuide />
-            <InstallationComparison
-              labels={{
-                title: "Desktop vs. Server",
-                yes: "Yes",
-                no: "No",
-                feature: "Feature",
-                physical: "Physical PostgreSQL backups and point-in-time recovery",
-                verification: "Automatic restore verification",
-                team: "Team invitations and roles",
-                logical: "Logical backups and restores",
-                schedule: "Scheduled backups, including cron",
-                retention: "Retention by age, count or GFS policy",
-                multiple: "Copy each backup to multiple destinations",
-                encryption: "AES-256-GCM backup encryption",
-                notifications: "Backup success and failure notifications",
-              }}
-            />
-            <article className="prose prose-blue mx-auto max-w-4xl">
+            <article className="prose prose-blue mx-auto mt-12 max-w-4xl">
               <h2 id="desktop-installation">Install Databasus Desktop</h2>
               <p>
                 Download the package for your system and processor from <a href="https://github.com/databasus/databasus/releases">GitHub Releases</a>. Run the Windows installer or install the Linux package with your package manager. Desktop runs without Docker. Keep your computer awake for scheduled backups.
@@ -737,6 +720,23 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
                 </div>
               </div>
             </article>
+            <InstallationComparison
+              labels={{
+                title: "Desktop vs. Server",
+                yes: "Yes",
+                no: "No",
+                feature: "Feature",
+                physical: "Physical PostgreSQL backups and point-in-time recovery",
+                verification: "Automatic restore verification",
+                team: "Team invitations and roles",
+                logical: "Logical backups and restores",
+                schedule: "Scheduled backups, including cron",
+                retention: "Retention by age, count or GFS policy",
+                multiple: "Copy each backup to multiple destinations",
+                encryption: "AES-256-GCM backup encryption",
+                notifications: "Backup success and failure notifications",
+              }}
+            />
           </div>
         </main>
 

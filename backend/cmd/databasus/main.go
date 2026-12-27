@@ -88,7 +88,12 @@ func run(ctx context.Context, arguments []string, standardOutput, errorOutput io
 		watchDesktopLauncher(ctx, cancel)
 	}
 
-	environment, err := app.LoadWithReporter(ctx, spec, report)
+	console := app.StartupConsole{Report: report, Logs: standardOutput}
+	if command.console.Kind == app.ConsoleCommandCreateAPIToken {
+		console.Logs = errorOutput
+	}
+
+	environment, err := app.LoadWithReporter(ctx, spec, console)
 	if err != nil {
 		report("profile")
 
@@ -101,7 +106,9 @@ func run(ctx context.Context, arguments []string, standardOutput, errorOutput io
 	case commandServe:
 		return serve(ctx, environment, standardOutput)
 	case commandConsole:
-		return runConsoleCommand(ctx, environment, command.console, standardOutput)
+		return runConsoleCommand(ctx, environment, consoleInvocation{
+			command: command.console, stdout: standardOutput, stderr: errorOutput,
+		})
 	default:
 		return 1
 	}
@@ -197,12 +204,13 @@ func serveUntilStopped(
 	}
 }
 
-func runConsoleCommand(
-	ctx context.Context,
-	environment *app.Environment,
-	command app.ConsoleCommand,
-	standardOutput io.Writer,
-) int {
+type consoleInvocation struct {
+	command app.ConsoleCommand
+	stdout  io.Writer
+	stderr  io.Writer
+}
+
+func runConsoleCommand(ctx context.Context, environment *app.Environment, invocation consoleInvocation) int {
 	defer flushLogs(ctx, environment)
 
 	application, err := app.New(ctx, environment)
@@ -212,13 +220,29 @@ func runConsoleCommand(
 		return 1
 	}
 
-	output, err := application.RunConsoleCommand(ctx, command)
+	output, err := application.RunConsoleCommand(ctx, invocation.command)
 	if err != nil {
 		return 1
 	}
 
-	if output != "" {
-		_, _ = fmt.Fprintln(standardOutput, output)
+	if output == "" {
+		return 0
+	}
+
+	if _, err := fmt.Fprintln(invocation.stdout, output); err != nil {
+		message := "The command succeeded, but writing to stdout failed."
+		switch invocation.command.Kind {
+		case app.ConsoleCommandCreateAPIToken:
+			message = "The token was created, but writing to stdout failed. You can delete the token in the user's profile."
+		case app.ConsoleCommandCreateUser:
+			message = "Account setup succeeded, but writing to stdout failed. Use --new-password to reset the password if needed."
+		case app.ConsoleCommandListAdmins, app.ConsoleCommandResetPassword,
+			app.ConsoleCommandDisableTwoFactor, app.ConsoleCommandResetTwoFactor:
+		}
+
+		_, _ = fmt.Fprintln(invocation.stderr, message)
+
+		return 1
 	}
 
 	return 0

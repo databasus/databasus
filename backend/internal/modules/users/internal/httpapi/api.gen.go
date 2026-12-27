@@ -363,6 +363,18 @@ func (e UserStatus) Valid() bool {
 	}
 }
 
+// ApiToken A personal API token belonging to the caller
+type ApiToken struct {
+	// CreatedAt When the token was created
+	CreatedAt time.Time `json:"createdAt"`
+
+	// Id Public identifier for deletion
+	Id openapi_types.UUID `json:"id"`
+
+	// Name The name chosen by the owner
+	Name string `json:"name"`
+}
+
 // AuthenticatorAppCode A code from an authenticator app
 type AuthenticatorAppCode struct {
 	// Code The six digits the app shows
@@ -448,7 +460,7 @@ type InstanceSettingsUpdate struct {
 	TwoFactorRequirement TwoFactorRequirement `json:"twoFactorRequirement"`
 }
 
-// OAuthSignInRequest The answer of an identity provider's authorization page
+// OAuthSignInRequest Disabled accounts return `403 user_deactivated` even with a valid provider code.
 type OAuthSignInRequest struct {
 	// Code The authorization code the provider issued
 	Code string `json:"code"`
@@ -493,7 +505,7 @@ type PendingSignIn struct {
 	PendingSignInId openapi_types.UUID `json:"pendingSignInId"`
 }
 
-// Problem An error in the RFC 9457 format. The client chooses its text by `code`
+// Problem Branch on `code`. For `invalid_request`, check `errors` for field corrections when present. Use `detail` for diagnostics. A 401 `unauthenticated` requires a valid credential. A 403 `permission_denied` means the caller lacks permission. A 404 `not_found` can also mean the caller cannot see the workspace.
 type Problem struct {
 	// Code The cause of the error for programs; a value never changes its meaning
 	Code ProblemCode `json:"code"`
@@ -529,7 +541,7 @@ type ResendSignInCodeRequest struct {
 	CloudflareTurnstileToken *string `json:"cloudflareTurnstileToken,omitempty"`
 }
 
-// SecondFactorProof A current second factor of the signed-in user
+// SecondFactorProof A missing or incorrect code returns `400 second_factor_invalid`. Ten wrong codes in an hour trigger `429 too_many_wrong_codes`.
 type SecondFactorProof struct {
 	// Code A current app code or an unused recovery code
 	Code *string `json:"code,omitempty"`
@@ -577,7 +589,7 @@ type SignInAuthenticatorCodeRequired struct {
 // SignInAuthenticatorCodeRequiredOutcome Always `AUTHENTICATOR_CODE_REQUIRED`
 type SignInAuthenticatorCodeRequiredOutcome string
 
-// SignInAuthenticatorSetupRequired The password was correct, and the instance requires an authenticator app the user has not connected yet; the user connects one before signing in
+// SignInAuthenticatorSetupRequired Connect an authenticator app to finish signing in.
 type SignInAuthenticatorSetupRequired struct {
 	// ExpiresAt When the setup stops being confirmable
 	ExpiresAt time.Time `json:"expiresAt"`
@@ -598,7 +610,7 @@ type SignInAuthenticatorSetupRequired struct {
 // SignInAuthenticatorSetupRequiredOutcome Always `AUTHENTICATOR_SETUP_REQUIRED`
 type SignInAuthenticatorSetupRequiredOutcome string
 
-// SignInCodeRequired The password was correct, and a code went to the user's address
+// SignInCodeRequired Check your email for the sign-in code.
 type SignInCodeRequired struct {
 	// Email The address the code went to
 	Email string `json:"email"`
@@ -625,7 +637,7 @@ type SignInCompleted struct {
 // SignInCompletedOutcome Always `COMPLETED`
 type SignInCompletedOutcome string
 
-// SignInOptions What the sign-in page offers
+// SignInOptions Available sign-in and registration options
 type SignInOptions struct {
 	// HasAnyUser Whether the instance has a user; without one the page offers the first registration
 	HasAnyUser bool `json:"hasAnyUser"`
@@ -639,12 +651,14 @@ type SignInOptions struct {
 	IsRegistrationOpen bool `json:"isRegistrationOpen"`
 }
 
-// SignInOutcome The session, or the pending sign-in that waits for the second factor
+// SignInOutcome A session or a pending second factor
 type SignInOutcome struct {
 	union json.RawMessage
 }
 
-// SignInRequest The credentials of a password sign-in
+// SignInRequest - `400 human_verification_failed`: repeat the challenge.
+// - `401`: check for `email_not_found`, `password_incorrect` or `password_not_set`. A suffix such as `_google` suggests another sign-in method.
+// - `429 rate_limited`: wait before trying again.
 type SignInRequest struct {
 	// CloudflareTurnstileToken The answer to the human-verification challenge, required when the instance has one
 	CloudflareTurnstileToken *string `json:"cloudflareTurnstileToken,omitempty"`
@@ -755,7 +769,7 @@ type UserUpdate struct {
 	Name string `json:"name"`
 }
 
-// VerifySignInCodeRequest The code that completes a pending sign-in
+// VerifySignInCodeRequest A wrong code returns `400 sign_in_code_incorrect`. Ten wrong app or recovery codes in an hour trigger `429 too_many_wrong_codes`.
 type VerifySignInCodeRequest struct {
 	// CloudflareTurnstileToken The answer to the human-verification challenge, required when the instance has one
 	CloudflareTurnstileToken *string `json:"cloudflareTurnstileToken,omitempty"`
@@ -812,6 +826,21 @@ type WorkspaceId = openapi_types.UUID
 // WorkspaceInvitationId defines model for WorkspaceInvitationId.
 type WorkspaceInvitationId = openapi_types.UUID
 
+// ListApiTokensParams defines parameters for ListApiTokens.
+type ListApiTokensParams struct {
+	// Limit The largest number of tokens on the page
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// After The `nextCursor` of the previous page
+	After *string `form:"after,omitempty" json:"after,omitempty"`
+}
+
+// CreateApiTokenJSONBody defines body for CreateApiToken for application/json ContentType.
+type CreateApiTokenJSONBody struct {
+	// Name A nonblank name for the token
+	Name string `json:"name"`
+}
+
 // ListSessionsParams defines parameters for ListSessions.
 type ListSessionsParams struct {
 	// Limit The largest number of sessions on the page
@@ -832,6 +861,9 @@ type ListUsersParams struct {
 	// Query The text the email address or the name contains
 	Query *string `form:"query,omitempty" json:"query,omitempty"`
 }
+
+// CreateApiTokenJSONRequestBody defines body for CreateApiToken for application/json ContentType.
+type CreateApiTokenJSONRequestBody CreateApiTokenJSONBody
 
 // SignInWithGitHubJSONRequestBody defines body for SignInWithGitHub for application/json ContentType.
 type SignInWithGitHubJSONRequestBody = OAuthSignInRequest
@@ -1059,88 +1091,97 @@ func (t *SignInOutcome) UnmarshalJSON(b []byte) error {
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// ListApiTokens List your personal API tokens
+	// (GET /api-tokens)
+	ListApiTokens(c *gin.Context, params ListApiTokensParams)
+	// CreateApiToken Create a personal API token
+	// (POST /api-tokens)
+	CreateApiToken(c *gin.Context)
+	// DeleteApiToken Revoke a personal API token
+	// (DELETE /api-tokens/{apiTokenId})
+	DeleteApiToken(c *gin.Context, apiTokenId openapi_types.UUID)
 	// SignInWithGitHub Sign in with GitHub
 	// (POST /github-sessions)
 	SignInWithGitHub(c *gin.Context)
 	// SignInWithGoogle Sign in with Google
 	// (POST /google-sessions)
 	SignInWithGoogle(c *gin.Context)
-	// GetInstanceSettings Get the instance settings
+	// GetInstanceSettings Get instance settings
 	// (GET /instance-settings)
 	GetInstanceSettings(c *gin.Context)
-	// UpdateInstanceSettings Replace the instance settings
+	// UpdateInstanceSettings Update instance settings
 	// (PUT /instance-settings)
 	UpdateInstanceSettings(c *gin.Context)
-	// CompletePasswordReset Replace the password with a mailed reset code
+	// CompletePasswordReset Reset your password
 	// (POST /password-reset-completions)
 	CompletePasswordReset(c *gin.Context)
-	// RequestPasswordReset Mail a password reset code
+	// RequestPasswordReset Request a password reset code
 	// (POST /password-resets)
 	RequestPasswordReset(c *gin.Context)
-	// ConfirmSignInAuthenticatorAppSetup Complete a pending sign-in by connecting the required authenticator app
+	// ConfirmSignInAuthenticatorAppSetup Finish sign-in with a new authenticator app
 	// (POST /pending-sign-ins/{pendingSignInId}/confirm-authenticator-app-setup)
 	ConfirmSignInAuthenticatorAppSetup(c *gin.Context, pendingSignInId PendingSignInId)
-	// ResendSignInCode Send a new code that replaces the pending sign-in
+	// ResendSignInCode Resend the sign-in email
 	// (POST /pending-sign-ins/{pendingSignInId}/resend)
 	ResendSignInCode(c *gin.Context, pendingSignInId PendingSignInId)
-	// VerifySignInCode Complete a pending sign-in with the emailed code or the authenticator app code
+	// VerifySignInCode Verify a sign-in code
 	// (POST /pending-sign-ins/{pendingSignInId}/verify)
 	VerifySignInCode(c *gin.Context, pendingSignInId PendingSignInId)
 	// SignOutEverywhere Sign out on all devices
 	// (DELETE /sessions)
 	SignOutEverywhere(c *gin.Context)
-	// ListSessions List the active sessions of the signed-in user
+	// ListSessions List your active sessions
 	// (GET /sessions)
 	ListSessions(c *gin.Context, params ListSessionsParams)
-	// SignIn Sign in with an email address and a password
+	// SignIn Sign in with a password
 	// (POST /sessions)
 	SignIn(c *gin.Context)
-	// GetSignInOptions Get what the sign-in page offers
+	// GetSignInOptions Get sign-in options
 	// (GET /sign-in-options)
 	GetSignInOptions(c *gin.Context)
-	// SignOut Sign out of the current session
+	// SignOut Sign out of this session
 	// (POST /sign-outs)
 	SignOut(c *gin.Context)
-	// SendTestEmail Send a test email to the signed-in administrator
+	// SendTestEmail Test email delivery
 	// (POST /test-emails)
 	SendTestEmail(c *gin.Context)
-	// ListUsers List the users of the instance
+	// ListUsers List users
 	// (GET /users)
 	ListUsers(c *gin.Context, params ListUsersParams)
-	// SignUp Sign up and sign in as the new user
+	// SignUp Create an account and sign in
 	// (POST /users)
 	SignUp(c *gin.Context)
 	// GetUser Get a user
 	// (GET /users/{userId})
 	GetUser(c *gin.Context, userId UserId)
-	// UpdateUser Replace the name and the email address of the signed-in user
+	// UpdateUser Update your name and email
 	// (PUT /users/{userId})
 	UpdateUser(c *gin.Context, userId UserId)
 	// ActivateUser Activate a user
 	// (POST /users/{userId}/activate)
 	ActivateUser(c *gin.Context, userId UserId)
-	// StartAuthenticatorAppSetup Start connecting an authenticator app to the signed-in user
+	// StartAuthenticatorAppSetup Set up an authenticator app
 	// (POST /users/{userId}/authenticator-app-setups)
 	StartAuthenticatorAppSetup(c *gin.Context, userId UserId)
-	// ConfirmAuthenticatorAppSetup Connect the authenticator app with a code it generated
+	// ConfirmAuthenticatorAppSetup Confirm your authenticator app
 	// (POST /users/{userId}/authenticator-app-setups/{authenticatorAppSetupId}/confirm)
 	ConfirmAuthenticatorAppSetup(c *gin.Context, userId UserId, authenticatorAppSetupId AuthenticatorAppSetupId)
 	// DeactivateUser Deactivate a user
 	// (POST /users/{userId}/deactivate)
 	DeactivateUser(c *gin.Context, userId UserId)
-	// DisconnectAuthenticatorApp Disconnect the signed-in user's authenticator app
+	// DisconnectAuthenticatorApp Disconnect your authenticator app
 	// (POST /users/{userId}/disconnect-authenticator-app)
 	DisconnectAuthenticatorApp(c *gin.Context, userId UserId)
-	// ChangeUserPassword Replace the password of the signed-in user
+	// ChangeUserPassword Change your password
 	// (PUT /users/{userId}/password)
 	ChangeUserPassword(c *gin.Context, userId UserId)
-	// RegenerateRecoveryCodes Replace the signed-in user's recovery codes with a new set
+	// RegenerateRecoveryCodes Replace your recovery codes
 	// (POST /users/{userId}/recovery-codes)
 	RegenerateRecoveryCodes(c *gin.Context, userId UserId)
-	// ResetAuthenticatorApp Remove a user's authenticator app and recovery codes
+	// ResetAuthenticatorApp Reset another user's authenticator
 	// (POST /users/{userId}/reset-authenticator-app)
 	ResetAuthenticatorApp(c *gin.Context, userId UserId)
-	// ChangeUserRole Replace the global role of a user
+	// ChangeUserRole Change an instance role
 	// (PUT /users/{userId}/role)
 	ChangeUserRole(c *gin.Context, userId UserId)
 }
@@ -1153,6 +1194,79 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(c *gin.Context)
+
+// ListApiTokens operation middleware
+func (siw *ServerInterfaceWrapper) ListApiTokens(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListApiTokensParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", c.Request.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter limit: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "after" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "after", c.Request.URL.Query(), &params.After, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter after: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListApiTokens(c, params)
+}
+
+// CreateApiToken operation middleware
+func (siw *ServerInterfaceWrapper) CreateApiToken(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.CreateApiToken(c)
+}
+
+// DeleteApiToken operation middleware
+func (siw *ServerInterfaceWrapper) DeleteApiToken(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "apiTokenId" -------------
+	var apiTokenId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "apiTokenId", c.Param("apiTokenId"), &apiTokenId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter apiTokenId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.DeleteApiToken(c, apiTokenId)
+}
 
 // SignInWithGitHub operation middleware
 func (siw *ServerInterfaceWrapper) SignInWithGitHub(c *gin.Context) {
@@ -1787,6 +1901,9 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.POST(options.BaseURL+"/users/:userId/disconnect-authenticator-app", wrapper.DisconnectAuthenticatorApp)
 	router.POST(options.BaseURL+"/users/:userId/recovery-codes", wrapper.RegenerateRecoveryCodes)
 	router.POST(options.BaseURL+"/users/:userId/reset-authenticator-app", wrapper.ResetAuthenticatorApp)
+	router.GET(options.BaseURL+"/api-tokens", wrapper.ListApiTokens)
+	router.POST(options.BaseURL+"/api-tokens", wrapper.CreateApiToken)
+	router.DELETE(options.BaseURL+"/api-tokens/:apiTokenId", wrapper.DeleteApiToken)
 	router.DELETE(options.BaseURL+"/sessions", wrapper.SignOutEverywhere)
 	router.GET(options.BaseURL+"/sessions", wrapper.ListSessions)
 	router.POST(options.BaseURL+"/sessions", wrapper.SignIn)
@@ -1805,6 +1922,254 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 }
 
 type ProblemApplicationProblemPlusJSONResponse Problem
+
+type ListApiTokensRequestObject struct {
+	Params ListApiTokensParams
+}
+
+type ListApiTokensResponseObject interface {
+	VisitListApiTokensResponse(w http.ResponseWriter) error
+}
+
+type ListApiTokens200JSONResponse struct {
+	Items []ApiToken `json:"items"`
+
+	// NextCursor Absent on the last page
+	NextCursor *string `json:"nextCursor,omitempty"`
+}
+
+func (response ListApiTokens200JSONResponse) VisitListApiTokensResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListApiTokens400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListApiTokens400ApplicationProblemPlusJSONResponse) VisitListApiTokensResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListApiTokens401ApplicationProblemPlusJSONResponse Problem
+
+func (response ListApiTokens401ApplicationProblemPlusJSONResponse) VisitListApiTokensResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListApiTokensdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListApiTokensdefaultApplicationProblemPlusJSONResponse) VisitListApiTokensResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateApiTokenRequestObject struct {
+	Body *CreateApiTokenJSONRequestBody
+}
+
+type CreateApiTokenResponseObject interface {
+	VisitCreateApiTokenResponse(w http.ResponseWriter) error
+}
+
+type CreateApiToken201ResponseHeaders struct {
+	CacheControl *string
+}
+
+type CreateApiToken201JSONResponse struct {
+	Body struct {
+		// CreatedAt When the token was created
+		CreatedAt time.Time `json:"createdAt"`
+
+		// Id Public identifier for deletion
+		Id openapi_types.UUID `json:"id"`
+
+		// Name The name chosen by the owner
+		Name string `json:"name"`
+
+		// Token Send this secret as a Bearer token
+		Token string `json:"token"`
+	}
+	Headers CreateApiToken201ResponseHeaders
+}
+
+func (response CreateApiToken201JSONResponse) VisitCreateApiTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.CacheControl != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", *response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Cache-Control: %w", err)
+			}
+			w.Header().Set("Cache-Control", v)
+		}
+	}
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateApiToken400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response CreateApiToken400ApplicationProblemPlusJSONResponse) VisitCreateApiTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateApiToken401ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateApiToken401ApplicationProblemPlusJSONResponse) VisitCreateApiTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateApiTokendefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateApiTokendefaultApplicationProblemPlusJSONResponse) VisitCreateApiTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteApiTokenRequestObject struct {
+	ApiTokenId openapi_types.UUID `json:"apiTokenId"`
+}
+
+type DeleteApiTokenResponseObject interface {
+	VisitDeleteApiTokenResponse(w http.ResponseWriter) error
+}
+
+type DeleteApiToken204Response struct {
+}
+
+func (response DeleteApiToken204Response) VisitDeleteApiTokenResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteApiToken400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteApiToken400ApplicationProblemPlusJSONResponse) VisitDeleteApiTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteApiToken401ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteApiToken401ApplicationProblemPlusJSONResponse) VisitDeleteApiTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteApiToken404ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteApiToken404ApplicationProblemPlusJSONResponse) VisitDeleteApiTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteApiTokendefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DeleteApiTokendefaultApplicationProblemPlusJSONResponse) VisitDeleteApiTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
 
 type SignInWithGitHubRequestObject struct {
 	Body *SignInWithGitHubJSONRequestBody
@@ -4256,88 +4621,97 @@ func (response ChangeUserRoledefaultApplicationProblemPlusJSONResponse) VisitCha
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// ListApiTokens List your personal API tokens
+	// (GET /api-tokens)
+	ListApiTokens(ctx context.Context, request ListApiTokensRequestObject) (ListApiTokensResponseObject, error)
+	// CreateApiToken Create a personal API token
+	// (POST /api-tokens)
+	CreateApiToken(ctx context.Context, request CreateApiTokenRequestObject) (CreateApiTokenResponseObject, error)
+	// DeleteApiToken Revoke a personal API token
+	// (DELETE /api-tokens/{apiTokenId})
+	DeleteApiToken(ctx context.Context, request DeleteApiTokenRequestObject) (DeleteApiTokenResponseObject, error)
 	// SignInWithGitHub Sign in with GitHub
 	// (POST /github-sessions)
 	SignInWithGitHub(ctx context.Context, request SignInWithGitHubRequestObject) (SignInWithGitHubResponseObject, error)
 	// SignInWithGoogle Sign in with Google
 	// (POST /google-sessions)
 	SignInWithGoogle(ctx context.Context, request SignInWithGoogleRequestObject) (SignInWithGoogleResponseObject, error)
-	// GetInstanceSettings Get the instance settings
+	// GetInstanceSettings Get instance settings
 	// (GET /instance-settings)
 	GetInstanceSettings(ctx context.Context, request GetInstanceSettingsRequestObject) (GetInstanceSettingsResponseObject, error)
-	// UpdateInstanceSettings Replace the instance settings
+	// UpdateInstanceSettings Update instance settings
 	// (PUT /instance-settings)
 	UpdateInstanceSettings(ctx context.Context, request UpdateInstanceSettingsRequestObject) (UpdateInstanceSettingsResponseObject, error)
-	// CompletePasswordReset Replace the password with a mailed reset code
+	// CompletePasswordReset Reset your password
 	// (POST /password-reset-completions)
 	CompletePasswordReset(ctx context.Context, request CompletePasswordResetRequestObject) (CompletePasswordResetResponseObject, error)
-	// RequestPasswordReset Mail a password reset code
+	// RequestPasswordReset Request a password reset code
 	// (POST /password-resets)
 	RequestPasswordReset(ctx context.Context, request RequestPasswordResetRequestObject) (RequestPasswordResetResponseObject, error)
-	// ConfirmSignInAuthenticatorAppSetup Complete a pending sign-in by connecting the required authenticator app
+	// ConfirmSignInAuthenticatorAppSetup Finish sign-in with a new authenticator app
 	// (POST /pending-sign-ins/{pendingSignInId}/confirm-authenticator-app-setup)
 	ConfirmSignInAuthenticatorAppSetup(ctx context.Context, request ConfirmSignInAuthenticatorAppSetupRequestObject) (ConfirmSignInAuthenticatorAppSetupResponseObject, error)
-	// ResendSignInCode Send a new code that replaces the pending sign-in
+	// ResendSignInCode Resend the sign-in email
 	// (POST /pending-sign-ins/{pendingSignInId}/resend)
 	ResendSignInCode(ctx context.Context, request ResendSignInCodeRequestObject) (ResendSignInCodeResponseObject, error)
-	// VerifySignInCode Complete a pending sign-in with the emailed code or the authenticator app code
+	// VerifySignInCode Verify a sign-in code
 	// (POST /pending-sign-ins/{pendingSignInId}/verify)
 	VerifySignInCode(ctx context.Context, request VerifySignInCodeRequestObject) (VerifySignInCodeResponseObject, error)
 	// SignOutEverywhere Sign out on all devices
 	// (DELETE /sessions)
 	SignOutEverywhere(ctx context.Context, request SignOutEverywhereRequestObject) (SignOutEverywhereResponseObject, error)
-	// ListSessions List the active sessions of the signed-in user
+	// ListSessions List your active sessions
 	// (GET /sessions)
 	ListSessions(ctx context.Context, request ListSessionsRequestObject) (ListSessionsResponseObject, error)
-	// SignIn Sign in with an email address and a password
+	// SignIn Sign in with a password
 	// (POST /sessions)
 	SignIn(ctx context.Context, request SignInRequestObject) (SignInResponseObject, error)
-	// GetSignInOptions Get what the sign-in page offers
+	// GetSignInOptions Get sign-in options
 	// (GET /sign-in-options)
 	GetSignInOptions(ctx context.Context, request GetSignInOptionsRequestObject) (GetSignInOptionsResponseObject, error)
-	// SignOut Sign out of the current session
+	// SignOut Sign out of this session
 	// (POST /sign-outs)
 	SignOut(ctx context.Context, request SignOutRequestObject) (SignOutResponseObject, error)
-	// SendTestEmail Send a test email to the signed-in administrator
+	// SendTestEmail Test email delivery
 	// (POST /test-emails)
 	SendTestEmail(ctx context.Context, request SendTestEmailRequestObject) (SendTestEmailResponseObject, error)
-	// ListUsers List the users of the instance
+	// ListUsers List users
 	// (GET /users)
 	ListUsers(ctx context.Context, request ListUsersRequestObject) (ListUsersResponseObject, error)
-	// SignUp Sign up and sign in as the new user
+	// SignUp Create an account and sign in
 	// (POST /users)
 	SignUp(ctx context.Context, request SignUpRequestObject) (SignUpResponseObject, error)
 	// GetUser Get a user
 	// (GET /users/{userId})
 	GetUser(ctx context.Context, request GetUserRequestObject) (GetUserResponseObject, error)
-	// UpdateUser Replace the name and the email address of the signed-in user
+	// UpdateUser Update your name and email
 	// (PUT /users/{userId})
 	UpdateUser(ctx context.Context, request UpdateUserRequestObject) (UpdateUserResponseObject, error)
 	// ActivateUser Activate a user
 	// (POST /users/{userId}/activate)
 	ActivateUser(ctx context.Context, request ActivateUserRequestObject) (ActivateUserResponseObject, error)
-	// StartAuthenticatorAppSetup Start connecting an authenticator app to the signed-in user
+	// StartAuthenticatorAppSetup Set up an authenticator app
 	// (POST /users/{userId}/authenticator-app-setups)
 	StartAuthenticatorAppSetup(ctx context.Context, request StartAuthenticatorAppSetupRequestObject) (StartAuthenticatorAppSetupResponseObject, error)
-	// ConfirmAuthenticatorAppSetup Connect the authenticator app with a code it generated
+	// ConfirmAuthenticatorAppSetup Confirm your authenticator app
 	// (POST /users/{userId}/authenticator-app-setups/{authenticatorAppSetupId}/confirm)
 	ConfirmAuthenticatorAppSetup(ctx context.Context, request ConfirmAuthenticatorAppSetupRequestObject) (ConfirmAuthenticatorAppSetupResponseObject, error)
 	// DeactivateUser Deactivate a user
 	// (POST /users/{userId}/deactivate)
 	DeactivateUser(ctx context.Context, request DeactivateUserRequestObject) (DeactivateUserResponseObject, error)
-	// DisconnectAuthenticatorApp Disconnect the signed-in user's authenticator app
+	// DisconnectAuthenticatorApp Disconnect your authenticator app
 	// (POST /users/{userId}/disconnect-authenticator-app)
 	DisconnectAuthenticatorApp(ctx context.Context, request DisconnectAuthenticatorAppRequestObject) (DisconnectAuthenticatorAppResponseObject, error)
-	// ChangeUserPassword Replace the password of the signed-in user
+	// ChangeUserPassword Change your password
 	// (PUT /users/{userId}/password)
 	ChangeUserPassword(ctx context.Context, request ChangeUserPasswordRequestObject) (ChangeUserPasswordResponseObject, error)
-	// RegenerateRecoveryCodes Replace the signed-in user's recovery codes with a new set
+	// RegenerateRecoveryCodes Replace your recovery codes
 	// (POST /users/{userId}/recovery-codes)
 	RegenerateRecoveryCodes(ctx context.Context, request RegenerateRecoveryCodesRequestObject) (RegenerateRecoveryCodesResponseObject, error)
-	// ResetAuthenticatorApp Remove a user's authenticator app and recovery codes
+	// ResetAuthenticatorApp Reset another user's authenticator
 	// (POST /users/{userId}/reset-authenticator-app)
 	ResetAuthenticatorApp(ctx context.Context, request ResetAuthenticatorAppRequestObject) (ResetAuthenticatorAppResponseObject, error)
-	// ChangeUserRole Replace the global role of a user
+	// ChangeUserRole Change an instance role
 	// (PUT /users/{userId}/role)
 	ChangeUserRole(ctx context.Context, request ChangeUserRoleRequestObject) (ChangeUserRoleResponseObject, error)
 }
@@ -4400,6 +4774,100 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictGinServerOptions
+}
+
+// ListApiTokens operation middleware
+func (sh *strictHandler) ListApiTokens(ctx *gin.Context, params ListApiTokensParams) {
+	var request ListApiTokensRequestObject
+
+	request.Params = params
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.ListApiTokens(ctx.Request.Context(), request.(ListApiTokensRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListApiTokens")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(ListApiTokensResponseObject); ok {
+		if err := validResponse.VisitListApiTokensResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateApiToken operation middleware
+func (sh *strictHandler) CreateApiToken(ctx *gin.Context) {
+	var request CreateApiTokenRequestObject
+
+	var body CreateApiTokenJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.CreateApiToken(ctx.Request.Context(), request.(CreateApiTokenRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateApiToken")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(CreateApiTokenResponseObject); ok {
+		if err := validResponse.VisitCreateApiTokenResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteApiToken operation middleware
+func (sh *strictHandler) DeleteApiToken(ctx *gin.Context, apiTokenId openapi_types.UUID) {
+	var request DeleteApiTokenRequestObject
+
+	request.ApiTokenId = apiTokenId
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.DeleteApiToken(ctx.Request.Context(), request.(DeleteApiTokenRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteApiToken")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(DeleteApiTokenResponseObject); ok {
+		if err := validResponse.VisitDeleteApiTokenResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
 
 // SignInWithGitHub operation middleware

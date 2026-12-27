@@ -9,3 +9,6 @@ var OpenAPI []byte
 
 //go:embed agent.yaml
 var Agent []byte
+
+//go:embed SKILL.MD
+var Skill []byte

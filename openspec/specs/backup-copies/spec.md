@@ -236,7 +236,7 @@ The logical config response SHALL hold, for each storage of the list, the number
 
 ### Requirement: The state of copies reveals no secrets and follows access to the database
 
-Copy statuses, the sync summary and the removal estimate SHALL require a session and the right to view the database, like reading its config and backups. A copy error SHALL NOT appear in API responses, and in the log it SHALL NOT contain storage credentials, signed URLs or headers.
+Copy statuses, the sync summary and the removal estimate SHALL require user authentication under `api-http-server` and the right to view the database, like reading its config and backups. A copy error SHALL NOT appear in API responses, and in the log it SHALL NOT contain storage credentials, signed URLs or headers.
 
 #### Scenario: A member of another workspace
 

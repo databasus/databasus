@@ -2553,6 +2553,18 @@ func (e WorkspaceRole) Valid() bool {
 // AgentArchitecture A processor architecture used by installed agents
 type AgentArchitecture string
 
+// ApiToken A personal API token belonging to the caller
+type ApiToken struct {
+	// CreatedAt When the token was created
+	CreatedAt time.Time `json:"createdAt"`
+
+	// Id Public identifier for deletion
+	Id openapi_types.UUID `json:"id"`
+
+	// Name The name chosen by the owner
+	Name string `json:"name"`
+}
+
 // AssignableWorkspaceRole A workspace role a request may set; the owner role changes hands only through a transfer
 type AssignableWorkspaceRole string
 
@@ -2699,7 +2711,7 @@ type BackupConfig struct {
 	Storages []BackupConfigStorage `json:"storages"`
 }
 
-// BackupConfigInput The editable fields of a backup config
+// BackupConfigInput Match the database's backup method and physical backup type. A mismatch returns `400 invalid_request`.
 type BackupConfigInput struct {
 	// Encryption Whether the backup files are encrypted with the instance's master key
 	Encryption BackupEncryption `json:"encryption"`
@@ -2710,7 +2722,7 @@ type BackupConfigInput struct {
 	// Settings The settings of the database's backup method; `type` tells the methods apart
 	Settings BackupSettings `json:"settings"`
 
-	// Storages Storages of the database's workspace in list order, each at most once; the first is the primary storage. Empty to name none.
+	// Storages Storages of the database's workspace in list order, each at most once; the first is the primary storage. An empty list keeps existing copies. A later nonempty list can delete them. See `updateBackupConfig` before switching destinations.
 	Storages []BackupConfigStorageInput `json:"storages"`
 }
 
@@ -2831,14 +2843,17 @@ type Database struct {
 	// NotifierIds The notifiers of the workspace that report the database's backups
 	NotifierIds []openapi_types.UUID `json:"notifierIds"`
 
-	// Settings The settings of the database's type; `type` tells the types apart
+	// Settings Use `type` to select the database engine and backup method.
 	Settings DatabaseSettings `json:"settings"`
 
 	// WorkspaceId The workspace the database belongs to
 	WorkspaceId openapi_types.UUID `json:"workspaceId"`
 }
 
-// DatabaseConnectionFailure The class of a failed connection where the type tells it, absent for any other failure. DOCUMENTDB_COLLECTIONS means that the selected logical PostgreSQL database stores DocumentDB collections, which its backup cannot restore, so it must be added as MongoDB instead. NO_SLOT_WAL_LIMIT means that the source of a physical PostgreSQL database has no max_slot_wal_keep_size, so a replication slot left behind could fill its disk. The SQLite values name the step of a SQLite check that failed: HOST_PLATFORM_UNSUPPORTED for a server other than Linux on amd64 or arm64, READER_NOT_STARTED for a server that could not run the SQLite reader from the home directory, FILE_NOT_FOUND and FILE_NOT_READABLE for the database file, WAL_SHM_NOT_ACCESSIBLE for the `-wal` or `-shm` file of a WAL database the user cannot read, and NOT_SQLITE_DATABASE for a file that is not a SQLite 3 database. A Files test uses CONNECTION_FAILED and BAD_CREDENTIALS for the SSH sign-in, SFTP_UNAVAILABLE for a server that refuses the SFTP subsystem, and FILE_NOT_FOUND and FILE_NOT_READABLE for a listed path that is missing, cannot be read or listed, or is a socket, a FIFO or a device file
+// DatabaseConnectionFailure - `DOCUMENTDB_COLLECTIONS`: add the source as MongoDB. Logical PostgreSQL backups cannot restore these collections.
+// - `NO_SLOT_WAL_LIMIT`: set `max_slot_wal_keep_size` to limit disk usage.
+// - SQLite: use Linux on amd64 or arm64. Check that the reader can run from the home directory and read the SQLite 3 file and any `-wal` and `-shm` files.
+// - Files: check SSH credentials, SFTP access and path permissions. Sockets, FIFOs and devices are unsupported.
 type DatabaseConnectionFailure string
 
 // DatabaseCreate A new database
@@ -2849,7 +2864,7 @@ type DatabaseCreate struct {
 	// NotifierIds Notifiers of the workspace that report the database's backups
 	NotifierIds []openapi_types.UUID `json:"notifierIds"`
 
-	// Settings The settings of the database's type; `type` tells the types apart
+	// Settings Use `type` to select the database engine and backup method.
 	Settings DatabaseSettings `json:"settings"`
 
 	// WorkspaceId The workspace the database belongs to
@@ -2868,17 +2883,17 @@ type DatabasePage struct {
 	NextCursor *string `json:"nextCursor,omitempty"`
 }
 
-// DatabaseSettings The settings of the database's type; `type` tells the types apart
+// DatabaseSettings Use `type` to select the database engine and backup method.
 type DatabaseSettings struct {
 	union json.RawMessage
 }
 
-// DatabaseSettingsTarget Settings that are not saved, to connect with
+// DatabaseSettingsTarget These settings apply only to this request.
 type DatabaseSettingsTarget struct {
-	// DatabaseId A saved database of the workspace whose stored secrets fill the ones left out at its resource address
+	// DatabaseId Reuse omitted credentials from this database at the same address.
 	DatabaseId *openapi_types.UUID `json:"databaseId,omitempty"`
 
-	// Settings The settings of the database's type; `type` tells the types apart
+	// Settings Use `type` to select the database engine and backup method.
 	Settings DatabaseSettings `json:"settings"`
 
 	// WorkspaceId The workspace whose content the settings belong to
@@ -2893,7 +2908,10 @@ type DatabaseTestResult struct {
 	// IsConnected Whether the database could be connected to and backed up
 	IsConnected bool `json:"isConnected"`
 
-	// Reason The class of a failed connection where the type tells it, absent for any other failure. DOCUMENTDB_COLLECTIONS means that the selected logical PostgreSQL database stores DocumentDB collections, which its backup cannot restore, so it must be added as MongoDB instead. NO_SLOT_WAL_LIMIT means that the source of a physical PostgreSQL database has no max_slot_wal_keep_size, so a replication slot left behind could fill its disk. The SQLite values name the step of a SQLite check that failed: HOST_PLATFORM_UNSUPPORTED for a server other than Linux on amd64 or arm64, READER_NOT_STARTED for a server that could not run the SQLite reader from the home directory, FILE_NOT_FOUND and FILE_NOT_READABLE for the database file, WAL_SHM_NOT_ACCESSIBLE for the `-wal` or `-shm` file of a WAL database the user cannot read, and NOT_SQLITE_DATABASE for a file that is not a SQLite 3 database. A Files test uses CONNECTION_FAILED and BAD_CREDENTIALS for the SSH sign-in, SFTP_UNAVAILABLE for a server that refuses the SFTP subsystem, and FILE_NOT_FOUND and FILE_NOT_READABLE for a listed path that is missing, cannot be read or listed, or is a socket, a FIFO or a device file
+	// Reason - `DOCUMENTDB_COLLECTIONS`: add the source as MongoDB. Logical PostgreSQL backups cannot restore these collections.
+	// - `NO_SLOT_WAL_LIMIT`: set `max_slot_wal_keep_size` to limit disk usage.
+	// - SQLite: use Linux on amd64 or arm64. Check that the reader can run from the home directory and read the SQLite 3 file and any `-wal` and `-shm` files.
+	// - Files: check SSH credentials, SFTP access and path permissions. Sockets, FIFOs and devices are unsupported.
 	Reason *DatabaseConnectionFailure `json:"reason,omitempty"`
 }
 
@@ -2925,7 +2943,7 @@ type DatabaseUpdate struct {
 	// NotifierIds Notifiers of the workspace that report the database's backups
 	NotifierIds []openapi_types.UUID `json:"notifierIds"`
 
-	// Settings The settings of the database's type; `type` tells the types apart
+	// Settings Use `type` to select the database engine and backup method.
 	Settings DatabaseSettings `json:"settings"`
 }
 
@@ -3084,7 +3102,7 @@ type FileScanSums struct {
 
 // FilesSettings Files and directories of a server, read over SFTP and backed up as one `.tar.gz` archive. Databasus only reads there and does not restore the archive; the backup downloads as it is
 type FilesSettings struct {
-	// ExclusionPatterns Patterns that leave entries below the paths out. A pattern without `/` matches a name at any depth; one that starts with `/` matches the whole path, segment by segment. `*` matches characters within a name, `?` one character, and `**` as a whole segment any number of segments. Matching is case-sensitive, and a pattern never leaves out a listed path. `[` and `\` are refused, and so is a pattern listed twice
+	// ExclusionPatterns Case-sensitive exclusions apply below each listed path. A name without `/` matches at any depth. Start with `/` to match a full path. Use `*` within a name, `?` for one character and `**` for any number of path segments. Avoid duplicates, `[` and `\`.
 	ExclusionPatterns []string `json:"exclusionPatterns"`
 
 	// Paths Absolute paths of files or directories as the SSH user sees them, in the order they are archived. A path has no empty, `.` or `..` segment, no trailing `/` except `/` itself and no control character, lies neither in `/proc`, `/sys`, `/dev` or `/run` nor inside another listed path, and is not listed twice
@@ -3130,7 +3148,7 @@ type FtpStorageSettings struct {
 // FtpStorageSettingsType Always `FTP`
 type FtpStorageSettingsType string
 
-// FullBackupsRetention Which full backups are kept. GFS selects successful full backups using UTC calendar periods anchored to the creation time of the newest successful full backup. Weeks start on Monday. Hourly and daily counts include the current period; weekly, monthly and yearly counts reserve completed periods and also protect the current period's newest successful candidate. One full backup can represent several levels. This selection does not preserve its incrementals or WAL. A zero count disables its level and candidate. Empty periods are not filled with older full backups.
+// FullBackupsRetention Keeping a full backup alone does not preserve its incrementals or WAL. GFS counts UTC periods from the latest successful full backup. Weeks start on Monday. Zero disables a level. Empty periods stay empty. One backup can satisfy several levels.
 type FullBackupsRetention struct {
 	// Count How many of the newest full backups `LAST_N` keeps; 0 with `GFS`
 	Count int `json:"count"`
@@ -3397,7 +3415,10 @@ type InstanceBackupDestinationChoice struct {
 
 // InstanceBackupDestinationHealth The protection state of one current destination
 type InstanceBackupDestinationHealth struct {
-	// Health How well the instance is protected. `NOT_CONFIGURED` before any destination was selected, `INITIALIZING` until the first copy succeeds, `RESUMING` after destinations return following `STOPPED`, `PARTIAL` when some current destinations lack a fresh copy, `FAILED` when none has one, `OVERDUE` when a scheduled copy is more than 15 minutes late
+	// Health - `NOT_CONFIGURED`: no destination selected yet.
+	// - `INITIALIZING` or `RESUMING`: waiting for the first successful copy after setup or restart of protection.
+	// - `PARTIAL` or `FAILED`: some or all destinations lack a fresh copy.
+	// - `OVERDUE`: a scheduled copy is more than 15 minutes late.
 	Health InstanceBackupHealth `json:"health"`
 
 	// LastError The sanitized error of the latest failed delivery
@@ -3452,7 +3473,10 @@ type InstanceBackupDownloadTokenCreate struct {
 	CopyId openapi_types.UUID `json:"copyId"`
 }
 
-// InstanceBackupHealth How well the instance is protected. `NOT_CONFIGURED` before any destination was selected, `INITIALIZING` until the first copy succeeds, `RESUMING` after destinations return following `STOPPED`, `PARTIAL` when some current destinations lack a fresh copy, `FAILED` when none has one, `OVERDUE` when a scheduled copy is more than 15 minutes late
+// InstanceBackupHealth - `NOT_CONFIGURED`: no destination selected yet.
+// - `INITIALIZING` or `RESUMING`: waiting for the first successful copy after setup or restart of protection.
+// - `PARTIAL` or `FAILED`: some or all destinations lack a fresh copy.
+// - `OVERDUE`: a scheduled copy is more than 15 minutes late.
 type InstanceBackupHealth string
 
 // InstanceBackupIncident An unresolved protection problem
@@ -3520,7 +3544,10 @@ type InstanceBackupStatus struct {
 	// Destinations Every current destination
 	Destinations []InstanceBackupDestinationHealth `json:"destinations"`
 
-	// Health How well the instance is protected. `NOT_CONFIGURED` before any destination was selected, `INITIALIZING` until the first copy succeeds, `RESUMING` after destinations return following `STOPPED`, `PARTIAL` when some current destinations lack a fresh copy, `FAILED` when none has one, `OVERDUE` when a scheduled copy is more than 15 minutes late
+	// Health - `NOT_CONFIGURED`: no destination selected yet.
+	// - `INITIALIZING` or `RESUMING`: waiting for the first successful copy after setup or restart of protection.
+	// - `PARTIAL` or `FAILED`: some or all destinations lack a fresh copy.
+	// - `OVERDUE`: a scheduled copy is more than 15 minutes late.
 	Health InstanceBackupHealth `json:"health"`
 
 	// Incident The open incident, null when protection has no problem
@@ -3753,7 +3780,7 @@ type LogicalBackup struct {
 	// SizeMb The size of the stored file in megabytes, growing while the backup runs
 	SizeMb float64 `json:"sizeMb"`
 
-	// Status Where a logical backup is in its life
+	// Status Current backup status
 	Status LogicalBackupStatus `json:"status"`
 
 	// VerificationStatus The outcome of the last restore verification of the backup
@@ -3795,7 +3822,7 @@ type LogicalBackupSettings struct {
 	// NotificationTriggers The backup outcomes that send a notification through the database's notifiers
 	NotificationTriggers []LogicalNotificationTrigger `json:"notificationTriggers"`
 
-	// Retention Which logical backups are kept. `policy` picks the rule; the fields of the other rules keep their saved values. GFS selects successful backups using UTC calendar periods anchored to the creation time of the newest successful backup. Weeks start on Monday. Hourly and daily counts include the current period; weekly, monthly and yearly counts reserve completed periods and also protect the current period's newest successful candidate. A backup can represent several levels without duplicate files. A zero count disables its level and candidate. Empty periods are not filled with older backups.
+	// Retention `policy` selects the active rule. Other settings are retained. GFS counts UTC periods from the latest successful backup. Weeks start on Monday. Zero disables a level. Empty periods stay empty. One backup can satisfy several levels.
 	Retention LogicalRetention `json:"retention"`
 
 	// Schedule When recurring work runs; times of day are in UTC
@@ -3814,7 +3841,7 @@ type LogicalBackupStart struct {
 	DatabaseId openapi_types.UUID `json:"databaseId"`
 }
 
-// LogicalBackupStatus Where a logical backup is in its life
+// LogicalBackupStatus Current backup status
 type LogicalBackupStatus string
 
 // LogicalBackupVerificationStatus The outcome of the last restore verification of the backup
@@ -3823,7 +3850,7 @@ type LogicalBackupVerificationStatus string
 // LogicalNotificationTrigger A logical backup outcome that sends a notification, a failed or a successful backup. `BACKUP_FAILED` also covers a storage of the list that keeps failing writes of copies, and the notice that writes into it work again.
 type LogicalNotificationTrigger string
 
-// LogicalRetention Which logical backups are kept. `policy` picks the rule; the fields of the other rules keep their saved values. GFS selects successful backups using UTC calendar periods anchored to the creation time of the newest successful backup. Weeks start on Monday. Hourly and daily counts include the current period; weekly, monthly and yearly counts reserve completed periods and also protect the current period's newest successful candidate. A backup can represent several levels without duplicate files. A zero count disables its level and candidate. Empty periods are not filled with older backups.
+// LogicalRetention `policy` selects the active rule. Other settings are retained. GFS counts UTC periods from the latest successful backup. Weeks start on Monday. Zero disables a level. Empty periods stay empty. One backup can satisfy several levels.
 type LogicalRetention struct {
 	// Count How many of the newest backups `COUNT` keeps; greater than 0 with it
 	Count int `json:"count"`
@@ -3897,7 +3924,7 @@ type MariadbSettings struct {
 	// Host The host of the server. Must not contain a line break or another control character.
 	Host string `json:"host"`
 
-	// IncludeTables The only tables and views the dump covers, matched by exact name, minus `excludeTables`. Empty or absent means the whole database, and an update without it clears the list. Procedures, functions and events are dumped for the whole database regardless. Every name must exist and be visible to the user, and a list whose names are all excluded is refused. A restore target ignores it.
+	// IncludeTables Use exact names of visible tables and views. `excludeTables` wins, but at least one listed name must remain. Omit or send `[]` to clear the filter. Procedures, functions and events are always included. Restore targets ignore this filter.
 	IncludeTables *[]string `json:"includeTables,omitempty"`
 
 	// IsExcludeEvents Whether the dump leaves out the scheduled events
@@ -4128,7 +4155,7 @@ type MysqlSettings struct {
 	// Host The host of the server. Must not contain a line break or another control character.
 	Host string `json:"host"`
 
-	// IncludeTables The only tables and views the dump covers, matched by exact name, minus `excludeTables`. Empty or absent means the whole database, and an update without it clears the list. Procedures, functions and events are dumped for the whole database regardless. Every name must exist and be visible to the user, and a list whose names are all excluded is refused. A restore target ignores it.
+	// IncludeTables Use exact names of visible tables and views. `excludeTables` wins, but at least one listed name must remain. Omit or send `[]` to clear the filter. Procedures, functions and events are always included. Restore targets ignore this filter.
 	IncludeTables *[]string `json:"includeTables,omitempty"`
 
 	// IsHttps Whether the connection is encrypted, without verifying the server certificate
@@ -4247,7 +4274,7 @@ type NotifierSettings struct {
 
 // NotifierSettingsTest Settings to send a test message with
 type NotifierSettingsTest struct {
-	// NotifierId A saved notifier of the workspace whose stored secrets fill the ones left out at its resource address
+	// NotifierId Reuse omitted secrets from this notifier at the same address.
 	NotifierId *openapi_types.UUID `json:"notifierId,omitempty"`
 
 	// Settings The settings of the notifier's channel; `type` tells the channels apart
@@ -4281,7 +4308,7 @@ type NotifierUpdate struct {
 	Settings NotifierSettings `json:"settings"`
 }
 
-// OAuthSignInRequest The answer of an identity provider's authorization page
+// OAuthSignInRequest Disabled accounts return `403 user_deactivated` even with a valid provider code.
 type OAuthSignInRequest struct {
 	// Code The authorization code the provider issued
 	Code string `json:"code"`
@@ -4290,7 +4317,7 @@ type OAuthSignInRequest struct {
 	RedirectUri string `json:"redirectUri"`
 }
 
-// OnboardingStep A step of root admin's onboarding. `LANGUAGE` asks to choose the interface language, `SETUP_CHOICE` completes only on continuing setup. Opening recovery leaves it pending. Completing a pending key before a pending choice returns 409. `MASTER_KEY` asks to save the master key, `SERVER_LOSS` explains recovery after the Databasus server is lost, and `CLOUD_LOSS` explains keeping backups in two clouds
+// OnboardingStep Complete `SETUP_CHOICE` only when continuing setup. Opening recovery leaves it pending. Save the master key before completing `MASTER_KEY`.
 type OnboardingStep string
 
 // OnboardingStepCompletion Whether root admin completed an onboarding step
@@ -4361,7 +4388,7 @@ type PhysicalBackupListRow struct {
 	// CompletedAt completed at
 	CompletedAt *time.Time `json:"completedAt,omitempty"`
 
-	// Copies The copies of the row in the order of the config's current list, then the others. A completed full or incremental backup lists its copies; a WAL range lists one entry per storage of the current list, folded over its segments: `FAILING` when a copy of any segment fails, otherwise `PENDING` when any waits, otherwise `STORED`. Running, failed and canceled backups list none.
+	// Copies Configured destinations come first, in order. Only completed backups list copies. For a WAL range, each configured destination shows `FAILING` if any segment failed, `PENDING` if any are still waiting, otherwise `STORED`.
 	Copies []PhysicalBackupCopy `json:"copies"`
 
 	// CreatedAt created at
@@ -4451,7 +4478,7 @@ type PhysicalBackupSettings struct {
 	// NotificationTriggers The backup outcomes that send a notification through the database's notifiers
 	NotificationTriggers []NotificationTrigger `json:"notificationTriggers"`
 
-	// Retention Which physical backups are kept
+	// Retention Keep chains to preserve incremental backups. Keeping a full backup alone does not protect its incrementals or WAL.
 	Retention PhysicalRetention `json:"retention"`
 
 	// Type Always `PHYSICAL`
@@ -4464,16 +4491,20 @@ type PhysicalBackupSettings struct {
 // PhysicalBackupSettingsType Always `PHYSICAL`
 type PhysicalBackupSettingsType string
 
-// PhysicalBackupStart A request for the scheduler to start a physical backup
+// PhysicalBackupStart Use `AUTO` unless you need a specific backup type.
 type PhysicalBackupStart struct {
 	// DatabaseId The physical PostgreSQL database to back up
 	DatabaseId openapi_types.UUID `json:"databaseId"`
 
-	// Kind The requested kind, or AUTO for the scheduler choice
+	// Kind - `AUTO`: take an incremental backup if possible, otherwise a full backup.
+	// - `FULL`: back up the entire cluster.
+	// - `INCREMENTAL`: back up changes since the previous backup. Without a usable base, this returns `409 no_extendable_chain`.
 	Kind PhysicalBackupStartKind `json:"kind"`
 }
 
-// PhysicalBackupStartKind The requested kind, or AUTO for the scheduler choice
+// PhysicalBackupStartKind - `AUTO`: take an incremental backup if possible, otherwise a full backup.
+// - `FULL`: back up the entire cluster.
+// - `INCREMENTAL`: back up changes since the previous backup. Without a usable base, this returns `409 no_extendable_chain`.
 type PhysicalBackupStartKind string
 
 // PhysicalBackupStatus physical backup status
@@ -4482,7 +4513,7 @@ type PhysicalBackupStatus string
 // PhysicalBackupType What the physical backups of the cluster take
 type PhysicalBackupType string
 
-// PhysicalPointInTimeRestoreTokenCreate A database restored to a target time or its latest restorable moment
+// PhysicalPointInTimeRestoreTokenCreate On timelines above 1, replaying archived WAL requires timeline history in the selected storage. Without it, recovery stops at the latest included backup. You can still restore a specific backup.
 type PhysicalPointInTimeRestoreTokenCreate struct {
 	// DatabaseId The physical database to restore
 	DatabaseId openapi_types.UUID `json:"databaseId"`
@@ -4502,7 +4533,7 @@ type PhysicalRestoreToken struct {
 	// ExpiresAt The expiry time, 15 minutes after issue
 	ExpiresAt time.Time `json:"expiresAt"`
 
-	// PostgresqlVersion The major of the source cluster the restore set comes from, which the restore runs
+	// PostgresqlVersion Use this PostgreSQL major version for recovery.
 	PostgresqlVersion PostgresqlVersion `json:"postgresqlVersion"`
 
 	// Token token
@@ -4514,7 +4545,7 @@ type PhysicalRestoreTokenCreate struct {
 	union json.RawMessage
 }
 
-// PhysicalRetention Which physical backups are kept
+// PhysicalRetention Keep chains to preserve incremental backups. Keeping a full backup alone does not protect its incrementals or WAL.
 type PhysicalRetention struct {
 	// ChainsCount How many of the newest chains, a full backup with its incrementals, are kept; greater than 0 with `CHAINS` and `CHAINS_AND_FULL_BACKUPS`, and 0 with `FULL_BACKUPS`
 	ChainsCount int `json:"chainsCount"`
@@ -4541,7 +4572,7 @@ type PhysicalVerificationDetails struct {
 	RestoredToAt *time.Time `json:"restoredToAt,omitempty"`
 }
 
-// PostgresqlLogicalSettings One PostgreSQL database backed up with pg_dump
+// PostgresqlLogicalSettings Use a PostgreSQL role that can dump all included table data with `pg_dump`. Validation rejects roles subject to row-level security on that data.
 type PostgresqlLogicalSettings struct {
 	// CpuCount The number of parallel jobs of the dump and the restore
 	CpuCount int `json:"cpuCount"`
@@ -4703,7 +4734,7 @@ type PostgresqlSslMode string
 // PostgresqlVersion A PostgreSQL major version
 type PostgresqlVersion string
 
-// Problem An error in the RFC 9457 format. The client chooses its text by `code`
+// Problem Branch on `code`. For `invalid_request`, check `errors` for field corrections when present. Use `detail` for diagnostics. A 401 `unauthenticated` requires a valid credential. A 403 `permission_denied` means the caller lacks permission. A 404 `not_found` can also mean the caller cannot see the workspace.
 type Problem struct {
 	// Code The cause of the error for programs; a value never changes its meaning
 	Code ProblemCode `json:"code"`
@@ -4756,7 +4787,7 @@ type Restore struct {
 	// Id The ID of the restore
 	Id openapi_types.UUID `json:"id"`
 
-	// Status Where a restore is in its life
+	// Status Current restore status
 	Status RestoreStatus `json:"status"`
 }
 
@@ -4778,7 +4809,7 @@ type RestoreStart struct {
 	Target RestoreTarget `json:"target"`
 }
 
-// RestoreStatus Where a restore is in its life
+// RestoreStatus Current restore status
 type RestoreStatus string
 
 // RestoreTarget The database a restore writes into, of the backup's engine; `type` takes the database type of the backup's database
@@ -4792,7 +4823,7 @@ type RetentionPeriod string
 // S3StorageClass The provider-defined storage class, forwarded unchanged; absent or empty selects the bucket's default
 type S3StorageClass = string
 
-// S3StorageSettings A bucket of Amazon S3 or of a service compatible with it
+// S3StorageSettings Send both `s3AccessKey` and `s3SecretKey` on creation or when changing `s3Endpoint`. For a rename, omit both keys to keep them. Empty key strings at the same endpoint also reuse the saved values.
 type S3StorageSettings struct {
 	// IsSkipTlsVerify Whether the TLS certificate of the endpoint goes unchecked
 	IsSkipTlsVerify bool `json:"isSkipTlsVerify"`
@@ -4809,13 +4840,17 @@ type S3StorageSettings struct {
 	// S3Bucket The bucket
 	S3Bucket string `json:"s3Bucket"`
 
-	// S3Endpoint Omit or leave empty for AWS. Supply a host with optional port and HTTP or HTTPS scheme (default HTTPS). User information, queries and fragments are forbidden, even when empty. A base path requires path-style addressing. Each segment must contain only ASCII letters, digits or `-._~` and cannot be empty, `.` or `..`. One trailing slash is optional. Changing the endpoint requires both keys again. Create, update and draft tests reject invalid addresses before contact with HTTP 400 `invalid_request` on `settings.s3Endpoint` or `settings.s3Region`, together with any missing key fields. An authorized saved test with a current revision returns HTTP 200 with `isConnected=false` for an invalid address without contacting the provider.
+	// S3Endpoint Omit or leave empty for AWS. For other providers, enter the host and optional port. HTTPS is the default. HTTP is also supported.
+	//
+	// - Leave out credentials, query strings and fragments.
+	// - A base path requires path-style addressing. Use ASCII letters, digits or `-._~` in each segment. Empty segments, `.` and `..` are invalid. One trailing slash is allowed.
+	// - Resend both keys when changing the endpoint.
 	S3Endpoint *string `json:"s3Endpoint,omitempty"`
 
 	// S3Prefix The prefix of every stored object, fixed when the storage is created
 	S3Prefix *string `json:"s3Prefix,omitempty"`
 
-	// S3Region Omit or leave empty for discovery. With no endpoint, discovery uses https://s3.amazonaws.com and a supplied region selects https://s3.<region>.amazonaws.com. In that case the region must be a single DNS label of 1–63 ASCII letters or digits with internal hyphens allowed. Invalid labels produce a field error on `settings.s3Region`.
+	// S3Region Omit or leave empty to detect the region. Without a custom endpoint, use a single DNS label such as `us-east-1` (1–63 ASCII letters, digits or internal hyphens).
 	S3Region *string `json:"s3Region,omitempty"`
 
 	// S3SecretKey The secret access key
@@ -4852,7 +4887,7 @@ type Schedule struct {
 // ScheduleType How often a schedule runs
 type ScheduleType string
 
-// SecondFactorProof A current second factor of the signed-in user
+// SecondFactorProof A missing or incorrect code returns `400 second_factor_invalid`. Ten wrong codes in an hour trigger `429 too_many_wrong_codes`.
 type SecondFactorProof struct {
 	// Code A current app code or an unused recovery code
 	Code *string `json:"code,omitempty"`
@@ -4936,7 +4971,7 @@ type SignInAuthenticatorCodeRequired struct {
 // SignInAuthenticatorCodeRequiredOutcome Always `AUTHENTICATOR_CODE_REQUIRED`
 type SignInAuthenticatorCodeRequiredOutcome string
 
-// SignInAuthenticatorSetupRequired The password was correct, and the instance requires an authenticator app the user has not connected yet; the user connects one before signing in
+// SignInAuthenticatorSetupRequired Connect an authenticator app to finish signing in.
 type SignInAuthenticatorSetupRequired struct {
 	// ExpiresAt When the setup stops being confirmable
 	ExpiresAt time.Time `json:"expiresAt"`
@@ -4957,7 +4992,7 @@ type SignInAuthenticatorSetupRequired struct {
 // SignInAuthenticatorSetupRequiredOutcome Always `AUTHENTICATOR_SETUP_REQUIRED`
 type SignInAuthenticatorSetupRequiredOutcome string
 
-// SignInCodeRequired The password was correct, and a code went to the user's address
+// SignInCodeRequired Check your email for the sign-in code.
 type SignInCodeRequired struct {
 	// Email The address the code went to
 	Email string `json:"email"`
@@ -4984,7 +5019,7 @@ type SignInCompleted struct {
 // SignInCompletedOutcome Always `COMPLETED`
 type SignInCompletedOutcome string
 
-// SignInOptions What the sign-in page offers
+// SignInOptions Available sign-in and registration options
 type SignInOptions struct {
 	// HasAnyUser Whether the instance has a user; without one the page offers the first registration
 	HasAnyUser bool `json:"hasAnyUser"`
@@ -4998,12 +5033,14 @@ type SignInOptions struct {
 	IsRegistrationOpen bool `json:"isRegistrationOpen"`
 }
 
-// SignInOutcome The session, or the pending sign-in that waits for the second factor
+// SignInOutcome A session or a pending second factor
 type SignInOutcome struct {
 	union json.RawMessage
 }
 
-// SignInRequest The credentials of a password sign-in
+// SignInRequest - `400 human_verification_failed`: repeat the challenge.
+// - `401`: check for `email_not_found`, `password_incorrect` or `password_not_set`. A suffix such as `_google` suggests another sign-in method.
+// - `429 rate_limited`: wait before trying again.
 type SignInRequest struct {
 	// CloudflareTurnstileToken The answer to the human-verification challenge, required when the instance has one
 	CloudflareTurnstileToken *string `json:"cloudflareTurnstileToken,omitempty"`
@@ -5156,7 +5193,7 @@ type SshTunnelSettings struct {
 	Username *string `json:"username,omitempty"`
 }
 
-// StartVerificationInput What a manual verification restores: exactly one of a backup, logical or physical, and a WAL segment of a physical database. A WAL segment restores the database to the last transaction WAL holds up to the segment's end
+// StartVerificationInput Supply `backupId` for a completed logical or physical backup. To restore through the last transaction available by the end of a WAL segment, supply only `walSegmentId` instead.
 type StartVerificationInput struct {
 	BackupId     *openapi_types.UUID `json:"backupId,omitempty"`
 	WalSegmentId *openapi_types.UUID `json:"walSegmentId,omitempty"`
@@ -5226,7 +5263,7 @@ type StorageSettingsTest struct {
 	// Settings The settings of the storage's provider; `type` tells the providers apart
 	Settings StorageSettings `json:"settings"`
 
-	// StorageId A saved storage of the workspace whose stored secrets fill the ones left out at its resource address
+	// StorageId Reuse omitted credentials from this storage at the same address.
 	StorageId *openapi_types.UUID `json:"storageId,omitempty"`
 
 	// WorkspaceId The workspace the test is made in
@@ -5296,7 +5333,7 @@ type TeamsNotifierSettings struct {
 // TeamsNotifierSettingsType Always `TEAMS`
 type TeamsNotifierSettingsType string
 
-// TelegramNotifierSettings Messages of a Telegram bot
+// TelegramNotifierSettings Resend `botToken` if you change the Bot API URL, switch the proxy on or off, or supply a nonempty `proxyUrl`. Turning off the proxy clears its URL.
 type TelegramNotifierSettings struct {
 	// BotApiUrl The Bot API server, absent for the official one
 	BotApiUrl *string `json:"botApiUrl,omitempty"`
@@ -5422,7 +5459,7 @@ type Verification struct {
 	SchemaCount               *int                         `json:"schemaCount,omitempty"`
 	StartedAt                 *time.Time                   `json:"startedAt,omitempty"`
 
-	// Status Verification Status
+	// Status Keep polling while PENDING or RUNNING. COMPLETED means the restore check succeeded. FAILED and CANCELED end the check without confirming that the backup can be restored.
 	Status     VerificationStatus `json:"status"`
 	TableCount *int               `json:"tableCount,omitempty"`
 
@@ -5523,7 +5560,7 @@ type VerificationDetails struct {
 	SchemaCount               *int                         `json:"schemaCount,omitempty"`
 	StartedAt                 *time.Time                   `json:"startedAt,omitempty"`
 
-	// Status Verification Status
+	// Status Keep polling while PENDING or RUNNING. COMPLETED means the restore check succeeded. FAILED and CANCELED end the check without confirming that the backup can be restored.
 	Status     VerificationStatus      `json:"status"`
 	TableCount *int                    `json:"tableCount,omitempty"`
 	TableStats []VerificationTableStat `json:"tableStats"`
@@ -5556,7 +5593,7 @@ type VerificationPage struct {
 // VerificationScheduleType Verification Schedule Type
 type VerificationScheduleType string
 
-// VerificationStatus Verification Status
+// VerificationStatus Keep polling while PENDING or RUNNING. COMPLETED means the restore check succeeded. FAILED and CANCELED end the check without confirming that the backup can be restored.
 type VerificationStatus string
 
 // VerificationTableStat Verification Table Stat
@@ -5569,7 +5606,7 @@ type VerificationTableStat struct {
 // VerificationTrigger Verification Trigger
 type VerificationTrigger string
 
-// VerifySignInCodeRequest The code that completes a pending sign-in
+// VerifySignInCodeRequest A wrong code returns `400 sign_in_code_incorrect`. Ten wrong app or recovery codes in an hour trigger `429 too_many_wrong_codes`.
 type VerifySignInCodeRequest struct {
 	// CloudflareTurnstileToken The answer to the human-verification challenge, required when the instance has one
 	CloudflareTurnstileToken *string `json:"cloudflareTurnstileToken,omitempty"`
@@ -5584,7 +5621,7 @@ type VersionResponse struct {
 	Version string `json:"version"`
 }
 
-// WalStreamCurrent wal stream current
+// WalStreamCurrent Latest measurements for the source, receiver and WAL archive
 type WalStreamCurrent struct {
 	// ArchiveProgressLsn archive progress lsn
 	ArchiveProgressLsn *string `json:"archiveProgressLsn"`
@@ -5613,10 +5650,10 @@ type WalStreamCurrent struct {
 	// LastArchivedWalAt last archived wal at
 	LastArchivedWalAt *time.Time `json:"lastArchivedWalAt"`
 
-	// LocalQueueBytes local queue bytes
+	// LocalQueueBytes WAL buffered locally for upload
 	LocalQueueBytes int64 `json:"localQueueBytes"`
 
-	// LocalQueuePauseBytes local queue pause bytes
+	// LocalQueuePauseBytes Local buffer size at which the receiver pauses
 	LocalQueuePauseBytes int64 `json:"localQueuePauseBytes"`
 
 	// ReceiverPauses receiver pauses
@@ -5640,10 +5677,10 @@ type WalStreamCurrent struct {
 	// SlotExtraWalSince slot extra wal since
 	SlotExtraWalSince *time.Time `json:"slotExtraWalSince"`
 
-	// SlotLagBytes slot lag bytes
+	// SlotLagBytes WAL the replication slot retains on the source for Databasus
 	SlotLagBytes *int64 `json:"slotLagBytes"`
 
-	// SlotSafeWalSizeBytes slot safe wal size bytes
+	// SlotSafeWalSizeBytes Additional WAL the source can write before the slot risks losing required WAL
 	SlotSafeWalSizeBytes *int64 `json:"slotSafeWalSizeBytes"`
 
 	// SlotWalStatus slot wal status
@@ -5661,7 +5698,7 @@ type WalStreamCurrent struct {
 	// SourceWrittenBytes source written bytes
 	SourceWrittenBytes *int64 `json:"sourceWrittenBytes"`
 
-	// UnarchivedWalBytes unarchived wal bytes
+	// UnarchivedWalBytes WAL still to receive plus WAL buffered locally awaiting storage
 	UnarchivedWalBytes *int64 `json:"unarchivedWalBytes"`
 
 	// WalSegmentSizeBytes wal segment size bytes
@@ -5686,7 +5723,7 @@ type WalStreamHealth struct {
 // WalStreamHealthLevel wal stream health level
 type WalStreamHealthLevel string
 
-// WalStreamKeepingUp wal stream keeping up
+// WalStreamKeepingUp Whether archiving keeps pace with WAL generation on the source
 type WalStreamKeepingUp struct {
 	// ArchiveBytesPerSecond archive bytes per second
 	ArchiveBytesPerSecond *float64 `json:"archiveBytesPerSecond"`
@@ -5700,10 +5737,10 @@ type WalStreamKeepingUp struct {
 	// EstimatedSlotRebuildSeconds estimated slot rebuild seconds
 	EstimatedSlotRebuildSeconds *int64 `json:"estimatedSlotRebuildSeconds"`
 
-	// SlotLagBytes slot lag bytes
+	// SlotLagBytes WAL the replication slot retains on the source for Databasus
 	SlotLagBytes *int64 `json:"slotLagBytes"`
 
-	// SlotLagChangeBytesPerSecond slot lag change bytes per second
+	// SlotLagChangeBytesPerSecond Growth rate of replication slot lag. Negative values mean it is shrinking.
 	SlotLagChangeBytesPerSecond *float64 `json:"slotLagChangeBytesPerSecond"`
 
 	// SlotRebuildLagBytes slot rebuild lag bytes
@@ -5715,10 +5752,10 @@ type WalStreamKeepingUp struct {
 	// State wal stream keeping up state
 	State WalStreamKeepingUpState `json:"state"`
 
-	// UnarchivedWalBytes unarchived wal bytes
+	// UnarchivedWalBytes WAL still to receive plus WAL buffered locally awaiting storage
 	UnarchivedWalBytes *int64 `json:"unarchivedWalBytes"`
 
-	// UnarchivedWalChangeBytesPerSecond unarchived wal change bytes per second
+	// UnarchivedWalChangeBytesPerSecond Growth rate of the archive backlog. Negative values mean it is shrinking.
 	UnarchivedWalChangeBytesPerSecond *float64 `json:"unarchivedWalChangeBytesPerSecond"`
 }
 
@@ -5734,7 +5771,7 @@ type WalStreamLive struct {
 	IsStreamerRunning bool `json:"isStreamerRunning"`
 }
 
-// WalStreamLiveValues wal stream live values
+// WalStreamLiveValues Live WAL positions and backlog at the source and on the receiver
 type WalStreamLiveValues struct {
 	// ArchiveProgressLsn archive progress lsn
 	ArchiveProgressLsn *string `json:"archiveProgressLsn"`
@@ -5745,19 +5782,19 @@ type WalStreamLiveValues struct {
 	// LastArchivedWalAt last archived wal at
 	LastArchivedWalAt *time.Time `json:"lastArchivedWalAt"`
 
-	// LocalQueueBytes local queue bytes
+	// LocalQueueBytes WAL buffered locally for upload
 	LocalQueueBytes int64 `json:"localQueueBytes"`
 
-	// LocalQueuePauseBytes local queue pause bytes
+	// LocalQueuePauseBytes Local buffer size at which the receiver pauses
 	LocalQueuePauseBytes int64 `json:"localQueuePauseBytes"`
 
 	// MeasuredAt measured at
 	MeasuredAt time.Time `json:"measuredAt"`
 
-	// SlotLagBytes slot lag bytes
+	// SlotLagBytes WAL the replication slot retains on the source for Databasus
 	SlotLagBytes *int64 `json:"slotLagBytes"`
 
-	// SlotSafeWalSizeBytes slot safe wal size bytes
+	// SlotSafeWalSizeBytes Additional WAL the source can write before the slot risks losing required WAL
 	SlotSafeWalSizeBytes *int64 `json:"slotSafeWalSizeBytes"`
 
 	// SlotWalStatus slot wal status
@@ -5772,7 +5809,7 @@ type WalStreamLiveValues struct {
 	// SourceState source state
 	SourceState *WalStreamSourceState `json:"sourceState"`
 
-	// UnarchivedWalBytes unarchived wal bytes
+	// UnarchivedWalBytes WAL still to receive plus WAL buffered locally awaiting storage
 	UnarchivedWalBytes *int64 `json:"unarchivedWalBytes"`
 }
 
@@ -5821,7 +5858,7 @@ type WalStreamReasonCode string
 // WalStreamReasonLevel wal stream reason level
 type WalStreamReasonLevel string
 
-// WalStreamSeries wal stream series
+// WalStreamSeries WAL measurements grouped into intervals of `bucketSeconds` seconds
 type WalStreamSeries struct {
 	// BucketSeconds bucket seconds
 	BucketSeconds int64 `json:"bucketSeconds"`
@@ -5839,7 +5876,7 @@ type WalStreamSeries struct {
 	To time.Time `json:"to"`
 }
 
-// WalStreamSeriesPoint wal stream series point
+// WalStreamSeriesPoint Rates and peak values for one interval starting at `startedAt`
 type WalStreamSeriesPoint struct {
 	// ArchiveBytesPerSecond archive bytes per second
 	ArchiveBytesPerSecond *float64 `json:"archiveBytesPerSecond"`
@@ -5850,16 +5887,16 @@ type WalStreamSeriesPoint struct {
 	// HighestConcurrentUploads highest concurrent uploads
 	HighestConcurrentUploads *int `json:"highestConcurrentUploads"`
 
-	// LocalQueuePauseBytes local queue pause bytes
+	// LocalQueuePauseBytes Local buffer size at which the receiver pauses
 	LocalQueuePauseBytes *int64 `json:"localQueuePauseBytes"`
 
 	// MaxLocalQueueBytes max local queue bytes
 	MaxLocalQueueBytes *int64 `json:"maxLocalQueueBytes"`
 
-	// MaxSlotLagBytes max slot lag bytes
+	// MaxSlotLagBytes Peak replication slot lag on the source during this interval
 	MaxSlotLagBytes *int64 `json:"maxSlotLagBytes"`
 
-	// MaxUnarchivedWalBytes max unarchived wal bytes
+	// MaxUnarchivedWalBytes Peak total WAL awaiting receipt or storage during this interval
 	MaxUnarchivedWalBytes *int64 `json:"maxUnarchivedWalBytes"`
 
 	// Pauses pauses
@@ -5895,7 +5932,7 @@ type WalStreamStatistics struct {
 	// Health wal stream health
 	Health WalStreamHealth `json:"health"`
 
-	// KeepingUp wal stream keeping up
+	// KeepingUp Whether archiving keeps pace with WAL generation on the source
 	KeepingUp WalStreamKeepingUp `json:"keepingUp"`
 
 	// LatestRestorableAt The newest reachable time. Archive WAL replay above timeline 1 requires published history; without it, this is the newest included completed backup time.
@@ -5904,7 +5941,7 @@ type WalStreamStatistics struct {
 	// RestorableRanges Reachable intervals using the same prerequisites as restore downloads. Without required timeline history, ranges contain only completed backup points; missing history alone is not a WAL gap.
 	RestorableRanges []WalStreamTimeRange `json:"restorableRanges"`
 
-	// Series wal stream series
+	// Series WAL measurements grouped into intervals of `bucketSeconds` seconds
 	Series WalStreamSeries `json:"series"`
 
 	// StorageRestorability For each storage of the config's current list, in list order, the newest time a restore from that storage alone reaches
@@ -5961,7 +5998,7 @@ type WebhookHeader struct {
 	// Name The name of the header, an RFC 9110 token: one or more ASCII letters, digits or the characters !#$%&'*+-.^_`|~. Any other name is refused with 400
 	Name string `json:"name"`
 
-	// Value The value; left out on a change at the same URL, it keeps the stored value of the header with this name
+	// Value At the same URL, omit `value` or send an empty string to reuse the value for this header name (case insensitive). Remove the header from the list to delete it.
 	Value *string `json:"value,omitempty"`
 }
 
@@ -6190,6 +6227,21 @@ type WorkspaceId = openapi_types.UUID
 // WorkspaceInvitationId defines model for WorkspaceInvitationId.
 type WorkspaceInvitationId = openapi_types.UUID
 
+// ListApiTokensParams defines parameters for ListApiTokens.
+type ListApiTokensParams struct {
+	// Limit The largest number of tokens on the page
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// After The `nextCursor` of the previous page
+	After *string `form:"after,omitempty" json:"after,omitempty"`
+}
+
+// CreateApiTokenJSONBody defines body for CreateApiToken for application/json ContentType.
+type CreateApiTokenJSONBody struct {
+	// Name A nonblank name for the token
+	Name string `json:"name"`
+}
+
 // ListAuditEventsParams defines parameters for ListAuditEvents.
 type ListAuditEventsParams struct {
 	// WorkspaceId The workspace whose events to list
@@ -6207,10 +6259,10 @@ type ListAuditEventsParams struct {
 
 // ListBackupConfigsParams defines parameters for ListBackupConfigs.
 type ListBackupConfigsParams struct {
-	// WorkspaceId The workspace whose databases' configs to list
+	// WorkspaceId Filter by workspace
 	WorkspaceId *openapi_types.UUID `form:"workspaceId,omitempty" json:"workspaceId,omitempty"`
 
-	// StorageId The storage whose configs to list, the ones whose storage list holds it
+	// StorageId Filter by storage
 	StorageId *openapi_types.UUID `form:"storageId,omitempty" json:"storageId,omitempty"`
 
 	// Limit The largest number of configs on the page
@@ -6387,13 +6439,13 @@ type ListStoragesParams struct {
 
 // DeleteStorageParams defines parameters for DeleteStorage.
 type DeleteStorageParams struct {
-	// ShouldAbandonCleanup Explicitly abandon all outstanding automatic file cleanup for this storage
+	// ShouldAbandonCleanup Stop automatic cleanup permanently. You must delete any remaining files yourself.
 	ShouldAbandonCleanup *bool `form:"shouldAbandonCleanup,omitempty" json:"shouldAbandonCleanup,omitempty"`
 }
 
 // TestStorageParams defines parameters for TestStorage.
 type TestStorageParams struct {
-	// ProbeRevision Required for saved S3 tests. Missing values return 400 invalid_request and stale values return 409 storage_test_changed before any provider call.
+	// ProbeRevision Required for S3. Use the latest value from `getStorage`.
 	ProbeRevision *string `form:"probeRevision,omitempty" json:"probeRevision,omitempty"`
 }
 
@@ -6474,6 +6526,9 @@ type ListWorkspacesParams struct {
 	// After The `nextCursor` of the previous page
 	After *string `form:"after,omitempty" json:"after,omitempty"`
 }
+
+// CreateApiTokenJSONRequestBody defines body for CreateApiToken for application/json ContentType.
+type CreateApiTokenJSONRequestBody CreateApiTokenJSONBody
 
 // UpdateBackupConfigJSONRequestBody defines body for UpdateBackupConfig for application/json ContentType.
 type UpdateBackupConfigJSONRequestBody = BackupConfigInput
@@ -8176,144 +8231,213 @@ func WithRequestEditorFn(fn RequestEditorFn) ClientOption {
 // The interface specification for the client above.
 type ClientInterface interface {
 
+	// ListApiTokens List your personal API tokens
+	//
+	// Returns your tokens without their secrets, newest first by creation time and ID. Use the ID to revoke a token.
+	//
+	// Corresponds with GET /api-tokens (the `ListApiTokens` operationId).
+	ListApiTokens(ctx context.Context, params *ListApiTokensParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateApiTokenWithBody Create a personal API token
+	//
+	// Use a session or an existing token. The new token never expires and follows your current permissions, including admin access.
+	//
+	// Even a Viewer can start and download logical backups, restore them with target credentials and request physical restore tokens. An agent still needs your one-time code when an operation requires confirmation.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api-tokens (the `CreateApiToken` operationId).
+	CreateApiTokenWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateApiToken Create a personal API token
+	//
+	// Use a session or an existing token. The new token never expires and follows your current permissions, including admin access.
+	//
+	// Even a Viewer can start and download logical backups, restore them with target credentials and request physical restore tokens. An agent still needs your one-time code when an operation requires confirmation.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api-tokens (the `CreateApiToken` operationId).
+	CreateApiToken(ctx context.Context, body CreateApiTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteApiToken Revoke a personal API token
+	//
+	// Use one of your token IDs. The next protected request with that token returns `401`. Other tokens and sessions stay active.
+	//
+	// Corresponds with DELETE /api-tokens/{apiTokenId} (the `DeleteApiToken` operationId).
+	DeleteApiToken(ctx context.Context, apiTokenId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListAuditEvents List audit events
 	//
-	// Ordered by `createdAt`, the newest first, then by ID. The filters choose the view and its readers. With `workspaceId`, the events of that workspace, readable by its members of every role and by instance admins; a user who is not a member gets 404 `not_found`. With only `authorUserId`, the events that user authored, readable by that user and by instance admins. Without a filter, the events of the whole instance, readable only by instance admins. Any other reader gets 403 `permission_denied`. Both filters together list the events of one author in the workspace.
+	// Newest first by creation time and ID.
+	//
+	// - `workspaceId`: workspace members and instance admins can read these events. Add `authorUserId` to filter by author.
+	// - `authorUserId` alone: only that user and instance admins have access.
+	// - No filters: instance admins only.
 	//
 	// Corresponds with GET /audit-events (the `ListAuditEvents` operationId).
 	ListAuditEvents(ctx context.Context, params *ListAuditEventsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ListBackupConfigs List the saved backup configs of a workspace or of a storage
+	// ListBackupConfigs List saved backup configurations
 	//
-	// Takes exactly one of `workspaceId` and `storageId`; both or neither get 400 `invalid_request`. Ordered by database ID. A database whose config was never saved is not listed. A user who is not a member of the workspace, or of the storage's workspace, gets 404 `not_found`. Cleanup summaries also require view access to each database's current workspace; storage ownership alone does not grant that access.
+	// Pass exactly one of `workspaceId` and `storageId`. Results are sorted by database ID. Cleanup counts require access to the database's current workspace.
 	//
 	// Corresponds with GET /backup-configs (the `ListBackupConfigs` operationId).
 	ListBackupConfigs(ctx context.Context, params *ListBackupConfigsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetBackupConfig Get the backup config of a database
+	// GetBackupConfig Get backup settings
 	//
-	// A config that was never saved reads as the default of the database's method, and the read stores nothing. A user who is not a member of the database's workspace gets 404 `not_found`.
+	// Returns defaults if no settings are saved. Check `storages[].sync` for copy progress.
 	//
 	// Corresponds with GET /backup-configs/{databaseId} (the `GetBackupConfig` operationId).
 	GetBackupConfig(ctx context.Context, databaseId BackupConfigDatabaseId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// UpdateBackupConfigWithBody Save the backup config of a database
+	// UpdateBackupConfigWithBody Save backup settings
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher. The settings must be of the database's method, and a physical config must fit the database's physical backup type; otherwise the answer is 400 `invalid_request` with the field in `errors`. A storage that is not in the database's workspace or the same storage listed twice gets 400 `invalid_request`. A list that drops a storage deletes the copies in that storage and, in the same step, what is left without a stored copy: for a logical config the completed backups, for a physical config the full and incremental backups with every incremental backup built on them, the WAL segments and the timeline history files. A logical config gets 409 `in_use` while a running backup writes into the dropped storage or a restore of the database runs. A physical config gets 409 `in_use` while a restore set of the database is being downloaded; a physical backup or WAL stream writing into the dropped storage stops after the save instead. A storage added to the list gets a copy of every completed backup and, for a physical config, of every WAL segment and timeline history file. The first storage of the list is the primary storage, the one the dump, the physical backup, the WAL and the timeline history are written to. Every successful save returns 200 with the saved config, its sync summaries and computed current cleanup counts. File cleanup and copying run independently in the background.
+	// **Switching storage destinations can delete the only copy.** To move from A to B:
+	//
+	// 1. Save A and B together.
+	// 2. Poll `getBackupConfig` until B has no pending or failing copies. Counts exclude WAL and timeline history.
+	// 3. Check `getBackupConfigStorageRemovalImpact` for A before removing it.
+	//
+	// Clearing `storages` keeps existing copies until you save a nonempty list that omits their destinations.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with PUT /backup-configs/{databaseId} (the `UpdateBackupConfig` operationId).
 	UpdateBackupConfigWithBody(ctx context.Context, databaseId BackupConfigDatabaseId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// UpdateBackupConfig Save the backup config of a database
+	// UpdateBackupConfig Save backup settings
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher. The settings must be of the database's method, and a physical config must fit the database's physical backup type; otherwise the answer is 400 `invalid_request` with the field in `errors`. A storage that is not in the database's workspace or the same storage listed twice gets 400 `invalid_request`. A list that drops a storage deletes the copies in that storage and, in the same step, what is left without a stored copy: for a logical config the completed backups, for a physical config the full and incremental backups with every incremental backup built on them, the WAL segments and the timeline history files. A logical config gets 409 `in_use` while a running backup writes into the dropped storage or a restore of the database runs. A physical config gets 409 `in_use` while a restore set of the database is being downloaded; a physical backup or WAL stream writing into the dropped storage stops after the save instead. A storage added to the list gets a copy of every completed backup and, for a physical config, of every WAL segment and timeline history file. The first storage of the list is the primary storage, the one the dump, the physical backup, the WAL and the timeline history are written to. Every successful save returns 200 with the saved config, its sync summaries and computed current cleanup counts. File cleanup and copying run independently in the background.
+	// **Switching storage destinations can delete the only copy.** To move from A to B:
+	//
+	// 1. Save A and B together.
+	// 2. Poll `getBackupConfig` until B has no pending or failing copies. Counts exclude WAL and timeline history.
+	// 3. Check `getBackupConfigStorageRemovalImpact` for A before removing it.
+	//
+	// Clearing `storages` keeps existing copies until you save a nonempty list that omits their destinations.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with PUT /backup-configs/{databaseId} (the `UpdateBackupConfig` operationId).
 	UpdateBackupConfig(ctx context.Context, databaseId BackupConfigDatabaseId, body UpdateBackupConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetBackupConfigStorageRemovalImpact Count the backups that removing storages from a config's list would delete
+	// GetBackupConfigStorageRemovalImpact Preview backup and WAL loss
 	//
-	// Needs the role `WORKSPACE_VIEWER` or higher. Counts what a save that drops all the named storages from the list deletes. For a logical config these are the completed backups whose every stored copy lies in the named storages. For a physical config these are the full and incremental backups without a stored copy in the remaining storages, together with every incremental backup built on them, and the WAL segments without such a copy. The read changes nothing. A user who is not a member of the database's workspace gets 404 `not_found`.
+	// Counts backups, dependent incrementals and WAL segments at risk if you remove these destinations but keep at least one. Clearing the entire list preserves copies. Requires `WORKSPACE_VIEWER` or higher.
 	//
 	// Corresponds with GET /backup-configs/{databaseId}/storage-removal-impacts (the `GetBackupConfigStorageRemovalImpact` operationId).
 	GetBackupConfigStorageRemovalImpact(ctx context.Context, databaseId BackupConfigDatabaseId, params *GetBackupConfigStorageRemovalImpactParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// TestDatabaseSettingsWithBody Test the connection with settings that are not saved
+	// TestDatabaseSettingsWithBody Test unsaved database settings
 	//
-	// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher in the workspace, because a test connects wherever the request points. With `databaseId`, a secret the request leaves out is taken from that database, which must belong to the same workspace, or the answer is 404 `not_found`; settings of another type than that database's get 400 `invalid_request`. With another resource address than the database's, a secret the settings use must be sent again or the answer is 400 `invalid_request`, as in `updateDatabase`. Nothing connects on a refusal, and nothing is saved.
+	// Requires `WORKSPACE_MEMBER` or higher. To reuse credentials, supply a `databaseId` of the same type in this workspace. Resend secrets for a new address as in `updateDatabase`.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /database-tests (the `TestDatabaseSettings` operationId).
 	TestDatabaseSettingsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// TestDatabaseSettings Test the connection with settings that are not saved
+	// TestDatabaseSettings Test unsaved database settings
 	//
-	// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher in the workspace, because a test connects wherever the request points. With `databaseId`, a secret the request leaves out is taken from that database, which must belong to the same workspace, or the answer is 404 `not_found`; settings of another type than that database's get 400 `invalid_request`. With another resource address than the database's, a secret the settings use must be sent again or the answer is 400 `invalid_request`, as in `updateDatabase`. Nothing connects on a refusal, and nothing is saved.
+	// Requires `WORKSPACE_MEMBER` or higher. To reuse credentials, supply a `databaseId` of the same type in this workspace. Resend secrets for a new address as in `updateDatabase`.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /database-tests (the `TestDatabaseSettings` operationId).
 	TestDatabaseSettings(ctx context.Context, body TestDatabaseSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ListDatabases List the databases of a workspace
+	// ListDatabases List workspace databases
 	//
-	// Ordered by name, then by ID. With `notifierId`, only the databases that use that notifier are listed. A user who is not a member of the workspace gets 404 `not_found`. Secrets are never returned.
+	// Filter by `notifierId` to find databases using a notifier. Results exclude secrets and are sorted by name, then ID.
 	//
 	// Corresponds with GET /databases (the `ListDatabases` operationId).
 	ListDatabases(ctx context.Context, params *ListDatabasesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CreateDatabaseWithBody Create a database in a workspace
+	// CreateDatabaseWithBody Add a database
 	//
-	// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher in the workspace. The type in `settings` is fixed once the database exists. The backend connects first and saves what the server reports, such as its version. Settings the type refuses get 400 `invalid_request` with the field in `errors`; a server that cannot be reached or refuses the connection gets 400 `database_connection_failed` with the server's reason in `detail`. A physical PostgreSQL source without a slot WAL limit (`max_slot_wal_keep_size`) gets 400 `slot_wal_limit_missing`, and nothing is created. Every notifier must belong to the workspace.
+	// Requires `WORKSPACE_MEMBER` or higher. Databasus tests the connection before saving. You cannot change the database type later.
+	//
+	// On `database_connection_failed`, check `detail`. For physical PostgreSQL, set `max_slot_wal_keep_size` if you get `slot_wal_limit_missing`.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /databases (the `CreateDatabase` operationId).
 	CreateDatabaseWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CreateDatabase Create a database in a workspace
+	// CreateDatabase Add a database
 	//
-	// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher in the workspace. The type in `settings` is fixed once the database exists. The backend connects first and saves what the server reports, such as its version. Settings the type refuses get 400 `invalid_request` with the field in `errors`; a server that cannot be reached or refuses the connection gets 400 `database_connection_failed` with the server's reason in `detail`. A physical PostgreSQL source without a slot WAL limit (`max_slot_wal_keep_size`) gets 400 `slot_wal_limit_missing`, and nothing is created. Every notifier must belong to the workspace.
+	// Requires `WORKSPACE_MEMBER` or higher. Databasus tests the connection before saving. You cannot change the database type later.
+	//
+	// On `database_connection_failed`, check `detail`. For physical PostgreSQL, set `max_slot_wal_keep_size` if you get `slot_wal_limit_missing`.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /databases (the `CreateDatabase` operationId).
 	CreateDatabase(ctx context.Context, body CreateDatabaseJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// DeleteDatabase Delete a database with its backups
+	// DeleteDatabase Remove a database and its backups
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher. The database, its settings, its notifier attachments, its backup configs and the records of its backups and WAL go in one step, and the files of those backups are handed to the deletion worker. While a logical backup of the database is in progress, the answer is 409 `in_use`, and nothing is deleted. A running physical backup is cancelled, the WAL stream stopped and the replication slots dropped only after the deletion has succeeded.
+	// **Deletes backup history and WAL and schedules file deletion.** Requires `WORKSPACE_MEMBER` or higher.
+	//
+	// A running logical backup blocks removal (`409 in_use`). After removal, Databasus stops physical backups and WAL streaming and drops the replication slots.
 	//
 	// Corresponds with DELETE /databases/{databaseId} (the `DeleteDatabase` operationId).
 	DeleteDatabase(ctx context.Context, databaseId DatabaseId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetDatabase Get a database without its secrets
+	// GetDatabase Get database settings
 	//
-	// A user who is not a member of the database's workspace gets 404 `not_found`, as for a database that does not exist.
+	// Returns the saved configuration without credentials.
 	//
 	// Corresponds with GET /databases/{databaseId} (the `GetDatabase` operationId).
 	GetDatabase(ctx context.Context, databaseId DatabaseId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// UpdateDatabaseWithBody Replace the name, the settings and the notifiers of a database
+	// UpdateDatabaseWithBody Update a database
 	//
-	// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher. A secret the request leaves out keeps its stored value while the address it is used at stays the stored one. The password and the PostgreSQL client key follow the database's resource address: its host, its port, the address of its SSH tunnel and, for MongoDB, the SRV flag. The SSH secrets follow the tunnel's resource address: whether it is enabled, and its host and port while it is. The SSH secrets of a SQLite database follow its SSH host and port; its user name and file path are not part of that address. The SSH secrets of a Files database follow its SSH host and port too; its user name, paths and exclusion patterns are not part of that address. At another address, a secret the settings use must be sent again or the answer is 400 `invalid_request` with a field error, and a secret they no longer use is removed. Settings of another type than the database's get 400 `invalid_request`. The backend connects with the resulting settings first; when that fails, the answer is 400 `database_connection_failed`, and the database keeps its stored settings. A physical PostgreSQL source without a slot WAL limit gets 400 `slot_wal_limit_missing` instead, even for a rename.
+	// Requires `WORKSPACE_MEMBER` or higher. Omit secrets to keep them at the same address. Changing an address removes unused secrets.
+	//
+	// - Resend the password and any PostgreSQL client key when changing the host, port, MongoDB SRV flag or SSH tunnel address or enabled state.
+	// - Resend SSH credentials when enabling the tunnel or changing its host or port. For SQLite and Files, only the SSH host and port matter.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with PUT /databases/{databaseId} (the `UpdateDatabase` operationId).
 	UpdateDatabaseWithBody(ctx context.Context, databaseId DatabaseId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// UpdateDatabase Replace the name, the settings and the notifiers of a database
+	// UpdateDatabase Update a database
 	//
-	// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher. A secret the request leaves out keeps its stored value while the address it is used at stays the stored one. The password and the PostgreSQL client key follow the database's resource address: its host, its port, the address of its SSH tunnel and, for MongoDB, the SRV flag. The SSH secrets follow the tunnel's resource address: whether it is enabled, and its host and port while it is. The SSH secrets of a SQLite database follow its SSH host and port; its user name and file path are not part of that address. The SSH secrets of a Files database follow its SSH host and port too; its user name, paths and exclusion patterns are not part of that address. At another address, a secret the settings use must be sent again or the answer is 400 `invalid_request` with a field error, and a secret they no longer use is removed. Settings of another type than the database's get 400 `invalid_request`. The backend connects with the resulting settings first; when that fails, the answer is 400 `database_connection_failed`, and the database keeps its stored settings. A physical PostgreSQL source without a slot WAL limit gets 400 `slot_wal_limit_missing` instead, even for a rename.
+	// Requires `WORKSPACE_MEMBER` or higher. Omit secrets to keep them at the same address. Changing an address removes unused secrets.
+	//
+	// - Resend the password and any PostgreSQL client key when changing the host, port, MongoDB SRV flag or SSH tunnel address or enabled state.
+	// - Resend SSH credentials when enabling the tunnel or changing its host or port. For SQLite and Files, only the SSH host and port matter.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with PUT /databases/{databaseId} (the `UpdateDatabase` operationId).
 	UpdateDatabase(ctx context.Context, databaseId DatabaseId, body UpdateDatabaseJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CopyDatabase Copy a database within its workspace
+	// CopyDatabase Copy a database configuration
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher. The copy is named after the original with ` (Copy)` appended and has the same type, settings, secrets and notifiers, no backup history and, for physical PostgreSQL, a replication slot of its own. The copy does not connect.
+	// Requires `WORKSPACE_MEMBER` or higher. Copies settings, credentials and notifiers within this workspace. The copy starts without backup history. Physical PostgreSQL copies get a separate replication slot.
 	//
 	// Corresponds with POST /databases/{databaseId}/copy (the `CopyDatabase` operationId).
 	CopyDatabase(ctx context.Context, databaseId DatabaseId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// TestDatabase Test the connection of a saved database
+	// TestDatabase Test a saved database connection
 	//
-	// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Any member of the workspace may test, a viewer included. A connection the server refuses is still a 200 that reports the reason. The test changes nothing in the database, its last backup error included.
+	// Viewers can test the connection without changing settings or the last backup error.
 	//
 	// Corresponds with POST /databases/{databaseId}/test (the `TestDatabase` operationId).
 	TestDatabase(ctx context.Context, databaseId DatabaseId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// TransferDatabaseWithBody Move a database to another workspace
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces, because the move gives the target workspace's members the database's stored secrets. The database either takes every storage of its list along or replaces the list with one storage of the target workspace; a database whose config was never saved then gets the default config of its method with that storage. Moving a storage gets 409 `in_use` while another database lists it or it holds a copy of another database's backup or physical backup artifact. The move happens completely or not at all. SWITCH_TO_STORAGE commits removal of the copies in the previous storages and of the backups and physical backup artifacts left without a stored copy, and queues file cleanup in the background; for a physical config it gets 409 `in_use` and moves nothing while a restore set of the database is being downloaded. MOVE_WITH_DATABASE preserves history. Both options return 204 after commit.
+	// Requires `WORKSPACE_MEMBER` or higher in both workspaces. Destination members can use saved credentials.
+	//
+	// - `MOVE_WITH_DATABASE` preserves history. Shared storage or another database's copies block the move.
+	// - `SWITCH_TO_STORAGE` **deletes old copies and backups left without a copy**. A physical restore download blocks the switch.
+	//
+	// Blocked moves return `409 in_use` and change nothing.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -8322,66 +8446,73 @@ type ClientInterface interface {
 
 	// TransferDatabase Move a database to another workspace
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces, because the move gives the target workspace's members the database's stored secrets. The database either takes every storage of its list along or replaces the list with one storage of the target workspace; a database whose config was never saved then gets the default config of its method with that storage. Moving a storage gets 409 `in_use` while another database lists it or it holds a copy of another database's backup or physical backup artifact. The move happens completely or not at all. SWITCH_TO_STORAGE commits removal of the copies in the previous storages and of the backups and physical backup artifacts left without a stored copy, and queues file cleanup in the background; for a physical config it gets 409 `in_use` and moves nothing while a restore set of the database is being downloaded. MOVE_WITH_DATABASE preserves history. Both options return 204 after commit.
+	// Requires `WORKSPACE_MEMBER` or higher in both workspaces. Destination members can use saved credentials.
+	//
+	// - `MOVE_WITH_DATABASE` preserves history. Shared storage or another database's copies block the move.
+	// - `SWITCH_TO_STORAGE` **deletes old copies and backups left without a copy**. A physical restore download blocks the switch.
+	//
+	// Blocked moves return `409 in_use` and change nothing.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /databases/{databaseId}/transfer (the `TransferDatabase` operationId).
 	TransferDatabase(ctx context.Context, databaseId DatabaseId, body TransferDatabaseJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CreateDownloadTokenWithBody Issue a single-use token to download a backup file
+	// CreateDownloadTokenWithBody Get a logical backup download token
 	//
-	// Needs the role `WORKSPACE_VIEWER` or higher. The token downloads the backup once and expires after five minutes. While another download or restore stream of the user runs, the request gets 409 `already_running` and no token is issued.
+	// Requires `WORKSPACE_VIEWER` or higher. On `409 already_running`, wait for your download or restore to finish.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /download-tokens (the `CreateDownloadToken` operationId).
 	CreateDownloadTokenWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CreateDownloadToken Issue a single-use token to download a backup file
+	// CreateDownloadToken Get a logical backup download token
 	//
-	// Needs the role `WORKSPACE_VIEWER` or higher. The token downloads the backup once and expires after five minutes. While another download or restore stream of the user runs, the request gets 409 `already_running` and no token is issued.
+	// Requires `WORKSPACE_VIEWER` or higher. On `409 already_running`, wait for your download or restore to finish.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /download-tokens (the `CreateDownloadToken` operationId).
 	CreateDownloadToken(ctx context.Context, body CreateDownloadTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// StartFileScanWithBody Start a file scan of Files settings that are not saved
+	// StartFileScanWithBody Scan files over SSH
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in the workspace and refuses the same requests as `testDatabaseSettings`, including a secret left out at another resource address, which gets 400 `invalid_request`; settings of a type that offers no scan get 400 `invalid_request` too. A refused start creates no scan and connects nowhere. Otherwise the answer comes at once with the scan in `RUNNING`, and `getFileScan` follows it. A user runs at most one scan: starting another cancels the previous one. A scan ends `FAILED` after 30 minutes.
+	// Starting a scan cancels your previous scan. Scans time out after 30 minutes. Requires `WORKSPACE_MEMBER` or higher.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /file-scans (the `StartFileScan` operationId).
 	StartFileScanWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// StartFileScan Start a file scan of Files settings that are not saved
+	// StartFileScan Scan files over SSH
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in the workspace and refuses the same requests as `testDatabaseSettings`, including a secret left out at another resource address, which gets 400 `invalid_request`; settings of a type that offers no scan get 400 `invalid_request` too. A refused start creates no scan and connects nowhere. Otherwise the answer comes at once with the scan in `RUNNING`, and `getFileScan` follows it. A user runs at most one scan: starting another cancels the previous one. A scan ends `FAILED` after 30 minutes.
+	// Starting a scan cancels your previous scan. Scans time out after 30 minutes. Requires `WORKSPACE_MEMBER` or higher.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /file-scans (the `StartFileScan` operationId).
 	StartFileScan(ctx context.Context, body StartFileScanJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetFileScan Read the progress or the result of a file scan
+	// GetFileScan Check file scan progress
 	//
-	// Only the user who started the scan reads it; anyone else gets 404 `not_found`. Its workspace is then authorized as for `testDatabaseSettings`, so a starter who left the workspace gets 404 `not_found`. A scan that ended more than 10 minutes ago, or one started before Databasus restarted, gets 404 `not_found`.
+	// Only the caller who started the scan can read it while they retain workspace access. Results expire ten minutes after completion or when Databasus restarts.
 	//
 	// Corresponds with GET /file-scans/{fileScanId} (the `GetFileScan` operationId).
 	GetFileScan(ctx context.Context, fileScanId FileScanId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CancelFileScan Cancel a running file scan
+	// CancelFileScan Cancel a file scan
 	//
-	// Finds and authorizes the scan as `getFileScan` does. Ends a running scan as `CANCELED` and closes its SSH connection before it answers. A scan that has already ended is returned unchanged.
+	// Cancels your scan and closes the SSH connection. Finished scans keep their final status.
 	//
 	// Corresponds with POST /file-scans/{fileScanId}/cancel (the `CancelFileScan` operationId).
 	CancelFileScan(ctx context.Context, fileScanId FileScanId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SignInWithGitHubWithBody Sign in with GitHub
 	//
-	// Public, because it creates the session the caller does not have yet. The code from GitHub's authorization page signs in the user linked to the GitHub account, or the user with the same email address, linking the account and finishing the sign-up of an invited user. An unknown address creates a user under the same rules as sign-up. The second factor does not apply, because GitHub verified the user. A deactivated user gets 403 `user_deactivated`, an instance without the GitHub client gets 409 `oauth_not_configured`, and a code GitHub refuses or an account without an email address gets 400 `oauth_failed`.
+	// Exchange a GitHub code for a session. Databasus links matching email addresses or applies normal registration rules for new users. No additional second factor is required.
+	//
+	// Check GitHub configuration on `409 oauth_not_configured`. An invalid code or missing email returns `400 oauth_failed`.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -8390,7 +8521,9 @@ type ClientInterface interface {
 
 	// SignInWithGitHub Sign in with GitHub
 	//
-	// Public, because it creates the session the caller does not have yet. The code from GitHub's authorization page signs in the user linked to the GitHub account, or the user with the same email address, linking the account and finishing the sign-up of an invited user. An unknown address creates a user under the same rules as sign-up. The second factor does not apply, because GitHub verified the user. A deactivated user gets 403 `user_deactivated`, an instance without the GitHub client gets 409 `oauth_not_configured`, and a code GitHub refuses or an account without an email address gets 400 `oauth_failed`.
+	// Exchange a GitHub code for a session. Databasus links matching email addresses or applies normal registration rules for new users. No additional second factor is required.
+	//
+	// Check GitHub configuration on `409 oauth_not_configured`. An invalid code or missing email returns `400 oauth_failed`.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -8399,7 +8532,9 @@ type ClientInterface interface {
 
 	// SignInWithGoogleWithBody Sign in with Google
 	//
-	// Public, because it creates the session the caller does not have yet. The code from Google's authorization page signs in the user linked to the Google account, or the user with the same email address, linking the account and finishing the sign-up of an invited user. An unknown address creates a user under the same rules as sign-up. The second factor does not apply, because Google verified the user. A deactivated user gets 403 `user_deactivated`, an instance without the Google client gets 409 `oauth_not_configured`, and a code Google refuses or an account without an email address gets 400 `oauth_failed`.
+	// Exchange a Google code for a session. Databasus links matching email addresses or applies normal registration rules for new users. No additional second factor is required.
+	//
+	// Check Google configuration on `409 oauth_not_configured`. An invalid code or missing email returns `400 oauth_failed`.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -8408,355 +8543,395 @@ type ClientInterface interface {
 
 	// SignInWithGoogle Sign in with Google
 	//
-	// Public, because it creates the session the caller does not have yet. The code from Google's authorization page signs in the user linked to the Google account, or the user with the same email address, linking the account and finishing the sign-up of an invited user. An unknown address creates a user under the same rules as sign-up. The second factor does not apply, because Google verified the user. A deactivated user gets 403 `user_deactivated`, an instance without the Google client gets 409 `oauth_not_configured`, and a code Google refuses or an account without an email address gets 400 `oauth_failed`.
+	// Exchange a Google code for a session. Databasus links matching email addresses or applies normal registration rules for new users. No additional second factor is required.
+	//
+	// Check Google configuration on `409 oauth_not_configured`. An invalid code or missing email returns `400 oauth_failed`.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /google-sessions (the `SignInWithGoogle` operationId).
 	SignInWithGoogle(ctx context.Context, body SignInWithGoogleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ListHealthcheckAttempts List the availability checks of a database
+	// ListHealthcheckAttempts List availability checks
 	//
-	// Returns attempts at or after since, newest first by (createdAt, id). The chart needs every attempt in its period. The default and maximum page size of 1440 cover one day at the default interval, so a week takes seven pages.
+	// Returns attempts at or after `since`, newest first by creation time and ID. At the default interval, 1,440 attempts cover one day.
 	//
 	// Corresponds with GET /healthcheck-attempts (the `ListHealthcheckAttempts` operationId).
 	ListHealthcheckAttempts(ctx context.Context, params *ListHealthcheckAttemptsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetHealthcheckConfig Read the healthcheck settings of a database
+	// GetHealthcheckConfig Get availability check settings
+	//
+	// Returns the check interval, failure threshold, notification settings and history retention.
 	//
 	// Corresponds with GET /healthcheck-configs/{databaseId} (the `GetHealthcheckConfig` operationId).
 	GetHealthcheckConfig(ctx context.Context, databaseId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// UpdateHealthcheckConfigWithBody Replace the healthcheck settings of a database
+	// UpdateHealthcheckConfigWithBody Update availability checks
+	//
+	// Set how many consecutive failures mark the database unavailable.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with PUT /healthcheck-configs/{databaseId} (the `UpdateHealthcheckConfig` operationId).
 	UpdateHealthcheckConfigWithBody(ctx context.Context, databaseId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// UpdateHealthcheckConfig Replace the healthcheck settings of a database
+	// UpdateHealthcheckConfig Update availability checks
+	//
+	// Set how many consecutive failures mark the database unavailable.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with PUT /healthcheck-configs/{databaseId} (the `UpdateHealthcheckConfig` operationId).
 	UpdateHealthcheckConfig(ctx context.Context, databaseId openapi_types.UUID, body UpdateHealthcheckConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ListInstanceBackupDestinations List the storages root admin can select or exclude as destinations
+	// ListInstanceBackupDestinations List instance backup destinations
 	//
-	// Only root admin lists them. Every storage of every workspace is a choice, ordered by workspace name, then storage name, then storage ID. `query` keeps the storages whose name or workspace name contains it, ignoring case. No provider settings or secrets are returned.
+	// Root admin only. Search all workspaces by storage or workspace name with `query` (case insensitive). Sorted by workspace name, storage name and storage ID.
 	//
 	// Corresponds with GET /instance-backup-destinations (the `ListInstanceBackupDestinations` operationId).
 	ListInstanceBackupDestinations(ctx context.Context, params *ListInstanceBackupDestinationsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// DownloadInstanceBackup Download the encrypted file of a Databasus backup copy
+	// DownloadInstanceBackup Download an encrypted instance backup
 	//
-	// Public, because a browser link cannot carry the session: the single-use `token` from `createInstanceBackupDownloadToken` is the credential. The file stays encrypted with the master key and needs no separate metadata to be recovered. An expired, used, unknown or wrong-purpose token gets 401 `unauthenticated`. Streams the file without HTTP gzip, even when the client accepts gzip.
+	// Pass the single-use token from `createInstanceBackupDownloadToken`. No session is required. Invalid or expired tokens return `401 unauthenticated`.
+	//
+	// Keep the source master key. You need it to recover the instance.
 	//
 	// Corresponds with GET /instance-backup-downloads (the `DownloadInstanceBackup` operationId).
 	DownloadInstanceBackup(ctx context.Context, params *DownloadInstanceBackupParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetInstanceBackupSettings Get the Databasus backup settings
+	// GetInstanceBackupSettings Get instance backup settings
 	//
-	// Only root admin reads them; another instance admin gets 403 `permission_denied`. A new installation backs up to every storage with no exclusions, an hourly schedule and 30-day retention.
+	// Root admin only. New installations back up hourly to all storages and keep copies for 30 days.
 	//
 	// Corresponds with GET /instance-backup-settings (the `GetInstanceBackupSettings` operationId).
 	GetInstanceBackupSettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// UpdateInstanceBackupSettingsWithBody Replace the Databasus backup settings
+	// UpdateInstanceBackupSettingsWithBody Update instance backup settings
 	//
-	// Only root admin may change them. With `shouldBackUpEveryStorage` every storage of every workspace except `excludedStorageIds` is a destination; otherwise `selectedStorageIds` are. Both lists are kept whichever mode is on. They are live references to existing storages; their provider settings are not copied, and workspace editors keep editing them under the ordinary rules. An unknown or repeated storage ID in either list gets 400 `invalid_request` and nothing changes. Adding destinations requests a backup at once. Leaving no destination reports stopped protection at once.
+	// Root admin only. Adding destinations starts a backup request. **Removing all destinations stops protection.** Workspace editors can still change the underlying storage settings.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with PUT /instance-backup-settings (the `UpdateInstanceBackupSettings` operationId).
 	UpdateInstanceBackupSettingsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// UpdateInstanceBackupSettings Replace the Databasus backup settings
+	// UpdateInstanceBackupSettings Update instance backup settings
 	//
-	// Only root admin may change them. With `shouldBackUpEveryStorage` every storage of every workspace except `excludedStorageIds` is a destination; otherwise `selectedStorageIds` are. Both lists are kept whichever mode is on. They are live references to existing storages; their provider settings are not copied, and workspace editors keep editing them under the ordinary rules. An unknown or repeated storage ID in either list gets 400 `invalid_request` and nothing changes. Adding destinations requests a backup at once. Leaving no destination reports stopped protection at once.
+	// Root admin only. Adding destinations starts a backup request. **Removing all destinations stops protection.** Workspace editors can still change the underlying storage settings.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with PUT /instance-backup-settings (the `UpdateInstanceBackupSettings` operationId).
 	UpdateInstanceBackupSettings(ctx context.Context, body UpdateInstanceBackupSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetInstanceBackupStatus Get the protection state of the instance
+	// GetInstanceBackupStatus Check instance backup health
 	//
-	// Only root admin reads it. It combines Databasus backup health per destination, the open incident and its mail delivery, whether the system mail server and root admin's address can carry incident mail, the onboarding steps root admin has not completed yet, the setup reminder and the latest recovery.
+	// Root admin only. Review destination health, incident notifications, pending setup steps and the latest recovery.
 	//
 	// Corresponds with GET /instance-backup-statuses (the `GetInstanceBackupStatus` operationId).
 	GetInstanceBackupStatus(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ListInstanceBackups List the Databasus backups
+	// ListInstanceBackups List instance backups
 	//
-	// Only root admin lists them. The newest snapshot comes first, then the higher ID; a backup whose dump has not finished sorts by its start time.
+	// Root admin only. Newest snapshot first, then highest ID. Backups still running use their start time.
 	//
 	// Corresponds with GET /instance-backups (the `ListInstanceBackups` operationId).
 	ListInstanceBackups(ctx context.Context, params *ListInstanceBackupsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// StartInstanceBackup Start a Databasus backup now
+	// StartInstanceBackup Start an instance backup
 	//
-	// Only root admin starts one. Answers at once with the backup in progress. Without a selected destination the answer is 400 `invalid_request`; while another Databasus backup is being produced it is 409 `already_running`.
+	// Root admin only. Select at least one destination first (`400 invalid_request`). If another backup is running, wait for it to finish (`409 already_running`).
 	//
 	// Corresponds with POST /instance-backups (the `StartInstanceBackup` operationId).
 	StartInstanceBackup(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetInstanceBackup Get a Databasus backup with the outcome of each copy
+	// GetInstanceBackup Check an instance backup
 	//
-	// Only root admin reads it.
+	// Root admin only. Check each copy to see which destinations received the backup.
 	//
 	// Corresponds with GET /instance-backups/{instanceBackupId} (the `GetInstanceBackup` operationId).
 	GetInstanceBackup(ctx context.Context, instanceBackupId InstanceBackupId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CreateInstanceBackupDownloadTokenWithBody Issue a single-use token to download a stored copy
+	// CreateInstanceBackupDownloadTokenWithBody Get an instance backup download token
 	//
-	// Only root admin gets one. The copy must have been stored successfully and its storage must still exist; otherwise the answer is 409 `storage_unavailable` or 404 `not_found` for an unknown copy. The token downloads the encrypted file once and expires after five minutes.
+	// Root admin only. Select a successfully stored copy. An unknown copy returns `404 not_found`. An unavailable copy or storage returns `409 storage_unavailable`.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /instance-backups/{instanceBackupId}/download-tokens (the `CreateInstanceBackupDownloadToken` operationId).
 	CreateInstanceBackupDownloadTokenWithBody(ctx context.Context, instanceBackupId InstanceBackupId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CreateInstanceBackupDownloadToken Issue a single-use token to download a stored copy
+	// CreateInstanceBackupDownloadToken Get an instance backup download token
 	//
-	// Only root admin gets one. The copy must have been stored successfully and its storage must still exist; otherwise the answer is 409 `storage_unavailable` or 404 `not_found` for an unknown copy. The token downloads the encrypted file once and expires after five minutes.
+	// Root admin only. Select a successfully stored copy. An unknown copy returns `404 not_found`. An unavailable copy or storage returns `409 storage_unavailable`.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /instance-backups/{instanceBackupId}/download-tokens (the `CreateInstanceBackupDownloadToken` operationId).
 	CreateInstanceBackupDownloadToken(ctx context.Context, instanceBackupId InstanceBackupId, body CreateInstanceBackupDownloadTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CreateInstanceRecoveryWithBody Upload a Databasus backup file and its master key to prepare a replacement
+	// CreateInstanceRecoveryWithBody Prepare an instance recovery
 	//
-	// Only root admin of this installation uploads; another administrator gets 403 `permission_denied` before any byte is staged. The multipart body carries the encrypted `archive` file and the source installation's master key as the text field `masterKey`, whose exact UTF-8 bytes are kept without trimming. Neither a matching history entry, a destination nor this installation's own key is needed. The archive is streamed into private staging and refused with 413 `archive_too_large` beyond the configured limit, 10 GiB by default, even without a declared length; the key is limited to 64 KiB. Missing disk space gets 409 `insufficient_disk_space`, another pending recovery gets 409 `already_running`. The answer is 202 with the recovery validating; the active installation stays usable until an explicit apply. A prepared recovery expires after one hour.
+	// Root admin only. Upload the encrypted backup and the **source** master key. Your installation stays active until you call `applyInstanceRecovery`.
+	//
+	// Check available space on `409 insufficient_disk_space`. Resolve any pending recovery first (`409 already_running`).
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /instance-recoveries (the `CreateInstanceRecovery` operationId).
 	CreateInstanceRecoveryWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetInstanceRecovery Get a recovery from the local recovery journal
+	// GetInstanceRecovery Check recovery progress
 	//
-	// Only the current root admin reads it, including root admin restored by this recovery. It exposes the authenticated snapshot time and source release, the archive fingerprint and a safe failure reason, never the key or the decrypted dump.
+	// Only the current root admin can check the snapshot time, source version, archive fingerprint and any failure reason. After recovery, use the restored root account.
 	//
 	// Corresponds with GET /instance-recoveries/{instanceRecoveryId} (the `GetInstanceRecovery` operationId).
 	GetInstanceRecovery(ctx context.Context, instanceRecoveryId InstanceRecoveryId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ApplyInstanceRecoveryWithBody Replace this installation with the prepared recovery
+	// ApplyInstanceRecoveryWithBody Replace the current instance
 	//
-	// Only root admin applies, with `isReplacementConfirmed`. While the instance requires two-factor sign-in the apply also needs the code emailed for this recovery in this session, or a current app code or an unused recovery code when root admin has a connected authenticator app; a missing or wrong code, a master-key export code or a code for another recovery gets 400 `identity_proof_invalid`. A recovery that is not ready gets 409 `recovery_not_ready`. The answer is 202 once the apply is recorded durably, before the service stops. Publication then drains all work, replaces the database and the master key, and serves the recovered installation in the same process with its schedules running; every session ends, and sign-in uses the accounts of the snapshot. Repeating apply for an accepted recovery returns its current state without a second publication.
+	// **Replaces the database and master key.** Root admin only. Wait for `READY` (`409 recovery_not_ready`).
+	//
+	// - Sign in again with an account from the snapshot. All sessions end.
+	// - Personal tokens revert to the snapshot. Deleted tokens may work again. Newer tokens disappear.
+	// - Temporary credentials and verification agent tokens are cleared. Restored schedules resume.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /instance-recoveries/{instanceRecoveryId}/apply (the `ApplyInstanceRecovery` operationId).
 	ApplyInstanceRecoveryWithBody(ctx context.Context, instanceRecoveryId InstanceRecoveryId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ApplyInstanceRecovery Replace this installation with the prepared recovery
+	// ApplyInstanceRecovery Replace the current instance
 	//
-	// Only root admin applies, with `isReplacementConfirmed`. While the instance requires two-factor sign-in the apply also needs the code emailed for this recovery in this session, or a current app code or an unused recovery code when root admin has a connected authenticator app; a missing or wrong code, a master-key export code or a code for another recovery gets 400 `identity_proof_invalid`. A recovery that is not ready gets 409 `recovery_not_ready`. The answer is 202 once the apply is recorded durably, before the service stops. Publication then drains all work, replaces the database and the master key, and serves the recovered installation in the same process with its schedules running; every session ends, and sign-in uses the accounts of the snapshot. Repeating apply for an accepted recovery returns its current state without a second publication.
+	// **Replaces the database and master key.** Root admin only. Wait for `READY` (`409 recovery_not_ready`).
+	//
+	// - Sign in again with an account from the snapshot. All sessions end.
+	// - Personal tokens revert to the snapshot. Deleted tokens may work again. Newer tokens disappear.
+	// - Temporary credentials and verification agent tokens are cleared. Restored schedules resume.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /instance-recoveries/{instanceRecoveryId}/apply (the `ApplyInstanceRecovery` operationId).
 	ApplyInstanceRecovery(ctx context.Context, instanceRecoveryId InstanceRecoveryId, body ApplyInstanceRecoveryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CancelInstanceRecovery Cancel a recovery that was not applied
+	// CancelInstanceRecovery Cancel a pending recovery
 	//
-	// Only root admin cancels. The answer comes after the staged archive, key and staging database are released, with the recovery `CANCELLED`; cancelling it again returns the same answer. Once apply was accepted, or for a recovery that already failed or completed, the answer is 409 `recovery_not_ready`.
+	// Root admin only. Removes the staged archive, key and temporary database. Repeating cancellation is safe. You cannot cancel after failure or once Databasus accepts `applyInstanceRecovery` (`409 recovery_not_ready`).
 	//
 	// Corresponds with POST /instance-recoveries/{instanceRecoveryId}/cancel (the `CancelInstanceRecovery` operationId).
 	CancelInstanceRecovery(ctx context.Context, instanceRecoveryId InstanceRecoveryId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// RequestInstanceRecoveryConfirmation Ask root admin's second factor to confirm applying this recovery
+	// RequestInstanceRecoveryConfirmation Request a recovery confirmation code
 	//
-	// Only root admin requests one. While the instance does not require two-factor sign-in the answer is 409 `identity_proof_unavailable`. When root admin has a connected authenticator app, no mail is sent and the answer names the `AUTHENTICATOR_APP` method: apply then takes a current app code or an unused recovery code. Otherwise an emailed code expires after five minutes and confirms only this recovery with its archive fingerprint, for the current session; without a system mail server or a usable address the answer is 409 `identity_proof_unavailable`. A recovery that is not ready gets 409 `recovery_not_ready`. One code a minute.
+	// Root admin only. Skip this step unless two-factor sign-in is required. Wait for `READY` (`409 recovery_not_ready`). A connected app takes priority over email.
+	//
+	// Email codes work only for this recovery and the requesting session or token. They expire in five minutes. Limit: one per minute. On `409 identity_proof_unavailable`, check email settings and the two-factor policy.
 	//
 	// Corresponds with POST /instance-recoveries/{instanceRecoveryId}/confirmations (the `RequestInstanceRecoveryConfirmation` operationId).
 	RequestInstanceRecoveryConfirmation(ctx context.Context, instanceRecoveryId InstanceRecoveryId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetInstanceSettings Get the instance settings
+	// GetInstanceSettings Get instance settings
 	//
-	// Every signed-in user reads them, because the interface offers registration, invitations and new workspaces by them. `isEmailConfigured` is the instance's own judgement about its mail server.
+	// Any signed-in user can check registration, invitation and workspace policies. `isEmailConfigured` reports whether a mail server is configured.
 	//
 	// Corresponds with GET /instance-settings (the `GetInstanceSettings` operationId).
 	GetInstanceSettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// UpdateInstanceSettingsWithBody Replace the instance settings
+	// UpdateInstanceSettingsWithBody Update instance settings
 	//
-	// Turning the second factor on is refused with 409 `email_not_configured` when the instance has no mail server, and with 409 `admin_email_missing` naming the administrator when an active administrator has no valid email address. Turning it off is never refused.
+	// Instance admins only. Before enabling two-factor authentication, configure email (`409 email_not_configured`) and check that all active admins have valid email addresses (`409 admin_email_missing`).
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with PUT /instance-settings (the `UpdateInstanceSettings` operationId).
 	UpdateInstanceSettingsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// UpdateInstanceSettings Replace the instance settings
+	// UpdateInstanceSettings Update instance settings
 	//
-	// Turning the second factor on is refused with 409 `email_not_configured` when the instance has no mail server, and with 409 `admin_email_missing` naming the administrator when an active administrator has no valid email address. Turning it off is never refused.
+	// Instance admins only. Before enabling two-factor authentication, configure email (`409 email_not_configured`) and check that all active admins have valid email addresses (`409 admin_email_missing`).
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with PUT /instance-settings (the `UpdateInstanceSettings` operationId).
 	UpdateInstanceSettings(ctx context.Context, body UpdateInstanceSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CheckLimitedUserWithBody Check whether the connecting user may do more than a backup needs
+	// CheckLimitedUserWithBody Check database user privileges
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in the workspace, for the reason `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at another resource address, which gets 400 `invalid_request`. For physical PostgreSQL the check is about a replication-only user, for the other types about a read-only user. A SQLite or Files database has no users, so its check connects nowhere and answers that a limited user is not advisable, with no privileges. A server that cannot be reached gets 400 `database_connection_failed`.
+	// Checks for permissions beyond those needed for backups. Physical PostgreSQL needs replication access. Other engines use read-only access. SQLite and Files skip this check.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /limited-user-checks (the `CheckLimitedUser` operationId).
 	CheckLimitedUserWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CheckLimitedUser Check whether the connecting user may do more than a backup needs
+	// CheckLimitedUser Check database user privileges
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in the workspace, for the reason `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at another resource address, which gets 400 `invalid_request`. For physical PostgreSQL the check is about a replication-only user, for the other types about a read-only user. A SQLite or Files database has no users, so its check connects nowhere and answers that a limited user is not advisable, with no privileges. A server that cannot be reached gets 400 `database_connection_failed`.
+	// Checks for permissions beyond those needed for backups. Physical PostgreSQL needs replication access. Other engines use read-only access. SQLite and Files skip this check.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /limited-user-checks (the `CheckLimitedUser` operationId).
 	CheckLimitedUser(ctx context.Context, body CheckLimitedUserJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CreateLimitedUserWithBody Create a limited user on the database's server
+	// CreateLimitedUserWithBody Create a backup user
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in the workspace, for the reason `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at another resource address, which gets 400 `invalid_request`. Creates a read-only user, or for physical PostgreSQL a replication-only user, with a generated name and password. The password is returned only in this answer; the database itself is not changed. A SQLite or Files database has no users and gets 400 `invalid_request` without a connection.
+	// Creates a replication-only user on physical PostgreSQL or a read-only user on other supported servers. SQLite and Files have no database users. Saved connection settings stay unchanged.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /limited-users (the `CreateLimitedUser` operationId).
 	CreateLimitedUserWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CreateLimitedUser Create a limited user on the database's server
+	// CreateLimitedUser Create a backup user
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in the workspace, for the reason `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at another resource address, which gets 400 `invalid_request`. Creates a read-only user, or for physical PostgreSQL a replication-only user, with a generated name and password. The password is returned only in this answer; the database itself is not changed. A SQLite or Files database has no users and gets 400 `invalid_request` without a connection.
+	// Creates a replication-only user on physical PostgreSQL or a read-only user on other supported servers. SQLite and Files have no database users. Saved connection settings stay unchanged.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /limited-users (the `CreateLimitedUser` operationId).
 	CreateLimitedUser(ctx context.Context, body CreateLimitedUserJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ListLogicalBackups List the logical backups of a database
+	// ListLogicalBackups List logical backups
 	//
-	// Ordered newest first by creation time, then by ID. `status` and `createdBefore` filter the list. A user who is not a member of the database's workspace gets 404 `not_found`. A cursor this list did not issue gets 400 `invalid_request`. `totalUsageMb` sums the recorded stored sizes of every retained completed backup of the database independently of filters and pages, without contacting its source or storage provider.
+	// Newest first by creation time and ID. `totalUsageMb` includes all retained completed backups, regardless of filters or pagination.
 	//
 	// Corresponds with GET /logical-backups (the `ListLogicalBackups` operationId).
 	ListLogicalBackups(ctx context.Context, params *ListLogicalBackupsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// StartLogicalBackupWithBody Start a backup of a database
+	// StartLogicalBackupWithBody Start a logical backup
 	//
-	// Needs the role `WORKSPACE_VIEWER` or higher. Answers at once with the backup in `IN_PROGRESS`; `getLogicalBackup` follows it. A backup of the database that is already running gets 409 `already_running`. A database whose config names no storage, or a physical PostgreSQL database, gets 400 `invalid_request`.
+	// Manual backups work even when scheduling is off. Requires `WORKSPACE_VIEWER` or higher and at least one storage. A running backup blocks another start (`409 already_running`).
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /logical-backups (the `StartLogicalBackup` operationId).
 	StartLogicalBackupWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// StartLogicalBackup Start a backup of a database
+	// StartLogicalBackup Start a logical backup
 	//
-	// Needs the role `WORKSPACE_VIEWER` or higher. Answers at once with the backup in `IN_PROGRESS`; `getLogicalBackup` follows it. A backup of the database that is already running gets 409 `already_running`. A database whose config names no storage, or a physical PostgreSQL database, gets 400 `invalid_request`.
+	// Manual backups work even when scheduling is off. Requires `WORKSPACE_VIEWER` or higher and at least one storage. A running backup blocks another start (`409 already_running`).
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /logical-backups (the `StartLogicalBackup` operationId).
 	StartLogicalBackup(ctx context.Context, body StartLogicalBackupJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// DeleteLogicalBackup Delete a logical backup and its file
+	// DeleteLogicalBackup Delete a logical backup and all copies
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher. Removes the backup and requests the deletion of the file of each of its copies in one step, and stops a copy that is being written. A running backup gets 409 `already_running`, and a backup a running restore reads gets 409 `in_use`. If S3 protection prevents deletion or cannot be checked, returns 409 `backup_deletion_blocked`. Each refusal leaves the backup intact.
+	// Stops copying and schedules file deletion. Requires `WORKSPACE_MEMBER` or higher.
+	//
+	// `409` leaves the backup intact:
+	//
+	// - `already_running`: the backup is still running.
+	// - `in_use`: a restore is reading it.
+	// - `backup_deletion_blocked`: S3 protection blocks deletion or cannot be checked.
 	//
 	// Corresponds with DELETE /logical-backups/{backupId} (the `DeleteLogicalBackup` operationId).
 	DeleteLogicalBackup(ctx context.Context, backupId BackupId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetLogicalBackup Get a logical backup
 	//
-	// A user who is not a member of the database's workspace gets 404 `not_found`.
+	// Check `status` for progress and `copies` for each destination.
 	//
 	// Corresponds with GET /logical-backups/{backupId} (the `GetLogicalBackup` operationId).
 	GetLogicalBackup(ctx context.Context, backupId BackupId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CancelLogicalBackup Cancel a running logical backup
+	// CancelLogicalBackup Cancel a logical backup
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher. Stops the dump tool and every process it started; the backup then shows `CANCELED`. A backup that is no longer running gets 409 `not_running` and stays as it is.
+	// Requires `WORKSPACE_MEMBER` or higher. Finished backups return `409 not_running`.
 	//
 	// Corresponds with POST /logical-backups/{backupId}/cancel (the `CancelLogicalBackup` operationId).
 	CancelLogicalBackup(ctx context.Context, backupId BackupId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// DownloadLogicalBackup Download the file of a logical backup
+	// DownloadLogicalBackup Download a logical backup
 	//
-	// Public, because a browser link cannot carry the session: the single-use `token` from `createDownloadToken` is the credential. Returns the decrypted file. An expired, used, unknown or mismatched token gets 401 `unauthenticated`. While another download or restore stream of the token's user runs, the request gets 409 `already_running` and the token stays usable. Streams the file without HTTP gzip, even when the client accepts gzip, and includes Content-Length equal to the decrypted file's exact byte count in its existing compression format. Encryption overhead in storage is not included in that length. A SQLite backup is also decompressed and downloads as the `.db` file, with Content-Length equal to the size of the database. A Files backup downloads as the `.tar.gz` archive it is stored as. A file its storage no longer holds gets 404 `not_found`.
+	// Pass the single-use token from `POST /download-tokens`. No session is required.
+	//
+	// - `401 unauthenticated`: request a new token for this backup.
+	// - `404 not_found`: the file is missing from storage.
+	// - `409 already_running`: wait for your transfer to finish. The token stays valid until expiry.
 	//
 	// Corresponds with GET /logical-backups/{backupId}/file (the `DownloadLogicalBackup` operationId).
 	DownloadLogicalBackup(ctx context.Context, backupId BackupId, params *DownloadLogicalBackupParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// RequestMasterKeyConfirmation Ask root admin's second factor to confirm a master-key export
+	// RequestMasterKeyConfirmation Request a master key export code
 	//
-	// Only root admin requests one, and only an instance that requires two-factor sign-in needs it; without the requirement the answer is 409 `identity_proof_unavailable`. When root admin has a connected authenticator app, no mail is sent and the answer names the `AUTHENTICATOR_APP` method: the export then takes a current app code or an unused recovery code. Otherwise a code is emailed: without a system mail server or a usable address on root admin's account the answer is 409 `identity_proof_unavailable`, and the interface explains how to copy the key from the host. The emailed code is bound to the requesting session, expires after five minutes and confirms only a master-key export. One code a minute.
+	// Root admin only. Skip this step if two-factor sign-in is optional. A connected app takes priority over email.
+	//
+	// Email codes expire in five minutes. Use the same session or token for export. Limit: one code per minute. On `409 identity_proof_unavailable`, check the two-factor policy and email settings.
 	//
 	// Corresponds with POST /master-key-confirmations (the `RequestMasterKeyConfirmation` operationId).
 	RequestMasterKeyConfirmation(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// DownloadMasterKey Download the master key once
+	// DownloadMasterKey Download the master key
 	//
-	// Public, because a browser link cannot carry the session: the single-use `token` from `createMasterKeyExport` is the credential. Returns exactly the bytes of the existing master key as an attachment with `Cache-Control: no-store`. An expired, used, unknown or wrong-purpose token gets 401 `unauthenticated`. The download records no acknowledgment; completing the `MASTER_KEY` step with `completeOnboardingStep` does. Returns the key without HTTP gzip, even when the client accepts gzip.
+	// Pass the single-use token from `createMasterKeyExport`. No session is required. Invalid or expired tokens return `401 unauthenticated`.
+	//
+	// After saving the key securely, call `completeOnboardingStep` with `MASTER_KEY`. Downloading alone leaves the step pending.
 	//
 	// Corresponds with GET /master-key-downloads (the `DownloadMasterKey` operationId).
 	DownloadMasterKey(ctx context.Context, params *DownloadMasterKeyParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CreateMasterKeyExportWithBody Get a single-use token that downloads the master key
+	// CreateMasterKeyExportWithBody Get a master key download token
 	//
-	// Only root admin exports the key. When the instance does not require two-factor sign-in, root admin's session is enough and `code` is ignored. When it does, the request carries the emailed `code` from `requestMasterKeyConfirmation`, or a current app code or an unused recovery code when root admin has a connected authenticator app; a missing, wrong, expired, used or wrong-purpose code gets 400 `identity_proof_invalid`, and wrong app or recovery codes count toward the limit of ten an hour, beyond which the answer is 429 `too_many_wrong_codes`. The token is returned only here, downloads the key once and expires after 60 seconds. This is the one operation chain that lets a stored secret leave the server: `downloadMasterKey` returns exactly the existing master key as an attachment, and no JSON response ever carries it. The audit log records the export without the code, the token or the key.
+	// Root admin only. Use `downloadMasterKey` within 60 seconds. Only the download returns the key itself.
+	//
+	// A bad code returns `400 identity_proof_invalid`. Ten wrong app or recovery codes in an hour trigger `429 too_many_wrong_codes`.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /master-key-exports (the `CreateMasterKeyExport` operationId).
 	CreateMasterKeyExportWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CreateMasterKeyExport Get a single-use token that downloads the master key
+	// CreateMasterKeyExport Get a master key download token
 	//
-	// Only root admin exports the key. When the instance does not require two-factor sign-in, root admin's session is enough and `code` is ignored. When it does, the request carries the emailed `code` from `requestMasterKeyConfirmation`, or a current app code or an unused recovery code when root admin has a connected authenticator app; a missing, wrong, expired, used or wrong-purpose code gets 400 `identity_proof_invalid`, and wrong app or recovery codes count toward the limit of ten an hour, beyond which the answer is 429 `too_many_wrong_codes`. The token is returned only here, downloads the key once and expires after 60 seconds. This is the one operation chain that lets a stored secret leave the server: `downloadMasterKey` returns exactly the existing master key as an attachment, and no JSON response ever carries it. The audit log records the export without the code, the token or the key.
+	// Root admin only. Use `downloadMasterKey` within 60 seconds. Only the download returns the key itself.
+	//
+	// A bad code returns `400 identity_proof_invalid`. Ten wrong app or recovery codes in an hour trigger `429 too_many_wrong_codes`.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /master-key-exports (the `CreateMasterKeyExport` operationId).
 	CreateMasterKeyExport(ctx context.Context, body CreateMasterKeyExportJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// TestNotifierSettingsWithBody Send a test message with settings that are not saved
+	// TestNotifierSettingsWithBody Test unsaved notifier settings
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in the workspace, because a test sends to wherever the request points. With `notifierId`, a secret the request leaves out is taken from that notifier, which must belong to the same workspace, or the answer is 404 `not_found`. With another resource address than the notifier's, a secret the settings use must be sent again or the answer is 400 `invalid_request`, as in `updateNotifier`. Nothing leaves the backend on a refusal. Nothing is saved, the notifier's `lastSendError` included.
+	// Sends a real message without saving settings or updating `lastSendError`. Requires `WORKSPACE_MEMBER` or higher.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /notifier-tests (the `TestNotifierSettings` operationId).
 	TestNotifierSettingsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// TestNotifierSettings Send a test message with settings that are not saved
+	// TestNotifierSettings Test unsaved notifier settings
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in the workspace, because a test sends to wherever the request points. With `notifierId`, a secret the request leaves out is taken from that notifier, which must belong to the same workspace, or the answer is 404 `not_found`. With another resource address than the notifier's, a secret the settings use must be sent again or the answer is 400 `invalid_request`, as in `updateNotifier`. Nothing leaves the backend on a refusal. Nothing is saved, the notifier's `lastSendError` included.
+	// Sends a real message without saving settings or updating `lastSendError`. Requires `WORKSPACE_MEMBER` or higher.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /notifier-tests (the `TestNotifierSettings` operationId).
 	TestNotifierSettings(ctx context.Context, body TestNotifierSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ListNotifiers List the notifiers of a workspace
+	// ListNotifiers List workspace notifiers
 	//
-	// Ordered by name, then by ID. A user who is not a member of the workspace gets 404 `not_found`. Secrets are never returned.
+	// Sorted by name, then ID. Responses omit secrets.
 	//
 	// Corresponds with GET /notifiers (the `ListNotifiers` operationId).
 	ListNotifiers(ctx context.Context, params *ListNotifiersParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CreateNotifierWithBody Create a notifier in a workspace
+	// CreateNotifierWithBody Create a notifier
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in the workspace. The type in `settings` is fixed once the notifier exists. Settings the provider refuses get 400 `invalid_request` with the field in `errors`.
+	// Requires `WORKSPACE_MEMBER` or higher. Choose `settings.type` carefully. You cannot change it later.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /notifiers (the `CreateNotifier` operationId).
 	CreateNotifierWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CreateNotifier Create a notifier in a workspace
+	// CreateNotifier Create a notifier
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in the workspace. The type in `settings` is fixed once the notifier exists. Settings the provider refuses get 400 `invalid_request` with the field in `errors`.
+	// Requires `WORKSPACE_MEMBER` or higher. Choose `settings.type` carefully. You cannot change it later.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -8765,398 +8940,462 @@ type ClientInterface interface {
 
 	// DeleteNotifier Delete a notifier
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher. A notifier that a database uses gets 409 `in_use`, and nothing is deleted.
+	// Requires `WORKSPACE_MEMBER` or higher. On `409 in_use`, detach the notifier from all databases first.
 	//
 	// Corresponds with DELETE /notifiers/{notifierId} (the `DeleteNotifier` operationId).
 	DeleteNotifier(ctx context.Context, notifierId NotifierId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetNotifier Get a notifier without its secrets
+	// GetNotifier Get notifier settings
 	//
-	// A user who is not a member of the notifier's workspace gets 404 `not_found`, as for a notifier that does not exist.
+	// Returns the saved configuration without secrets. For delivery failures, check `lastSendError`.
 	//
 	// Corresponds with GET /notifiers/{notifierId} (the `GetNotifier` operationId).
 	GetNotifier(ctx context.Context, notifierId NotifierId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// UpdateNotifierWithBody Replace the name and the settings of a notifier
+	// UpdateNotifierWithBody Update a notifier
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher. A secret the request leaves out keeps its stored value, and a webhook header sent without a value keeps the stored value of the header with the same name, while the notifier's resource address stays the stored one: the SMTP host and port, the Telegram Bot API URL and proxy, the Mattermost server URL or the webhook URL. With another resource address, a secret the settings use must be sent again or the answer is 400 `invalid_request` with a field error, and a secret they no longer use is removed. Settings of another type than the notifier's get 400 `invalid_request`, because the type is fixed when the notifier is created.
+	// Requires `WORKSPACE_MEMBER` or higher. Keep the same type. Omit secrets to reuse them at the same address.
+	//
+	// Resend credentials when changing the SMTP host or port, Mattermost server URL or webhook URL. Changing the address removes unused secrets. See `TelegramNotifierSettings` for proxy changes.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with PUT /notifiers/{notifierId} (the `UpdateNotifier` operationId).
 	UpdateNotifierWithBody(ctx context.Context, notifierId NotifierId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// UpdateNotifier Replace the name and the settings of a notifier
+	// UpdateNotifier Update a notifier
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher. A secret the request leaves out keeps its stored value, and a webhook header sent without a value keeps the stored value of the header with the same name, while the notifier's resource address stays the stored one: the SMTP host and port, the Telegram Bot API URL and proxy, the Mattermost server URL or the webhook URL. With another resource address, a secret the settings use must be sent again or the answer is 400 `invalid_request` with a field error, and a secret they no longer use is removed. Settings of another type than the notifier's get 400 `invalid_request`, because the type is fixed when the notifier is created.
+	// Requires `WORKSPACE_MEMBER` or higher. Keep the same type. Omit secrets to reuse them at the same address.
+	//
+	// Resend credentials when changing the SMTP host or port, Mattermost server URL or webhook URL. Changing the address removes unused secrets. See `TelegramNotifierSettings` for proxy changes.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with PUT /notifiers/{notifierId} (the `UpdateNotifier` operationId).
 	UpdateNotifier(ctx context.Context, notifierId NotifierId, body UpdateNotifierJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// TestNotifier Send a test message through a saved notifier
+	// TestNotifier Test a saved notifier
 	//
-	// Any member of the workspace may test, a viewer included. A message the channel refuses is still a 200 that reports the channel's error, and the outcome becomes the notifier's `lastSendError`.
+	// Viewers can send a test message. The result updates `lastSendError`.
 	//
 	// Corresponds with POST /notifiers/{notifierId}/test (the `TestNotifier` operationId).
 	TestNotifier(ctx context.Context, notifierId NotifierId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// TransferNotifierWithBody Move a notifier to another workspace
+	// TransferNotifierWithBody Move a notifier
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces. While a database outside the target workspace uses the notifier, the answer is 409 `in_use`, and the notifier stays.
+	// Requires `WORKSPACE_MEMBER` or higher in both workspaces. On `409 in_use`, detach the notifier from databases outside the destination workspace.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /notifiers/{notifierId}/transfer (the `TransferNotifier` operationId).
 	TransferNotifierWithBody(ctx context.Context, notifierId NotifierId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// TransferNotifier Move a notifier to another workspace
+	// TransferNotifier Move a notifier
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces. While a database outside the target workspace uses the notifier, the answer is 409 `in_use`, and the notifier stays.
+	// Requires `WORKSPACE_MEMBER` or higher in both workspaces. On `409 in_use`, detach the notifier from databases outside the destination workspace.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /notifiers/{notifierId}/transfer (the `TransferNotifier` operationId).
 	TransferNotifier(ctx context.Context, notifierId NotifierId, body TransferNotifierJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CompleteOnboardingStepWithBody Record that root admin completed an onboarding step
+	// CompleteOnboardingStepWithBody Complete an onboarding step
 	//
-	// Only root admin completes steps, and only in the order `pendingOnboardingSteps` of the backup status lists them: a step with an earlier step still pending gets 409 `onboarding_step_out_of_order` and changes nothing. Completing a completed step succeeds without a change. Completing `MASTER_KEY` records the current master key as saved outside the server, so it stays completed only while that key is current. Every other step stays completed for the installation. Exporting or downloading the key alone never completes `MASTER_KEY`.
+	// Root admin only. Follow `pendingOnboardingSteps` in order (`409 onboarding_step_out_of_order`). Repeating a completed step is safe.
+	//
+	// Complete `MASTER_KEY` only after saving the current key outside the server. A new key requires a new acknowledgment.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with PUT /onboarding-steps/{onboardingStep} (the `CompleteOnboardingStep` operationId).
 	CompleteOnboardingStepWithBody(ctx context.Context, onboardingStep OnboardingStep, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CompleteOnboardingStep Record that root admin completed an onboarding step
+	// CompleteOnboardingStep Complete an onboarding step
 	//
-	// Only root admin completes steps, and only in the order `pendingOnboardingSteps` of the backup status lists them: a step with an earlier step still pending gets 409 `onboarding_step_out_of_order` and changes nothing. Completing a completed step succeeds without a change. Completing `MASTER_KEY` records the current master key as saved outside the server, so it stays completed only while that key is current. Every other step stays completed for the installation. Exporting or downloading the key alone never completes `MASTER_KEY`.
+	// Root admin only. Follow `pendingOnboardingSteps` in order (`409 onboarding_step_out_of_order`). Repeating a completed step is safe.
+	//
+	// Complete `MASTER_KEY` only after saving the current key outside the server. A new key requires a new acknowledgment.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with PUT /onboarding-steps/{onboardingStep} (the `CompleteOnboardingStep` operationId).
 	CompleteOnboardingStep(ctx context.Context, onboardingStep OnboardingStep, body CompleteOnboardingStepJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CompletePasswordResetWithBody Replace the password with a mailed reset code
+	// CompletePasswordResetWithBody Reset your password
 	//
-	// Public, because the caller cannot sign in. Only the newest code of a user works, and it accepts five attempts. A wrong, used, expired, exhausted or older code and an address without an active user all get 400 `invalid_reset_code`. Every session issued before the reset stops working.
+	// Use the latest emailed code. You have five attempts. Invalid or expired codes return `400 invalid_reset_code`. A successful reset ends all existing sessions.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /password-reset-completions (the `CompletePasswordReset` operationId).
 	CompletePasswordResetWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CompletePasswordReset Replace the password with a mailed reset code
+	// CompletePasswordReset Reset your password
 	//
-	// Public, because the caller cannot sign in. Only the newest code of a user works, and it accepts five attempts. A wrong, used, expired, exhausted or older code and an address without an active user all get 400 `invalid_reset_code`. Every session issued before the reset stops working.
+	// Use the latest emailed code. You have five attempts. Invalid or expired codes return `400 invalid_reset_code`. A successful reset ends all existing sessions.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /password-reset-completions (the `CompletePasswordReset` operationId).
 	CompletePasswordReset(ctx context.Context, body CompletePasswordResetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// RequestPasswordResetWithBody Mail a password reset code
+	// RequestPasswordResetWithBody Request a password reset code
 	//
-	// Public, because the caller cannot sign in. The answer is the same for an active user, a user who is not active and an address without a user; only an active user gets a code, valid for an hour. Three requests an hour per address, whether a user holds it or not.
+	// Only active accounts receive email. The response is the same for every address. Codes expire in one hour. Limit: three requests per address per hour.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /password-resets (the `RequestPasswordReset` operationId).
 	RequestPasswordResetWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// RequestPasswordReset Mail a password reset code
+	// RequestPasswordReset Request a password reset code
 	//
-	// Public, because the caller cannot sign in. The answer is the same for an active user, a user who is not active and an address without a user; only an active user gets a code, valid for an hour. Three requests an hour per address, whether a user holds it or not.
+	// Only active accounts receive email. The response is the same for every address. Codes expire in one hour. Limit: three requests per address per hour.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /password-resets (the `RequestPasswordReset` operationId).
 	RequestPasswordReset(ctx context.Context, body RequestPasswordResetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ConfirmSignInAuthenticatorAppSetupWithBody Complete a pending sign-in by connecting the required authenticator app
+	// ConfirmSignInAuthenticatorAppSetupWithBody Finish sign-in with a new authenticator app
 	//
-	// Public, because it creates the session the caller does not have yet. A code the setup secret generated connects the app, and the answer carries the session and ten recovery codes, returned only here. A wrong code gets 400 `sign_in_code_incorrect` and counts only toward the pending sign-in's five. A pending sign-in that expired thirty minutes after the password step, was destroyed by wrong codes, was replaced by a later password step or waits for something else answers 410 `pending_sign_in_not_usable`. Ten attempts a minute per pending sign-in.
+	// Send a code from the new app within 30 minutes. Five wrong codes or a new password sign-in invalidate setup. On `410 pending_sign_in_not_usable`, start again. Limit: ten attempts per minute.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /pending-sign-ins/{pendingSignInId}/confirm-authenticator-app-setup (the `ConfirmSignInAuthenticatorAppSetup` operationId).
 	ConfirmSignInAuthenticatorAppSetupWithBody(ctx context.Context, pendingSignInId PendingSignInId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ConfirmSignInAuthenticatorAppSetup Complete a pending sign-in by connecting the required authenticator app
+	// ConfirmSignInAuthenticatorAppSetup Finish sign-in with a new authenticator app
 	//
-	// Public, because it creates the session the caller does not have yet. A code the setup secret generated connects the app, and the answer carries the session and ten recovery codes, returned only here. A wrong code gets 400 `sign_in_code_incorrect` and counts only toward the pending sign-in's five. A pending sign-in that expired thirty minutes after the password step, was destroyed by wrong codes, was replaced by a later password step or waits for something else answers 410 `pending_sign_in_not_usable`. Ten attempts a minute per pending sign-in.
+	// Send a code from the new app within 30 minutes. Five wrong codes or a new password sign-in invalidate setup. On `410 pending_sign_in_not_usable`, start again. Limit: ten attempts per minute.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /pending-sign-ins/{pendingSignInId}/confirm-authenticator-app-setup (the `ConfirmSignInAuthenticatorAppSetup` operationId).
 	ConfirmSignInAuthenticatorAppSetup(ctx context.Context, pendingSignInId PendingSignInId, body ConfirmSignInAuthenticatorAppSetupJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ResendSignInCodeWithBody Send a new code that replaces the pending sign-in
+	// ResendSignInCodeWithBody Resend the sign-in email
 	//
-	// Public, because the caller is still signing in. The answer names the new pending sign-in, and the previous code stops working. One resend a minute and five codes an hour per user. A pending sign-in that waits for an authenticator app sends no mail and answers 409 `pending_sign_in_not_resendable`.
+	// Use the new pending sign-in ID and code. The previous code expires.
+	//
+	// - `429 sign_in_code_resent_too_soon`: wait one minute between requests.
+	// - `429 too_many_sign_in_codes`: five codes per hour per user.
+	// - `409 pending_sign_in_not_resendable`: use your authenticator app.
+	// - `503 sign_in_code_not_sent`: email delivery failed.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /pending-sign-ins/{pendingSignInId}/resend (the `ResendSignInCode` operationId).
 	ResendSignInCodeWithBody(ctx context.Context, pendingSignInId PendingSignInId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ResendSignInCode Send a new code that replaces the pending sign-in
+	// ResendSignInCode Resend the sign-in email
 	//
-	// Public, because the caller is still signing in. The answer names the new pending sign-in, and the previous code stops working. One resend a minute and five codes an hour per user. A pending sign-in that waits for an authenticator app sends no mail and answers 409 `pending_sign_in_not_resendable`.
+	// Use the new pending sign-in ID and code. The previous code expires.
+	//
+	// - `429 sign_in_code_resent_too_soon`: wait one minute between requests.
+	// - `429 too_many_sign_in_codes`: five codes per hour per user.
+	// - `409 pending_sign_in_not_resendable`: use your authenticator app.
+	// - `503 sign_in_code_not_sent`: email delivery failed.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /pending-sign-ins/{pendingSignInId}/resend (the `ResendSignInCode` operationId).
 	ResendSignInCode(ctx context.Context, pendingSignInId PendingSignInId, body ResendSignInCodeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// VerifySignInCodeWithBody Complete a pending sign-in with the emailed code or the authenticator app code
+	// VerifySignInCodeWithBody Verify a sign-in code
 	//
-	// Public, because it creates the session the caller does not have yet. A pending sign-in expires ten minutes after it was created and is destroyed by the fifth wrong code; then it answers 410 `pending_sign_in_not_usable`. Ten attempts a minute per pending sign-in. A pending sign-in that waits for an app code also accepts an unused recovery code; wrong ones count toward the user's limit of ten wrong codes an hour, beyond which the answer is 429 `too_many_wrong_codes` without checking. A pending sign-in that waits for an app setup is completed by `confirmSignInAuthenticatorAppSetup` instead.
+	// Submit the emailed code, app code or an unused recovery code for the pending sign-in. For a new app, call `confirmSignInAuthenticatorAppSetup` instead.
+	//
+	// After ten minutes or five wrong codes, sign in again (`410 pending_sign_in_not_usable`). Limit: ten attempts per minute.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /pending-sign-ins/{pendingSignInId}/verify (the `VerifySignInCode` operationId).
 	VerifySignInCodeWithBody(ctx context.Context, pendingSignInId PendingSignInId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// VerifySignInCode Complete a pending sign-in with the emailed code or the authenticator app code
+	// VerifySignInCode Verify a sign-in code
 	//
-	// Public, because it creates the session the caller does not have yet. A pending sign-in expires ten minutes after it was created and is destroyed by the fifth wrong code; then it answers 410 `pending_sign_in_not_usable`. Ten attempts a minute per pending sign-in. A pending sign-in that waits for an app code also accepts an unused recovery code; wrong ones count toward the user's limit of ten wrong codes an hour, beyond which the answer is 429 `too_many_wrong_codes` without checking. A pending sign-in that waits for an app setup is completed by `confirmSignInAuthenticatorAppSetup` instead.
+	// Submit the emailed code, app code or an unused recovery code for the pending sign-in. For a new app, call `confirmSignInAuthenticatorAppSetup` instead.
+	//
+	// After ten minutes or five wrong codes, sign in again (`410 pending_sign_in_not_usable`). Limit: ten attempts per minute.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /pending-sign-ins/{pendingSignInId}/verify (the `VerifySignInCode` operationId).
 	VerifySignInCode(ctx context.Context, pendingSignInId PendingSignInId, body VerifySignInCodeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ListPhysicalBackups List the physical backups of a database
+	// ListPhysicalBackups List physical backups and WAL ranges
 	//
-	// Needs WORKSPACE_VIEWER. Ordered newest first by creation time and ID. Includes full backups, incremental backups and WAL ranges. totalUsageMb covers every backup of the database, independently of the page and filters. An outsider gets 404 not_found; a nonphysical database, invalid limit or malformed cursor gets 400 invalid_request.
+	// Newest first by creation time and ID. Requires `WORKSPACE_VIEWER` or higher on a physical PostgreSQL database.
 	//
 	// Corresponds with GET /physical-backups (the `ListPhysicalBackups` operationId).
 	ListPhysicalBackups(ctx context.Context, params *ListPhysicalBackupsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// StartPhysicalBackupWithBody Request a physical backup
+	// StartPhysicalBackupWithBody Queue a physical backup
 	//
-	// Needs WORKSPACE_MEMBER. Records the request and answers with no body, because the scheduler creates the backup on its next pass, once an earlier backup of the database has ended; the backup then appears in listPhysicalBackups. AUTO chooses an incremental when the backup type supports it and a chain can be extended, otherwise a full backup. An incremental without an extendable chain gets 409 no_extendable_chain. A nonphysical database, a database with backups turned off or a database whose config names no storage gets 400 invalid_request, and nothing is recorded.
+	// Requires `WORKSPACE_MEMBER` or higher. If a backup is running, the new one waits.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /physical-backups (the `StartPhysicalBackup` operationId).
 	StartPhysicalBackupWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// StartPhysicalBackup Request a physical backup
+	// StartPhysicalBackup Queue a physical backup
 	//
-	// Needs WORKSPACE_MEMBER. Records the request and answers with no body, because the scheduler creates the backup on its next pass, once an earlier backup of the database has ended; the backup then appears in listPhysicalBackups. AUTO chooses an incremental when the backup type supports it and a chain can be extended, otherwise a full backup. An incremental without an extendable chain gets 409 no_extendable_chain. A nonphysical database, a database with backups turned off or a database whose config names no storage gets 400 invalid_request, and nothing is recorded.
+	// Requires `WORKSPACE_MEMBER` or higher. If a backup is running, the new one waits.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /physical-backups (the `StartPhysicalBackup` operationId).
 	StartPhysicalBackup(ctx context.Context, body StartPhysicalBackupJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// DeletePhysicalBackup Delete a physical backup and its descendants
+	// DeletePhysicalBackup Delete a physical backup and dependent incrementals
 	//
-	// Needs WORKSPACE_MEMBER. Stops a running backup after removal. Returns 409 backup_deletion_blocked if S3 protection prevents deletion or cannot be checked. A full backup removes its incremental chain; an incremental removes its descendants. A WAL segment ID gets 404 not_found and deletes nothing.
+	// **Deletes all dependent incrementals.** Removing a full backup deletes its entire chain. A running backup stops after removal.
+	//
+	// Requires `WORKSPACE_MEMBER` or higher. WAL segment IDs return `404 not_found`. If S3 protection blocks deletion or cannot be checked, you get `409 backup_deletion_blocked`.
 	//
 	// Corresponds with DELETE /physical-backups/{backupId} (the `DeletePhysicalBackup` operationId).
 	DeletePhysicalBackup(ctx context.Context, backupId PhysicalBackupId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CancelPhysicalBackup Cancel a running physical backup
+	// CancelPhysicalBackup Cancel a physical backup
 	//
-	// Needs WORKSPACE_MEMBER. Records the backup as CANCELED and answers with it in that final status, as listPhysicalBackups shows it; its process stops afterwards. A finished backup gets 409 not_running.
+	// Requires `WORKSPACE_MEMBER` or higher. Finished backups return `409 not_running`.
 	//
 	// Corresponds with POST /physical-backups/{backupId}/cancel (the `CancelPhysicalBackup` operationId).
 	CancelPhysicalBackup(ctx context.Context, backupId PhysicalBackupId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetRecoveryScript Get the physical recovery script
 	//
-	// Public because this static script contains no instance address or credentials. Takes a restore set URL or path and an output directory as arguments.
+	// Public script. Pass a restore set URL or file path followed by an output directory.
 	//
 	// Corresponds with GET /physical-recovery-scripts (the `GetRecoveryScript` operationId).
 	GetRecoveryScript(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DownloadPhysicalRestoreSet Download a physical restore set
 	//
-	// Public because the single-use restore token is the credential; a browser link cannot carry a session. Consumes the token before acquiring the user stream. Unknown, expired and used tokens get 401 unauthenticated. A running user stream gets 409 already_running and spends the token. The restore set and its required timeline history are checked again before streaming. A restore set that can no longer be built gets the same problem as at token issue. Streams the archive without HTTP gzip, even when the client accepts gzip. The complete archive length is not required in advance; Content-Length may be absent.
+	// Pass the token from `POST /physical-restore-tokens`. No session is required. Invalid, expired or used tokens return `401 unauthenticated`.
+	//
+	// **Even `409 already_running` spends the token.** Wait for the other transfer to finish, then request a new token.
 	//
 	// Corresponds with GET /physical-restore-sets (the `DownloadPhysicalRestoreSet` operationId).
 	DownloadPhysicalRestoreSet(ctx context.Context, params *DownloadPhysicalRestoreSetParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CreatePhysicalRestoreTokenWithBody Issue a token for one physical restore set
+	// CreatePhysicalRestoreTokenWithBody Get a physical restore token
 	//
-	// Needs WORKSPACE_VIEWER. The token expires in 15 minutes. A database without a completed full backup or an unrestorable backup gets 409 no_restorable_backup. An unreachable target time gets 409 target_time_unreachable, with the latest restorable LSN in the detail for a WAL gap. Archive WAL replay on a timeline above 1 requires its published history in the selected storage. Without that history, latest recovery stops at the newest included completed backup and later target times get 409 target_time_unreachable. Explicit backup recovery does not require separate history. A running download or restore stream gets 409 already_running. A nonphysical database gets 400 invalid_request.
+	// Requires `WORKSPACE_VIEWER` or higher on a physical PostgreSQL database.
+	//
+	// For `409`, check `code`:
+	//
+	// - `no_restorable_backup`: choose another backup or wait for a full backup.
+	// - `target_time_unreachable`: choose an earlier time. For a WAL gap, `detail` gives the last reachable LSN.
+	// - `already_running`: wait for your download or restore to finish.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /physical-restore-tokens (the `CreatePhysicalRestoreToken` operationId).
 	CreatePhysicalRestoreTokenWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CreatePhysicalRestoreToken Issue a token for one physical restore set
+	// CreatePhysicalRestoreToken Get a physical restore token
 	//
-	// Needs WORKSPACE_VIEWER. The token expires in 15 minutes. A database without a completed full backup or an unrestorable backup gets 409 no_restorable_backup. An unreachable target time gets 409 target_time_unreachable, with the latest restorable LSN in the detail for a WAL gap. Archive WAL replay on a timeline above 1 requires its published history in the selected storage. Without that history, latest recovery stops at the newest included completed backup and later target times get 409 target_time_unreachable. Explicit backup recovery does not require separate history. A running download or restore stream gets 409 already_running. A nonphysical database gets 400 invalid_request.
+	// Requires `WORKSPACE_VIEWER` or higher on a physical PostgreSQL database.
+	//
+	// For `409`, check `code`:
+	//
+	// - `no_restorable_backup`: choose another backup or wait for a full backup.
+	// - `target_time_unreachable`: choose an earlier time. For a WAL gap, `detail` gives the last reachable LSN.
+	// - `already_running`: wait for your download or restore to finish.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /physical-restore-tokens (the `CreatePhysicalRestoreToken` operationId).
 	CreatePhysicalRestoreToken(ctx context.Context, body CreatePhysicalRestoreTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ListRestores List the restores of a logical backup
+	// ListRestores List restores for a logical backup
 	//
-	// Ordered newest first by creation time, then by ID. A user who is not a member of the backup's workspace gets 404 `not_found`.
+	// Newest first by creation time and ID.
 	//
 	// Corresponds with GET /restores (the `ListRestores` operationId).
 	ListRestores(ctx context.Context, params *ListRestoresParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// StartRestoreWithBody Restore a logical backup into a target database
+	// StartRestoreWithBody Restore a logical backup
 	//
-	// Needs the role `WORKSPACE_VIEWER` or higher. Connects to the target and detects its version before it answers, then answers at once with the restore in `IN_PROGRESS`; `getRestore` follows it. A backup that is not completed, a backup of a SQLite or Files database, a target of another engine or a target whose version cannot take the backup gets 400 `invalid_request`; a SQLite or Files backup is refused before any connection, because it is restored by downloading it. A target that cannot be reached or refuses the credentials gets 400 `database_connection_failed`. A restore into the same database that is already running gets 409 `already_running`. A PostgreSQL restore that needs the archive as a file and lacks disk space gets 409 `insufficient_disk_space`, whose `detail` names the bytes needed and free. The target's secrets are used only by the running restore and are never stored.
+	// Requires `WORKSPACE_VIEWER` or higher. For SQLite or Files, download the backup instead.
+	//
+	// - `400 database_connection_failed`: check the target address and credentials.
+	// - `409 already_running`: another restore is using the target.
+	// - `409 insufficient_disk_space`: check `detail` for required and available bytes on PostgreSQL.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /restores (the `StartRestore` operationId).
 	StartRestoreWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// StartRestore Restore a logical backup into a target database
+	// StartRestore Restore a logical backup
 	//
-	// Needs the role `WORKSPACE_VIEWER` or higher. Connects to the target and detects its version before it answers, then answers at once with the restore in `IN_PROGRESS`; `getRestore` follows it. A backup that is not completed, a backup of a SQLite or Files database, a target of another engine or a target whose version cannot take the backup gets 400 `invalid_request`; a SQLite or Files backup is refused before any connection, because it is restored by downloading it. A target that cannot be reached or refuses the credentials gets 400 `database_connection_failed`. A restore into the same database that is already running gets 409 `already_running`. A PostgreSQL restore that needs the archive as a file and lacks disk space gets 409 `insufficient_disk_space`, whose `detail` names the bytes needed and free. The target's secrets are used only by the running restore and are never stored.
+	// Requires `WORKSPACE_VIEWER` or higher. For SQLite or Files, download the backup instead.
+	//
+	// - `400 database_connection_failed`: check the target address and credentials.
+	// - `409 already_running`: another restore is using the target.
+	// - `409 insufficient_disk_space`: check `detail` for required and available bytes on PostgreSQL.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /restores (the `StartRestore` operationId).
 	StartRestore(ctx context.Context, body StartRestoreJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetRestore Get a restore
+	// GetRestore Check restore progress
 	//
-	// Holds no field of the target. A user who is not a member of the backup's workspace gets 404 `not_found`.
+	// Poll while `status` is `IN_PROGRESS`. Target connection settings stay private.
 	//
 	// Corresponds with GET /restores/{restoreId} (the `GetRestore` operationId).
 	GetRestore(ctx context.Context, restoreId RestoreId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CancelRestore Cancel a running restore
+	// CancelRestore Cancel a restore
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher. Stops the restore tool and every process it started, also while the backup is still read from storage; the restore then shows `CANCELED`. A restore that is no longer running gets 409 `not_running` and stays as it is.
+	// Requires `WORKSPACE_MEMBER` or higher. You can cancel during download. Finished restores return `409 not_running`.
 	//
 	// Corresponds with POST /restores/{restoreId}/cancel (the `CancelRestore` operationId).
 	CancelRestore(ctx context.Context, restoreId RestoreId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SignOutEverywhere Sign out on all devices
 	//
-	// Ends every session of the signed-in user, the one that sends the request included. Other users' sessions keep working.
+	// Ends all your browser sessions, including the current one. Personal API tokens keep working.
 	//
 	// Corresponds with DELETE /sessions (the `SignOutEverywhere` operationId).
 	SignOutEverywhere(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ListSessions List the active sessions of the signed-in user
+	// ListSessions List your active sessions
 	//
-	// Only the caller's own sessions that have not ended, the most recently used first. `isCurrent` marks the session that sent the request.
+	// Most recently used first. `isCurrent` identifies the calling session. With a Bearer token it is false for every device.
 	//
 	// Corresponds with GET /sessions (the `ListSessions` operationId).
 	ListSessions(ctx context.Context, params *ListSessionsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// SignInWithBody Sign in with an email address and a password
+	// SignInWithBody Sign in with a password
 	//
-	// Public, because it creates the session the caller does not have yet. Refusals answer 401 with `email_not_found`, `password_incorrect` or `password_not_set`. Accounts without a password recommend linked, configured providers through `password_not_set_google`, `password_not_set_github` or `password_not_set_google_github`. A deactivated user gets 403 `user_deactivated` only after the correct password; otherwise its refusal matches an equivalent active account. Human verification and the per-address rate limit run before these refusals. After a correct password the answer names the second factor that follows: a user with a connected authenticator app gets `AUTHENTICATOR_CODE_REQUIRED` and no mail; otherwise the emailed code method mails a code and answers `CODE_REQUIRED`, the authenticator app method starts a new app setup and answers `AUTHENTICATOR_SETUP_REQUIRED` with its secret, returned only here, and without a requirement the session is issued. A refused step sends no code, creates no new pending sign-in and leaves existing pending sign-ins unchanged.
+	// Check `outcome` to decide what to do next:
+	//
+	// - `COMPLETED`: use the session cookie.
+	// - `CODE_REQUIRED`: submit the emailed code to `verifySignInCode`.
+	// - `AUTHENTICATOR_CODE_REQUIRED`: use an app or recovery code instead.
+	// - `AUTHENTICATOR_SETUP_REQUIRED`: save the one-time setup secret and call `confirmSignInAuthenticatorAppSetup`.
+	//
+	// Disabled accounts return `403 user_deactivated` after a correct password.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /sessions (the `SignIn` operationId).
 	SignInWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// SignIn Sign in with an email address and a password
+	// SignIn Sign in with a password
 	//
-	// Public, because it creates the session the caller does not have yet. Refusals answer 401 with `email_not_found`, `password_incorrect` or `password_not_set`. Accounts without a password recommend linked, configured providers through `password_not_set_google`, `password_not_set_github` or `password_not_set_google_github`. A deactivated user gets 403 `user_deactivated` only after the correct password; otherwise its refusal matches an equivalent active account. Human verification and the per-address rate limit run before these refusals. After a correct password the answer names the second factor that follows: a user with a connected authenticator app gets `AUTHENTICATOR_CODE_REQUIRED` and no mail; otherwise the emailed code method mails a code and answers `CODE_REQUIRED`, the authenticator app method starts a new app setup and answers `AUTHENTICATOR_SETUP_REQUIRED` with its secret, returned only here, and without a requirement the session is issued. A refused step sends no code, creates no new pending sign-in and leaves existing pending sign-ins unchanged.
+	// Check `outcome` to decide what to do next:
+	//
+	// - `COMPLETED`: use the session cookie.
+	// - `CODE_REQUIRED`: submit the emailed code to `verifySignInCode`.
+	// - `AUTHENTICATOR_CODE_REQUIRED`: use an app or recovery code instead.
+	// - `AUTHENTICATOR_SETUP_REQUIRED`: save the one-time setup secret and call `confirmSignInAuthenticatorAppSetup`.
+	//
+	// Disabled accounts return `403 user_deactivated` after a correct password.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /sessions (the `SignIn` operationId).
 	SignIn(ctx context.Context, body SignInJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetSignInOptions Get what the sign-in page offers
+	// GetSignInOptions Get sign-in options
 	//
-	// Public, because the sign-in page reads it before anyone signs in. It tells whether the instance has a user yet, so the page offers the registration that claims the instance.
+	// Check available sign-in methods before authentication. If no users exist, the first account becomes root admin.
 	//
 	// Corresponds with GET /sign-in-options (the `GetSignInOptions` operationId).
 	GetSignInOptions(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// SignOut Sign out of the current session
+	// SignOut Sign out of this session
 	//
-	// Ends the session that sends the request. The user's other sessions keep working.
+	// Send the session cookie. A Bearer token alone returns `401 unauthenticated`. Other sessions stay active.
 	//
 	// Corresponds with POST /sign-outs (the `SignOut` operationId).
 	SignOut(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CheckSlotWalLimitWithBody Check the slot WAL limit of a physical PostgreSQL source
+	// CheckSlotWalLimitWithBody Check the PostgreSQL slot WAL limit
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in the workspace, for the reason `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at another resource address, which gets 400 `invalid_request`. Reads `max_slot_wal_keep_size`, the limit Databasus proposes and whether the connecting user may set it, and changes nothing on the source. Only physical PostgreSQL has the limit; another type gets 400 `invalid_request` without a connection. A server that cannot be reached gets 400 `database_connection_failed`.
+	// Reads `max_slot_wal_keep_size` without changing the source. Requires `WORKSPACE_MEMBER` or higher.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /slot-wal-limit-checks (the `CheckSlotWalLimit` operationId).
 	CheckSlotWalLimitWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CheckSlotWalLimit Check the slot WAL limit of a physical PostgreSQL source
+	// CheckSlotWalLimit Check the PostgreSQL slot WAL limit
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in the workspace, for the reason `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at another resource address, which gets 400 `invalid_request`. Reads `max_slot_wal_keep_size`, the limit Databasus proposes and whether the connecting user may set it, and changes nothing on the source. Only physical PostgreSQL has the limit; another type gets 400 `invalid_request` without a connection. A server that cannot be reached gets 400 `database_connection_failed`.
+	// Reads `max_slot_wal_keep_size` without changing the source. Requires `WORKSPACE_MEMBER` or higher.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /slot-wal-limit-checks (the `CheckSlotWalLimit` operationId).
 	CheckSlotWalLimit(ctx context.Context, body CheckSlotWalLimitJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// SetSlotWalLimitWithBody Set the proposed slot WAL limit on a physical PostgreSQL source
+	// SetSlotWalLimitWithBody Set the PostgreSQL slot WAL limit
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in the workspace and refuses the same requests as `checkSlotWalLimit`. A source that already has a limit keeps it, and the answer carries that limit. Otherwise Databasus sets `max_slot_wal_keep_size` to the proposed limit with the connecting user's rights and reloads the configuration without a restart, and records an audit event. A user who may not set it, a source in recovery, another replication slot that holds more WAL than the proposed limit, or a source that refuses `ALTER SYSTEM` gets 409 `slot_wal_limit_not_settable`, and nothing changes.
+	// Keeps an existing limit. Otherwise applies the proposed `max_slot_wal_keep_size` and reloads PostgreSQL without restarting it.
+	//
+	// On `409 slot_wal_limit_not_settable`, check `ALTER SYSTEM` permissions, recovery mode and WAL retained by other slots.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /slot-wal-limits (the `SetSlotWalLimit` operationId).
 	SetSlotWalLimitWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// SetSlotWalLimit Set the proposed slot WAL limit on a physical PostgreSQL source
+	// SetSlotWalLimit Set the PostgreSQL slot WAL limit
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in the workspace and refuses the same requests as `checkSlotWalLimit`. A source that already has a limit keeps it, and the answer carries that limit. Otherwise Databasus sets `max_slot_wal_keep_size` to the proposed limit with the connecting user's rights and reloads the configuration without a restart, and records an audit event. A user who may not set it, a source in recovery, another replication slot that holds more WAL than the proposed limit, or a source that refuses `ALTER SYSTEM` gets 409 `slot_wal_limit_not_settable`, and nothing changes.
+	// Keeps an existing limit. Otherwise applies the proposed `max_slot_wal_keep_size` and reloads PostgreSQL without restarting it.
+	//
+	// On `409 slot_wal_limit_not_settable`, check `ALTER SYSTEM` permissions, recovery mode and WAL retained by other slots.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /slot-wal-limits (the `SetSlotWalLimit` operationId).
 	SetSlotWalLimit(ctx context.Context, body SetSlotWalLimitJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// TestStorageSettingsWithBody Test the connection with settings that are not saved
+	// TestStorageSettingsWithBody Test unsaved storage settings
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in the workspace, because a test connects wherever the request points. With `storageId`, a secret the request leaves out is taken from that storage, which must belong to the same workspace, or the answer is 404 `not_found`; settings of another type or another prefix than that storage's get 400 `invalid_request`. With another resource address than the storage's, a secret the settings use must be sent again or the answer is 400 `invalid_request`, as in `updateStorage`. Nothing leaves the backend on a refusal, and nothing is saved. SFTP uses only credentials selected by `authMethods`, with the same retained-secret fallback and validation as saving.
+	// Requires `WORKSPACE_MEMBER` or higher. Nothing is saved. To reuse credentials, supply `storageId` from this workspace and keep the type, prefix and address unchanged.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /storage-tests (the `TestStorageSettings` operationId).
 	TestStorageSettingsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// TestStorageSettings Test the connection with settings that are not saved
+	// TestStorageSettings Test unsaved storage settings
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in the workspace, because a test connects wherever the request points. With `storageId`, a secret the request leaves out is taken from that storage, which must belong to the same workspace, or the answer is 404 `not_found`; settings of another type or another prefix than that storage's get 400 `invalid_request`. With another resource address than the storage's, a secret the settings use must be sent again or the answer is 400 `invalid_request`, as in `updateStorage`. Nothing leaves the backend on a refusal, and nothing is saved. SFTP uses only credentials selected by `authMethods`, with the same retained-secret fallback and validation as saving.
+	// Requires `WORKSPACE_MEMBER` or higher. Nothing is saved. To reuse credentials, supply `storageId` from this workspace and keep the type, prefix and address unchanged.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /storage-tests (the `TestStorageSettings` operationId).
 	TestStorageSettings(ctx context.Context, body TestStorageSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ListStorages List the storages of a workspace
+	// ListStorages List workspace storages
 	//
-	// Ordered by name, then by ID. A user who is not a member of the workspace gets 404 `not_found`. Secrets are never returned.
+	// Sorted by name, then ID. Responses omit secrets.
 	//
 	// Corresponds with GET /storages (the `ListStorages` operationId).
 	ListStorages(ctx context.Context, params *ListStoragesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CreateStorageWithBody Create a storage in a workspace
+	// CreateStorageWithBody Add a storage destination
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in the workspace. The type in `settings` is fixed once the storage exists. Settings the provider refuses get 400 `invalid_request` with the field in `errors`.
+	// Requires `WORKSPACE_MEMBER` or higher. The provider type and any S3 or Azure Blob prefix are permanent.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /storages (the `CreateStorage` operationId).
 	CreateStorageWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CreateStorage Create a storage in a workspace
+	// CreateStorage Add a storage destination
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in the workspace. The type in `settings` is fixed once the storage exists. Settings the provider refuses get 400 `invalid_request` with the field in `errors`.
+	// Requires `WORKSPACE_MEMBER` or higher. The provider type and any S3 or Azure Blob prefix are permanent.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -9165,122 +9404,144 @@ type ClientInterface interface {
 
 	// DeleteStorage Delete a storage
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher. Deleting the last Databasus backup destination gets 409 `databasus_backup_in_use`, even when database backups also use it; one of several destinations is deleted like any other storage and leaves the Databasus backup selection and exclusions. Otherwise a storage that a backup config uses or that still holds backups gets 409 `in_use`, even with explicit abandonment. Otherwise pending file cleanup returns 409 `cleanup_pending` unless shouldAbandonCleanup is true. Explicit abandonment atomically removes the storage and its queue, recording a bounded audit snapshot. This request never contacts the provider or deletes its bucket or directory. Outsiders get 404 `not_found`, viewers get 403 `permission_denied`; instance admins retain workspace access.
+	// Requires `WORKSPACE_MEMBER` or higher. The bucket or directory stays on the provider.
+	//
+	// If deletion returns `409`:
+	//
+	// - `databasus_backup_in_use`: add another instance backup destination.
+	// - `in_use`: move backups and remove storage references first.
+	// - `cleanup_pending`: wait for cleanup or set `shouldAbandonCleanup=true` and **delete leftover files yourself**.
 	//
 	// Corresponds with DELETE /storages/{storageId} (the `DeleteStorage` operationId).
 	DeleteStorage(ctx context.Context, storageId StorageId, params *DeleteStorageParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetStorage Get a storage without its secrets
+	// GetStorage Get storage settings
 	//
-	// A user who is not a member of the storage's workspace gets 404 `not_found`, as for a storage that does not exist.
+	// Returns settings without secrets. For S3, use `probeRevision` to test this exact configuration.
 	//
 	// Corresponds with GET /storages/{storageId} (the `GetStorage` operationId).
 	GetStorage(ctx context.Context, storageId StorageId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// UpdateStorageWithBody Replace the name and the settings of a storage
+	// UpdateStorageWithBody Update storage settings
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher. A secret the request leaves out keeps its stored value while the storage's resource address stays the stored one: the S3 endpoint, the Azure Blob endpoint and account name, or the host and port of FTP, NAS and SFTP. With another resource address, a secret the settings use must be sent again or the answer is 400 `invalid_request` with a field error, and a secret they no longer use is removed. SFTP retains only secrets selected by `authMethods` and removes excluded credentials. Settings of another type than the storage's, or an S3 or Azure Blob prefix other than the stored one, get 400 `invalid_request`, because both are fixed when the storage is created.
+	// Requires `WORKSPACE_MEMBER` or higher. To rename a storage, omit secrets and keep the settings. Keep the provider type and S3 or Azure Blob prefix unchanged.
+	//
+	// Resend credentials when changing:
+	//
+	// - S3: endpoint.
+	// - Azure Blob: endpoint or account name.
+	// - FTP, NAS or SFTP: host or port.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with PUT /storages/{storageId} (the `UpdateStorage` operationId).
 	UpdateStorageWithBody(ctx context.Context, storageId StorageId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// UpdateStorage Replace the name and the settings of a storage
+	// UpdateStorage Update storage settings
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher. A secret the request leaves out keeps its stored value while the storage's resource address stays the stored one: the S3 endpoint, the Azure Blob endpoint and account name, or the host and port of FTP, NAS and SFTP. With another resource address, a secret the settings use must be sent again or the answer is 400 `invalid_request` with a field error, and a secret they no longer use is removed. SFTP retains only secrets selected by `authMethods` and removes excluded credentials. Settings of another type than the storage's, or an S3 or Azure Blob prefix other than the stored one, get 400 `invalid_request`, because both are fixed when the storage is created.
+	// Requires `WORKSPACE_MEMBER` or higher. To rename a storage, omit secrets and keep the settings. Keep the provider type and S3 or Azure Blob prefix unchanged.
+	//
+	// Resend credentials when changing:
+	//
+	// - S3: endpoint.
+	// - Azure Blob: endpoint or account name.
+	// - FTP, NAS or SFTP: host or port.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with PUT /storages/{storageId} (the `UpdateStorage` operationId).
 	UpdateStorage(ctx context.Context, storageId StorageId, body UpdateStorageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetStorageBackupUsage Get the recorded backup usage of a storage
+	// GetStorageBackupUsage Get backup storage usage
 	//
-	// Needs WORKSPACE_VIEWER. Sums retained completed logical and physical backup stored sizes and committed archived WAL sizes recorded for this storage, counting each WAL segment once. This is catalog usage, not actual provider consumption; unfinished uploads and pending file deletions are excluded. No provider or source database is contacted. An outsider or missing storage gets 404 not_found; insufficient viewing permission gets 403 permission_denied. Existing administrator workspace privileges apply.
+	// Requires `WORKSPACE_VIEWER` or higher. Counts completed backups and archived WAL once per segment. Excludes unfinished uploads and files awaiting deletion.
 	//
 	// Corresponds with GET /storages/{storageId}/backup-usage (the `GetStorageBackupUsage` operationId).
 	GetStorageBackupUsage(ctx context.Context, storageId StorageId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// TestStorage Test the connection of a saved storage
+	// TestStorage Test a saved storage
 	//
-	// Any member of the workspace may test, a viewer included. A connection the storage refuses is still a 200 that reports the storage's error. The test changes nothing in the storage.
+	// Viewers can test saved settings. For S3, pass `probeRevision` from `getStorage`. On `409 storage_test_changed`, reload and review the settings before retrying.
 	//
 	// Corresponds with POST /storages/{storageId}/test (the `TestStorage` operationId).
 	TestStorage(ctx context.Context, storageId StorageId, params *TestStorageParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// TransferStorageWithBody Move a storage to another workspace
+	// TransferStorageWithBody Move a storage destination
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces. While the backup config of a database outside the target workspace uses the storage, the answer is 409 `in_use`, and the storage stays.
+	// Requires `WORKSPACE_MEMBER` or higher in both workspaces. A backup configuration outside the destination workspace still using this storage blocks the move (`409 in_use`).
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /storages/{storageId}/transfer (the `TransferStorage` operationId).
 	TransferStorageWithBody(ctx context.Context, storageId StorageId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// TransferStorage Move a storage to another workspace
+	// TransferStorage Move a storage destination
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces. While the backup config of a database outside the target workspace uses the storage, the answer is 409 `in_use`, and the storage stays.
+	// Requires `WORKSPACE_MEMBER` or higher in both workspaces. A backup configuration outside the destination workspace still using this storage blocks the move (`409 in_use`).
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /storages/{storageId}/transfer (the `TransferStorage` operationId).
 	TransferStorage(ctx context.Context, storageId StorageId, body TransferStorageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetDiskUsage Get data-volume disk usage
+	// GetDiskUsage Check disk usage
 	//
-	// Available to every signed-in user.
+	// Any signed-in user can check the space available on the data volume.
 	//
 	// Corresponds with GET /system/disk-usages (the `GetDiskUsage` operationId).
 	GetDiskUsage(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetInstanceHealth Get instance health diagnostics
 	//
-	// Public monitoring of local dependencies and periodic jobs, with wildcard CORS on both statuses.
+	// Public health check with wildcard CORS. On `503 instance_unhealthy`, inspect `checks` and `jobs` for failures.
 	//
 	// Corresponds with GET /system/health (the `GetInstanceHealth` operationId).
 	GetInstanceHealth(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DownloadVerificationAgent Download the verification agent
 	//
-	// Public self-update download for installed agents, independent of heartbeat acceptance. Streams the binary without HTTP gzip, even when the client accepts gzip, and includes Content-Length equal to the binary's exact byte count.
+	// Installed agents can download updates without signing in. `Content-Length` is the exact binary size. HTTP gzip is disabled.
 	//
 	// Corresponds with GET /system/verification-agent (the `DownloadVerificationAgent` operationId).
 	DownloadVerificationAgent(ctx context.Context, params *DownloadVerificationAgentParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetVersion Get the version of the running instance
+	// GetVersion Get the installed version
 	//
-	// Public, because installed verification agents call it without a token to decide whether to update themselves. Its path and its body never change.
+	// Public endpoint used by verification agents to check for updates.
 	//
 	// Corresponds with GET /system/version (the `GetVersion` operationId).
 	GetVersion(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// SendTestEmail Send a test email to the signed-in administrator
+	// SendTestEmail Test email delivery
 	//
-	// Refused with 409 `email_not_configured` without a mail server and with 409 `admin_email_missing` when the administrator has no valid email address. A message the mail server refuses is still a test that ran: the answer says it was not delivered and carries the mail server's response. Five per administrator in ten minutes.
+	// Sends to your admin address. Requires a mail server and a valid admin email. Limit: five tests per admin every ten minutes.
 	//
 	// Corresponds with POST /test-emails (the `SendTestEmail` operationId).
 	SendTestEmail(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ListUsers List the users of the instance
+	// ListUsers List users
 	//
-	// The newest users come first. `query` keeps the users whose email address or name contains it, ignoring case.
+	// Instance admins can search by name or email with `query`. Matches ignore case. Newest first.
 	//
 	// Corresponds with GET /users (the `ListUsers` operationId).
 	ListUsers(ctx context.Context, params *ListUsersParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// SignUpWithBody Sign up and sign in as the new user
+	// SignUpWithBody Create an account and sign in
 	//
-	// Public, because it creates the user and the session the caller does not have yet. The first user of an instance administers it, even when registration is closed. Anyone else needs open registration, which answers 403 `registration_closed` otherwise, or an `invitationToken`. A request with a token is decided only by its invitation: a live one makes the user a member of its workspace with its role, whatever the registration setting, and any other gets 404 `invitation_not_found`.
+	// The first account becomes root admin, even when registration is closed.
+	//
+	// After that, closed registration requires `invitationToken` (`403 registration_closed`). A valid invitation grants its workspace role. An invalid token returns `404 invitation_not_found` even during open registration.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /users (the `SignUp` operationId).
 	SignUpWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// SignUp Sign up and sign in as the new user
+	// SignUp Create an account and sign in
 	//
-	// Public, because it creates the user and the session the caller does not have yet. The first user of an instance administers it, even when registration is closed. Anyone else needs open registration, which answers 403 `registration_closed` otherwise, or an `invitationToken`. A request with a token is decided only by its invitation: a live one makes the user a member of its workspace with its role, whatever the registration setting, and any other gets 404 `invitation_not_found`.
+	// The first account becomes root admin, even when registration is closed.
+	//
+	// After that, closed registration requires `invitationToken` (`403 registration_closed`). A valid invitation grants its workspace role. An invalid token returns `404 invitation_not_found` even during open registration.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -9289,23 +9550,23 @@ type ClientInterface interface {
 
 	// GetUser Get a user
 	//
-	// A user reads their own user; an instance admin reads any user. Anyone else gets 403 `permission_denied`.
+	// Use your own ID. Only instance admins can read other accounts.
 	//
 	// Corresponds with GET /users/{userId} (the `GetUser` operationId).
 	GetUser(ctx context.Context, userId UserId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// UpdateUserWithBody Replace the name and the email address of the signed-in user
+	// UpdateUserWithBody Update your name and email
 	//
-	// Only the user's own ID is accepted; any other gets 403 `permission_denied`. A new address must be a valid email address that no other user holds, or the answer is 400 `invalid_request` or 409 `email_taken`. The current session survives the change, and the next sign-in uses the new address.
+	// Use your own ID. Your session stays active. Sign in with the new email next time. An address already in use returns `409 email_taken`.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with PUT /users/{userId} (the `UpdateUser` operationId).
 	UpdateUserWithBody(ctx context.Context, userId UserId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// UpdateUser Replace the name and the email address of the signed-in user
+	// UpdateUser Update your name and email
 	//
-	// Only the user's own ID is accepted; any other gets 403 `permission_denied`. A new address must be a valid email address that no other user holds, or the answer is 400 `invalid_request` or 409 `email_taken`. The current session survives the change, and the next sign-in uses the new address.
+	// Use your own ID. Your session stays active. Sign in with the new email next time. An address already in use returns `409 email_taken`.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -9314,41 +9575,45 @@ type ClientInterface interface {
 
 	// ActivateUser Activate a user
 	//
-	// The user signs in again. Only the bootstrap administrator activates an instance admin; anyone else gets 403 `permission_denied`.
+	// Instance admins only. The user can sign in again. Existing tokens regain access with current permissions. Only root admin can reactivate an instance admin.
 	//
 	// Corresponds with POST /users/{userId}/activate (the `ActivateUser` operationId).
 	ActivateUser(ctx context.Context, userId UserId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// StartAuthenticatorAppSetupWithBody Start connecting an authenticator app to the signed-in user
+	// StartAuthenticatorAppSetupWithBody Set up an authenticator app
 	//
-	// Only the user's own ID is accepted; any other gets 403 `permission_denied`. The answer carries a new secret and its `otpauth://` address, returned only here; no later answer returns them. The setup replaces the user's earlier unconfirmed setup and stops being confirmable thirty minutes later or after five wrong codes. A user who already has an app replaces it this way and sends a current app code or an unused recovery code in `code`; a wrong or missing one gets 400 `second_factor_invalid` and counts toward the limit of ten wrong codes an hour, beyond which the answer is 429 `too_many_wrong_codes`. The connected app keeps working until the new one is confirmed.
+	// Use your own ID. Starting over invalidates the previous setup. Your current app works until you confirm the replacement.
+	//
+	// Confirm within 30 minutes and five attempts.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /users/{userId}/authenticator-app-setups (the `StartAuthenticatorAppSetup` operationId).
 	StartAuthenticatorAppSetupWithBody(ctx context.Context, userId UserId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// StartAuthenticatorAppSetup Start connecting an authenticator app to the signed-in user
+	// StartAuthenticatorAppSetup Set up an authenticator app
 	//
-	// Only the user's own ID is accepted; any other gets 403 `permission_denied`. The answer carries a new secret and its `otpauth://` address, returned only here; no later answer returns them. The setup replaces the user's earlier unconfirmed setup and stops being confirmable thirty minutes later or after five wrong codes. A user who already has an app replaces it this way and sends a current app code or an unused recovery code in `code`; a wrong or missing one gets 400 `second_factor_invalid` and counts toward the limit of ten wrong codes an hour, beyond which the answer is 429 `too_many_wrong_codes`. The connected app keeps working until the new one is confirmed.
+	// Use your own ID. Starting over invalidates the previous setup. Your current app works until you confirm the replacement.
+	//
+	// Confirm within 30 minutes and five attempts.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /users/{userId}/authenticator-app-setups (the `StartAuthenticatorAppSetup` operationId).
 	StartAuthenticatorAppSetup(ctx context.Context, userId UserId, body StartAuthenticatorAppSetupJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ConfirmAuthenticatorAppSetupWithBody Connect the authenticator app with a code it generated
+	// ConfirmAuthenticatorAppSetupWithBody Confirm your authenticator app
 	//
-	// Only the user's own ID is accepted; any other gets 403 `permission_denied`. A code the setup secret generated connects the app, replaces any app connected before together with its recovery codes, and answers ten new recovery codes, returned only here. A wrong code gets 400 `second_factor_invalid` and counts only toward the setup's five. A setup that expired, was replaced or was destroyed by wrong codes gets 410 `authenticator_setup_not_usable`.
+	// This replaces your previous app and recovery codes. A wrong code returns `400 second_factor_invalid`. Restart setup on `410 authenticator_setup_not_usable`.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /users/{userId}/authenticator-app-setups/{authenticatorAppSetupId}/confirm (the `ConfirmAuthenticatorAppSetup` operationId).
 	ConfirmAuthenticatorAppSetupWithBody(ctx context.Context, userId UserId, authenticatorAppSetupId AuthenticatorAppSetupId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ConfirmAuthenticatorAppSetup Connect the authenticator app with a code it generated
+	// ConfirmAuthenticatorAppSetup Confirm your authenticator app
 	//
-	// Only the user's own ID is accepted; any other gets 403 `permission_denied`. A code the setup secret generated connects the app, replaces any app connected before together with its recovery codes, and answers ten new recovery codes, returned only here. A wrong code gets 400 `second_factor_invalid` and counts only toward the setup's five. A setup that expired, was replaced or was destroyed by wrong codes gets 410 `authenticator_setup_not_usable`.
+	// This replaces your previous app and recovery codes. A wrong code returns `400 second_factor_invalid`. Restart setup on `410 authenticator_setup_not_usable`.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -9357,116 +9622,120 @@ type ClientInterface interface {
 
 	// DeactivateUser Deactivate a user
 	//
-	// Every session of the user stops working, and sign-in answers `user_deactivated`. Deactivating yourself or the bootstrap administrator gets 403 `permission_denied`, and so does deactivating an instance admin for anyone but the bootstrap administrator.
+	// Instance admins only. Ends the user's sessions and disables sign-in and personal tokens until reactivation.
+	//
+	// You cannot deactivate yourself or root admin. Only root admin can deactivate other admins.
 	//
 	// Corresponds with POST /users/{userId}/deactivate (the `DeactivateUser` operationId).
 	DeactivateUser(ctx context.Context, userId UserId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// DisconnectAuthenticatorAppWithBody Disconnect the signed-in user's authenticator app
+	// DisconnectAuthenticatorAppWithBody Disconnect your authenticator app
 	//
-	// Only the user's own ID is accepted; any other gets 403 `permission_denied`. The request carries a current app code or an unused recovery code; a wrong or missing one gets 400 `second_factor_invalid` and counts toward the limit of ten wrong codes an hour, beyond which the answer is 429 `too_many_wrong_codes`. While the instance requires the authenticator app method the answer is 409 `authenticator_app_required`. The app and its recovery codes are removed, and pending sign-ins that wait for its code stop working.
+	// Removes your app and recovery codes and cancels pending app challenges. If the app is mandatory, you get `409 authenticator_app_required`.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /users/{userId}/disconnect-authenticator-app (the `DisconnectAuthenticatorApp` operationId).
 	DisconnectAuthenticatorAppWithBody(ctx context.Context, userId UserId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// DisconnectAuthenticatorApp Disconnect the signed-in user's authenticator app
+	// DisconnectAuthenticatorApp Disconnect your authenticator app
 	//
-	// Only the user's own ID is accepted; any other gets 403 `permission_denied`. The request carries a current app code or an unused recovery code; a wrong or missing one gets 400 `second_factor_invalid` and counts toward the limit of ten wrong codes an hour, beyond which the answer is 429 `too_many_wrong_codes`. While the instance requires the authenticator app method the answer is 409 `authenticator_app_required`. The app and its recovery codes are removed, and pending sign-ins that wait for its code stop working.
+	// Removes your app and recovery codes and cancels pending app challenges. If the app is mandatory, you get `409 authenticator_app_required`.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /users/{userId}/disconnect-authenticator-app (the `DisconnectAuthenticatorApp` operationId).
 	DisconnectAuthenticatorApp(ctx context.Context, userId UserId, body DisconnectAuthenticatorAppJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ChangeUserPasswordWithBody Replace the password of the signed-in user
+	// ChangeUserPasswordWithBody Change your password
 	//
-	// Only the user's own ID is accepted; any other gets 403 `permission_denied`. Every session of the user ends, the caller's own included, so the client signs in again with the new password.
+	// Use your own ID. This ends **all your sessions**, including the current one. Sign in again with the new password.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with PUT /users/{userId}/password (the `ChangeUserPassword` operationId).
 	ChangeUserPasswordWithBody(ctx context.Context, userId UserId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ChangeUserPassword Replace the password of the signed-in user
+	// ChangeUserPassword Change your password
 	//
-	// Only the user's own ID is accepted; any other gets 403 `permission_denied`. Every session of the user ends, the caller's own included, so the client signs in again with the new password.
+	// Use your own ID. This ends **all your sessions**, including the current one. Sign in again with the new password.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with PUT /users/{userId}/password (the `ChangeUserPassword` operationId).
 	ChangeUserPassword(ctx context.Context, userId UserId, body ChangeUserPasswordJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// RegenerateRecoveryCodesWithBody Replace the signed-in user's recovery codes with a new set
+	// RegenerateRecoveryCodesWithBody Replace your recovery codes
 	//
-	// Only the user's own ID is accepted; any other gets 403 `permission_denied`. The request carries a current app code or an unused recovery code; a wrong or missing one, or a user without an app, gets 400 `second_factor_invalid`, and wrong codes count toward the limit of ten an hour, beyond which the answer is 429 `too_many_wrong_codes`. Every earlier recovery code stops working, and the ten new codes are returned only here.
+	// All previous recovery codes stop working immediately.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /users/{userId}/recovery-codes (the `RegenerateRecoveryCodes` operationId).
 	RegenerateRecoveryCodesWithBody(ctx context.Context, userId UserId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// RegenerateRecoveryCodes Replace the signed-in user's recovery codes with a new set
+	// RegenerateRecoveryCodes Replace your recovery codes
 	//
-	// Only the user's own ID is accepted; any other gets 403 `permission_denied`. The request carries a current app code or an unused recovery code; a wrong or missing one, or a user without an app, gets 400 `second_factor_invalid`, and wrong codes count toward the limit of ten an hour, beyond which the answer is 429 `too_many_wrong_codes`. Every earlier recovery code stops working, and the ten new codes are returned only here.
+	// All previous recovery codes stop working immediately.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /users/{userId}/recovery-codes (the `RegenerateRecoveryCodes` operationId).
 	RegenerateRecoveryCodes(ctx context.Context, userId UserId, body RegenerateRecoveryCodesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ResetAuthenticatorApp Remove a user's authenticator app and recovery codes
+	// ResetAuthenticatorApp Reset another user's authenticator
 	//
-	// For a user who lost the app. The same rules as deactivation decide who may reset whom: resetting yourself or the bootstrap administrator gets 403 `permission_denied`, and so does resetting an instance admin for anyone but the bootstrap administrator. Pending sign-ins that wait for the app's code stop working; sessions survive. A user without an app is answered unchanged.
+	// Instance admins only. Removing the app invalidates recovery codes, cancels pending app challenges and **ends all the user's sessions**. If no app is connected, nothing changes.
+	//
+	// You cannot reset yourself or root admin. Only root admin can reset other admins.
 	//
 	// Corresponds with POST /users/{userId}/reset-authenticator-app (the `ResetAuthenticatorApp` operationId).
 	ResetAuthenticatorApp(ctx context.Context, userId UserId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ChangeUserRoleWithBody Replace the global role of a user
+	// ChangeUserRoleWithBody Change an instance role
 	//
-	// Only the bootstrap administrator grants or revokes the admin role; anyone else gets 403 `permission_denied`. Nobody changes their own role or the role of the bootstrap administrator.
+	// Only root admin can grant or revoke admin access. You cannot change your own role or root admin's role.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with PUT /users/{userId}/role (the `ChangeUserRole` operationId).
 	ChangeUserRoleWithBody(ctx context.Context, userId UserId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ChangeUserRole Replace the global role of a user
+	// ChangeUserRole Change an instance role
 	//
-	// Only the bootstrap administrator grants or revokes the admin role; anyone else gets 403 `permission_denied`. Nobody changes their own role or the role of the bootstrap administrator.
+	// Only root admin can grant or revoke admin access. You cannot change your own role or root admin's role.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with PUT /users/{userId}/role (the `ChangeUserRole` operationId).
 	ChangeUserRole(ctx context.Context, userId UserId, body ChangeUserRoleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetVerificationAgentCount Read the number of verification agents
+	// GetVerificationAgentCount Count verification agents
 	//
-	// Counts agents that have not been deleted, without exposing their details.
+	// Includes all registered agents except those deleted.
 	//
 	// Corresponds with GET /verification-agent-counts (the `GetVerificationAgentCount` operationId).
 	GetVerificationAgentCount(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListVerificationAgents List verification agents
 	//
-	// The newest entries come first, ordered by createdAt and id.
+	// Instance admins only. Newest first by creation time and ID.
 	//
 	// Corresponds with GET /verification-agents (the `ListVerificationAgents` operationId).
 	ListVerificationAgents(ctx context.Context, params *ListVerificationAgentsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CreateVerificationAgentWithBody Create a verification agent
+	// CreateVerificationAgentWithBody Register a verification agent
 	//
-	// Issues a token returned only in this response.
+	// Instance admins can register an agent. Use the returned token to connect it.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /verification-agents (the `CreateVerificationAgent` operationId).
 	CreateVerificationAgentWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CreateVerificationAgent Create a verification agent
+	// CreateVerificationAgent Register a verification agent
 	//
-	// Issues a token returned only in this response.
+	// Instance admins can register an agent. Use the returned token to connect it.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -9475,255 +9744,274 @@ type ClientInterface interface {
 
 	// DeleteVerificationAgent Delete a verification agent
 	//
+	// Instance admins only. Revokes access. Another agent may take over unfinished checks.
+	//
 	// Corresponds with DELETE /verification-agents/{agentId} (the `DeleteVerificationAgent` operationId).
 	DeleteVerificationAgent(ctx context.Context, agentId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// RotateVerificationAgentToken Rotate a verification agent token
 	//
+	// Instance admins only. The old token stops working immediately. Update the agent with the replacement.
+	//
 	// Corresponds with POST /verification-agents/{agentId}/rotate-token (the `RotateVerificationAgentToken` operationId).
 	RotateVerificationAgentToken(ctx context.Context, agentId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetVerificationConfig Read the verification config
+	// GetVerificationConfig Get verification settings
+	//
+	// Check when automatic restore tests run and which outcomes trigger notifications.
 	//
 	// Corresponds with GET /verification-configs/{databaseId} (the `GetVerificationConfig` operationId).
 	GetVerificationConfig(ctx context.Context, databaseId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// UpdateVerificationConfigWithBody Save the verification config
+	// UpdateVerificationConfigWithBody Update verification settings
 	//
-	// Replaces the automatic verification settings and notification outcomes.
+	// Replaces the automatic verification schedule and notification triggers.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with PUT /verification-configs/{databaseId} (the `UpdateVerificationConfig` operationId).
 	UpdateVerificationConfigWithBody(ctx context.Context, databaseId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// UpdateVerificationConfig Save the verification config
+	// UpdateVerificationConfig Update verification settings
 	//
-	// Replaces the automatic verification settings and notification outcomes.
+	// Replaces the automatic verification schedule and notification triggers.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with PUT /verification-configs/{databaseId} (the `UpdateVerificationConfig` operationId).
 	UpdateVerificationConfig(ctx context.Context, databaseId openapi_types.UUID, body UpdateVerificationConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ListVerifications List the verifications of a database
+	// ListVerifications List restore checks
 	//
-	// The newest entries come first, ordered by createdAt and id.
+	// Newest first by creation time and ID.
 	//
 	// Corresponds with GET /verifications (the `ListVerifications` operationId).
 	ListVerifications(ctx context.Context, params *ListVerificationsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// StartVerificationWithBody Start a manual backup verification
+	// StartVerificationWithBody Queue a restore check
 	//
-	// Queues a verification of a completed logical backup for an agent to claim. A backup that is not completed gets 409 `backup_not_completed`, and a database that already has a pending or running manual verification gets 409 `already_running`.
+	// An incomplete backup returns `409 backup_not_completed`. A manual check already queued or running for this database returns `409 already_running`.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /verifications (the `StartVerification` operationId).
 	StartVerificationWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// StartVerification Start a manual backup verification
+	// StartVerification Queue a restore check
 	//
-	// Queues a verification of a completed logical backup for an agent to claim. A backup that is not completed gets 409 `backup_not_completed`, and a database that already has a pending or running manual verification gets 409 `already_running`.
+	// An incomplete backup returns `409 backup_not_completed`. A manual check already queued or running for this database returns `409 already_running`.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /verifications (the `StartVerification` operationId).
 	StartVerification(ctx context.Context, body StartVerificationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetVerification Read a verification with table counts
+	// GetVerification Get a restore check result
+	//
+	// `COMPLETED` confirms a successful restore check. For `FAILED`, look for `failMessage`.
 	//
 	// Corresponds with GET /verifications/{verificationId} (the `GetVerification` operationId).
 	GetVerification(ctx context.Context, verificationId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CancelVerification Cancel a pending or running verification
+	// CancelVerification Cancel a restore check
+	//
+	// Only pending or running checks can be canceled. Finished checks return `409 not_running`.
 	//
 	// Corresponds with POST /verifications/{verificationId}/cancel (the `CancelVerification` operationId).
 	CancelVerification(ctx context.Context, verificationId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetWalStream Read the current values of a WAL stream
+	// GetWalStream Check WAL streaming
 	//
-	// Needs WORKSPACE_VIEWER. An outsider or missing database gets 404 not_found. A nonphysical database gets 400 invalid_request. Source-side values come from the streamer probes and open no connection to the source.
+	// Shows receiver activity and WAL awaiting storage. Requires `WORKSPACE_VIEWER` or higher on a physical PostgreSQL database.
 	//
 	// Corresponds with GET /wal-streams/{databaseId} (the `GetWalStream` operationId).
 	GetWalStream(ctx context.Context, databaseId DatabaseId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetWalStreamStatistics Read the statistics of a WAL stream
+	// GetWalStreamStatistics Get WAL statistics and recovery ranges
 	//
-	// Needs WORKSPACE_VIEWER. An outsider or missing database gets 404 not_found. A nonphysical database gets 400 invalid_request. Source-side values come from the streamer probes and open no connection to the source.
+	// Choose a recovery time from `restorableRanges`. Compare destinations with `storageRestorability`. Requires `WORKSPACE_VIEWER` or higher on a physical PostgreSQL database.
 	//
 	// Corresponds with GET /wal-streams/{databaseId}/statistics (the `GetWalStreamStatistics` operationId).
 	GetWalStreamStatistics(ctx context.Context, databaseId DatabaseId, params *GetWalStreamStatisticsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CheckWorkspaceInvitationWithBody Check an invitation link before signing up through it
+	// CheckWorkspaceInvitationWithBody Check an invitation
 	//
-	// Public, because the invited person has no account yet. The token goes in the body, so it stays out of the logs of proxies. An invitation that expired, was used or revoked, belongs to a deleted workspace or never existed gets the same 404 `invitation_not_found`.
+	// No sign-in required. Invalid, expired, used or revoked links return `404 invitation_not_found`.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /workspace-invitation-checks (the `CheckWorkspaceInvitation` operationId).
 	CheckWorkspaceInvitationWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CheckWorkspaceInvitation Check an invitation link before signing up through it
+	// CheckWorkspaceInvitation Check an invitation
 	//
-	// Public, because the invited person has no account yet. The token goes in the body, so it stays out of the logs of proxies. An invitation that expired, was used or revoked, belongs to a deleted workspace or never existed gets the same 404 `invitation_not_found`.
+	// No sign-in required. Invalid, expired, used or revoked links return `404 invitation_not_found`.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /workspace-invitation-checks (the `CheckWorkspaceInvitation` operationId).
 	CheckWorkspaceInvitation(ctx context.Context, body CheckWorkspaceInvitationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ListWorkspaceInvitations List the live invitations of a workspace
+	// ListWorkspaceInvitations List active invitations
 	//
-	// Ordered by `createdAt`, the oldest first, then by ID. An expired invitation is never listed. Needs the role `WORKSPACE_ADMIN`; another member gets 403 `permission_denied`, and a user who is not a member gets 404 `not_found`. No invitation carries its link.
+	// Requires `WORKSPACE_ADMIN` or higher. Ordered by creation time, oldest first, then ID. Invitation links are only available at creation.
 	//
 	// Corresponds with GET /workspace-invitations (the `ListWorkspaceInvitations` operationId).
 	ListWorkspaceInvitations(ctx context.Context, params *ListWorkspaceInvitationsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CreateWorkspaceInvitationWithBody Create a one-time invitation link into a workspace
+	// CreateWorkspaceInvitationWithBody Create a one-time invitation
 	//
-	// The invitation lives three days. Inviting an admin needs the role `WORKSPACE_OWNER`, inviting anyone else `WORKSPACE_ADMIN`, and a user who is not an instance admin also needs the instance settings to allow member invitations; otherwise the answer is 403 `permission_denied`. The response carries the token of the link once; the link is `<origin>/invite#<token>`. With `email`, the instance emails the link after the invitation is recorded and reports the delivery in `emailDelivery`; the address does not bind the sign-up. A request with `email` gets 409 `email_not_configured` without a mail server and 409 `public_url_not_configured` without DATABASUS_URL, and creates nothing.
+	// Workspace admins can invite members. Only the owner can invite admins. If invitations are disabled, only instance admins can send them.
+	//
+	// The link expires in three days. Anyone with the link can sign up, even with a different email.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /workspace-invitations (the `CreateWorkspaceInvitation` operationId).
 	CreateWorkspaceInvitationWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CreateWorkspaceInvitation Create a one-time invitation link into a workspace
+	// CreateWorkspaceInvitation Create a one-time invitation
 	//
-	// The invitation lives three days. Inviting an admin needs the role `WORKSPACE_OWNER`, inviting anyone else `WORKSPACE_ADMIN`, and a user who is not an instance admin also needs the instance settings to allow member invitations; otherwise the answer is 403 `permission_denied`. The response carries the token of the link once; the link is `<origin>/invite#<token>`. With `email`, the instance emails the link after the invitation is recorded and reports the delivery in `emailDelivery`; the address does not bind the sign-up. A request with `email` gets 409 `email_not_configured` without a mail server and 409 `public_url_not_configured` without DATABASUS_URL, and creates nothing.
+	// Workspace admins can invite members. Only the owner can invite admins. If invitations are disabled, only instance admins can send them.
+	//
+	// The link expires in three days. Anyone with the link can sign up, even with a different email.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /workspace-invitations (the `CreateWorkspaceInvitation` operationId).
 	CreateWorkspaceInvitation(ctx context.Context, body CreateWorkspaceInvitationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// RevokeWorkspaceInvitation Revoke an invitation, so its link stops working
+	// RevokeWorkspaceInvitation Revoke an invitation
 	//
-	// Revoking an invitation for an admin needs the role `WORKSPACE_OWNER`, any other `WORKSPACE_ADMIN`. An invitation that does not exist, expired, was used or was already revoked gets 404 `not_found`.
+	// Invalidates the link immediately. Admins can revoke member invitations. Only the owner can revoke admin invitations. Inactive links return `404 not_found`.
 	//
 	// Corresponds with DELETE /workspace-invitations/{workspaceInvitationId} (the `RevokeWorkspaceInvitation` operationId).
 	RevokeWorkspaceInvitation(ctx context.Context, workspaceInvitationId WorkspaceInvitationId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ListWorkspaceMembers List the members of a workspace
+	// ListWorkspaceMembers List workspace members
 	//
-	// Ordered by the time a member joined, the oldest first, then by ID. A user who is not a member of the workspace gets 404 `not_found`.
+	// Ordered by join date, oldest first, then by ID.
 	//
 	// Corresponds with GET /workspace-members (the `ListWorkspaceMembers` operationId).
 	ListWorkspaceMembers(ctx context.Context, params *ListWorkspaceMembersParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// AddWorkspaceMemberWithBody Add a user to a workspace by email address
+	// AddWorkspaceMemberWithBody Add a workspace member
 	//
-	// Adds an existing user. Adding an admin needs the role `WORKSPACE_OWNER`, adding anyone else `WORKSPACE_ADMIN`; without it the answer is 403 `permission_denied` for any address. An address without a user gets 404 `user_not_found`, and a user who is already a member gets 409 `already_member`. A person without an account joins through a workspace invitation.
+	// Admins can add existing users by email. Only the owner can add another admin. On `404 user_not_found`, send an invitation instead. `409 already_member` means the user already belongs to this workspace.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /workspace-members (the `AddWorkspaceMember` operationId).
 	AddWorkspaceMemberWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// AddWorkspaceMember Add a user to a workspace by email address
+	// AddWorkspaceMember Add a workspace member
 	//
-	// Adds an existing user. Adding an admin needs the role `WORKSPACE_OWNER`, adding anyone else `WORKSPACE_ADMIN`; without it the answer is 403 `permission_denied` for any address. An address without a user gets 404 `user_not_found`, and a user who is already a member gets 409 `already_member`. A person without an account joins through a workspace invitation.
+	// Admins can add existing users by email. Only the owner can add another admin. On `404 user_not_found`, send an invitation instead. `409 already_member` means the user already belongs to this workspace.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /workspace-members (the `AddWorkspaceMember` operationId).
 	AddWorkspaceMember(ctx context.Context, body AddWorkspaceMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// RemoveWorkspaceMember Remove a member from a workspace
+	// RemoveWorkspaceMember Remove a workspace member
 	//
-	// Removing an admin needs the role `WORKSPACE_OWNER`, removing anyone else `WORKSPACE_ADMIN`. Removing the owner gets 409 `owner_requires_transfer`. The user keeps their account.
+	// Admins can remove members without deleting their accounts. Only the owner can remove admins. Transfer ownership before removing the owner (`409 owner_requires_transfer`).
 	//
 	// Corresponds with DELETE /workspace-members/{memberId} (the `RemoveWorkspaceMember` operationId).
 	RemoveWorkspaceMember(ctx context.Context, memberId MemberId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ChangeWorkspaceMemberRoleWithBody Replace the role of a member
+	// ChangeWorkspaceMemberRoleWithBody Change a workspace role
 	//
-	// Changing an admin or making a member an admin needs the role `WORKSPACE_OWNER`, changing anyone else `WORKSPACE_ADMIN`. Changing your own role gets 409 `cannot_change_own_role`, and changing the owner's role 409 `owner_requires_transfer`.
+	// Admins can change member roles. Only the owner can grant or remove admin access. You cannot change your own role (`cannot_change_own_role`). Transfer ownership before changing the owner's role (`owner_requires_transfer`).
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with PUT /workspace-members/{memberId} (the `ChangeWorkspaceMemberRole` operationId).
 	ChangeWorkspaceMemberRoleWithBody(ctx context.Context, memberId MemberId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ChangeWorkspaceMemberRole Replace the role of a member
+	// ChangeWorkspaceMemberRole Change a workspace role
 	//
-	// Changing an admin or making a member an admin needs the role `WORKSPACE_OWNER`, changing anyone else `WORKSPACE_ADMIN`. Changing your own role gets 409 `cannot_change_own_role`, and changing the owner's role 409 `owner_requires_transfer`.
+	// Admins can change member roles. Only the owner can grant or remove admin access. You cannot change your own role (`cannot_change_own_role`). Transfer ownership before changing the owner's role (`owner_requires_transfer`).
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with PUT /workspace-members/{memberId} (the `ChangeWorkspaceMemberRole` operationId).
 	ChangeWorkspaceMemberRole(ctx context.Context, memberId MemberId, body ChangeWorkspaceMemberRoleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ListWorkspaces List the workspaces of the signed-in user
+	// ListWorkspaces List workspaces
 	//
-	// Ordered by name, then by ID. A user sees the workspaces they are a member of; an instance admin sees every workspace, with no `currentUserRole` in the ones they are not a member of.
+	// Returns your workspaces by name, then ID. Instance admins see all workspaces. `currentUserRole` is absent where they are not members.
 	//
 	// Corresponds with GET /workspaces (the `ListWorkspaces` operationId).
 	ListWorkspaces(ctx context.Context, params *ListWorkspacesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CreateWorkspaceWithBody Create a workspace owned by the signed-in user
+	// CreateWorkspaceWithBody Create a workspace
 	//
-	// An instance admin may always create one. Anyone else may only while the instance settings let members create workspaces, and otherwise gets 403 `permission_denied`.
+	// You become the owner. Non-admins can create workspaces only when instance settings allow it.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /workspaces (the `CreateWorkspace` operationId).
 	CreateWorkspaceWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CreateWorkspace Create a workspace owned by the signed-in user
+	// CreateWorkspace Create a workspace
 	//
-	// An instance admin may always create one. Anyone else may only while the instance settings let members create workspaces, and otherwise gets 403 `permission_denied`.
+	// You become the owner. Non-admins can create workspaces only when instance settings allow it.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /workspaces (the `CreateWorkspace` operationId).
 	CreateWorkspace(ctx context.Context, body CreateWorkspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// DeleteWorkspace Delete a workspace with its notifiers, storages and members
+	// DeleteWorkspace Delete a workspace
 	//
-	// Needs the role `WORKSPACE_OWNER`. A workspace that still has databases gets 409 `workspace_not_empty`. Next, a deletion that would remove the last Databasus backup destination, because the workspace's storages hold every current destination, gets 409 `databasus_backup_in_use`. Its storages leave the Databasus backup selection and exclusions when the deletion succeeds. Retained storage references take priority over cleanup and get 409 `in_use`. Otherwise outstanding file cleanup on any affected storage gets 409 `cleanup_pending`; wait for cleanup or explicitly delete those storages individually. No bulk abandonment is available. Outsiders get 404 `not_found`, insufficient roles get 403 `permission_denied`. Instance admins retain workspace access. The deletion happens completely or not at all.
+	// Requires `WORKSPACE_OWNER`. Removes memberships, notifiers and storages. A `409` leaves the workspace intact:
+	//
+	// - `workspace_not_empty`: move or delete the databases first.
+	// - `databasus_backup_in_use`: add another instance backup destination.
+	// - `in_use`: a storage is still referenced.
+	// - `cleanup_pending`: wait for file cleanup or delete affected storages individually.
 	//
 	// Corresponds with DELETE /workspaces/{workspaceId} (the `DeleteWorkspace` operationId).
 	DeleteWorkspace(ctx context.Context, workspaceId WorkspaceId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetWorkspace Get a workspace
 	//
-	// A user who is not a member of the workspace gets 404 `not_found`, as for a workspace that does not exist.
+	// Returns `404 not_found` if the workspace is missing or inaccessible.
 	//
 	// Corresponds with GET /workspaces/{workspaceId} (the `GetWorkspace` operationId).
 	GetWorkspace(ctx context.Context, workspaceId WorkspaceId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// UpdateWorkspaceWithBody Replace the name of a workspace
+	// UpdateWorkspaceWithBody Rename a workspace
 	//
-	// Needs the role `WORKSPACE_ADMIN` or `WORKSPACE_OWNER`; a viewer or a member gets 403 `permission_denied`.
+	// Requires `WORKSPACE_ADMIN` or `WORKSPACE_OWNER`.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with PUT /workspaces/{workspaceId} (the `UpdateWorkspace` operationId).
 	UpdateWorkspaceWithBody(ctx context.Context, workspaceId WorkspaceId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// UpdateWorkspace Replace the name of a workspace
+	// UpdateWorkspace Rename a workspace
 	//
-	// Needs the role `WORKSPACE_ADMIN` or `WORKSPACE_OWNER`; a viewer or a member gets 403 `permission_denied`.
+	// Requires `WORKSPACE_ADMIN` or `WORKSPACE_OWNER`.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with PUT /workspaces/{workspaceId} (the `UpdateWorkspace` operationId).
 	UpdateWorkspace(ctx context.Context, workspaceId WorkspaceId, body UpdateWorkspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// TransferWorkspaceOwnershipWithBody Make another member the owner of a workspace
+	// TransferWorkspaceOwnershipWithBody Transfer workspace ownership
 	//
-	// Needs the role `WORKSPACE_OWNER`. The previous owner becomes `WORKSPACE_ADMIN`. A member of another workspace gets 404 `not_found`, and naming the current owner changes nothing.
+	// Only the owner can transfer ownership to another member. The previous owner becomes `WORKSPACE_ADMIN`.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /workspaces/{workspaceId}/transfer-ownership (the `TransferWorkspaceOwnership` operationId).
 	TransferWorkspaceOwnershipWithBody(ctx context.Context, workspaceId WorkspaceId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// TransferWorkspaceOwnership Make another member the owner of a workspace
+	// TransferWorkspaceOwnership Transfer workspace ownership
 	//
-	// Needs the role `WORKSPACE_OWNER`. The previous owner becomes `WORKSPACE_ADMIN`. A member of another workspace gets 404 `not_found`, and naming the current owner changes nothing.
+	// Only the owner can transfer ownership to another member. The previous owner becomes `WORKSPACE_ADMIN`.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -9731,9 +10019,89 @@ type ClientInterface interface {
 	TransferWorkspaceOwnership(ctx context.Context, workspaceId WorkspaceId, body TransferWorkspaceOwnershipJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
+// ListApiTokens List your personal API tokens
+//
+// Returns your tokens without their secrets, newest first by creation time and ID. Use the ID to revoke a token.
+//
+// Corresponds with GET /api-tokens (the `ListApiTokens` operationId).
+func (c *Client) ListApiTokens(ctx context.Context, params *ListApiTokensParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListApiTokensRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateApiTokenWithBody Create a personal API token
+//
+// Use a session or an existing token. The new token never expires and follows your current permissions, including admin access.
+//
+// Even a Viewer can start and download logical backups, restore them with target credentials and request physical restore tokens. An agent still needs your one-time code when an operation requires confirmation.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api-tokens (the `CreateApiToken` operationId).
+func (c *Client) CreateApiTokenWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateApiTokenRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateApiToken Create a personal API token
+//
+// Use a session or an existing token. The new token never expires and follows your current permissions, including admin access.
+//
+// Even a Viewer can start and download logical backups, restore them with target credentials and request physical restore tokens. An agent still needs your one-time code when an operation requires confirmation.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api-tokens (the `CreateApiToken` operationId).
+func (c *Client) CreateApiToken(ctx context.Context, body CreateApiTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateApiTokenRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteApiToken Revoke a personal API token
+//
+// Use one of your token IDs. The next protected request with that token returns `401`. Other tokens and sessions stay active.
+//
+// Corresponds with DELETE /api-tokens/{apiTokenId} (the `DeleteApiToken` operationId).
+func (c *Client) DeleteApiToken(ctx context.Context, apiTokenId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteApiTokenRequest(c.Server, apiTokenId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListAuditEvents List audit events
 //
-// Ordered by `createdAt`, the newest first, then by ID. The filters choose the view and its readers. With `workspaceId`, the events of that workspace, readable by its members of every role and by instance admins; a user who is not a member gets 404 `not_found`. With only `authorUserId`, the events that user authored, readable by that user and by instance admins. Without a filter, the events of the whole instance, readable only by instance admins. Any other reader gets 403 `permission_denied`. Both filters together list the events of one author in the workspace.
+// Newest first by creation time and ID.
+//
+// - `workspaceId`: workspace members and instance admins can read these events. Add `authorUserId` to filter by author.
+// - `authorUserId` alone: only that user and instance admins have access.
+// - No filters: instance admins only.
 //
 // Corresponds with GET /audit-events (the `ListAuditEvents` operationId).
 func (c *Client) ListAuditEvents(ctx context.Context, params *ListAuditEventsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -9748,9 +10116,9 @@ func (c *Client) ListAuditEvents(ctx context.Context, params *ListAuditEventsPar
 	return c.Client.Do(req)
 }
 
-// ListBackupConfigs List the saved backup configs of a workspace or of a storage
+// ListBackupConfigs List saved backup configurations
 //
-// Takes exactly one of `workspaceId` and `storageId`; both or neither get 400 `invalid_request`. Ordered by database ID. A database whose config was never saved is not listed. A user who is not a member of the workspace, or of the storage's workspace, gets 404 `not_found`. Cleanup summaries also require view access to each database's current workspace; storage ownership alone does not grant that access.
+// Pass exactly one of `workspaceId` and `storageId`. Results are sorted by database ID. Cleanup counts require access to the database's current workspace.
 //
 // Corresponds with GET /backup-configs (the `ListBackupConfigs` operationId).
 func (c *Client) ListBackupConfigs(ctx context.Context, params *ListBackupConfigsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -9765,9 +10133,9 @@ func (c *Client) ListBackupConfigs(ctx context.Context, params *ListBackupConfig
 	return c.Client.Do(req)
 }
 
-// GetBackupConfig Get the backup config of a database
+// GetBackupConfig Get backup settings
 //
-// A config that was never saved reads as the default of the database's method, and the read stores nothing. A user who is not a member of the database's workspace gets 404 `not_found`.
+// Returns defaults if no settings are saved. Check `storages[].sync` for copy progress.
 //
 // Corresponds with GET /backup-configs/{databaseId} (the `GetBackupConfig` operationId).
 func (c *Client) GetBackupConfig(ctx context.Context, databaseId BackupConfigDatabaseId, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -9782,9 +10150,15 @@ func (c *Client) GetBackupConfig(ctx context.Context, databaseId BackupConfigDat
 	return c.Client.Do(req)
 }
 
-// UpdateBackupConfigWithBody Save the backup config of a database
+// UpdateBackupConfigWithBody Save backup settings
 //
-// Needs the role `WORKSPACE_MEMBER` or higher. The settings must be of the database's method, and a physical config must fit the database's physical backup type; otherwise the answer is 400 `invalid_request` with the field in `errors`. A storage that is not in the database's workspace or the same storage listed twice gets 400 `invalid_request`. A list that drops a storage deletes the copies in that storage and, in the same step, what is left without a stored copy: for a logical config the completed backups, for a physical config the full and incremental backups with every incremental backup built on them, the WAL segments and the timeline history files. A logical config gets 409 `in_use` while a running backup writes into the dropped storage or a restore of the database runs. A physical config gets 409 `in_use` while a restore set of the database is being downloaded; a physical backup or WAL stream writing into the dropped storage stops after the save instead. A storage added to the list gets a copy of every completed backup and, for a physical config, of every WAL segment and timeline history file. The first storage of the list is the primary storage, the one the dump, the physical backup, the WAL and the timeline history are written to. Every successful save returns 200 with the saved config, its sync summaries and computed current cleanup counts. File cleanup and copying run independently in the background.
+// **Switching storage destinations can delete the only copy.** To move from A to B:
+//
+// 1. Save A and B together.
+// 2. Poll `getBackupConfig` until B has no pending or failing copies. Counts exclude WAL and timeline history.
+// 3. Check `getBackupConfigStorageRemovalImpact` for A before removing it.
+//
+// Clearing `storages` keeps existing copies until you save a nonempty list that omits their destinations.
 //
 // Takes any type of body and a specified content type.
 //
@@ -9801,9 +10175,15 @@ func (c *Client) UpdateBackupConfigWithBody(ctx context.Context, databaseId Back
 	return c.Client.Do(req)
 }
 
-// UpdateBackupConfig Save the backup config of a database
+// UpdateBackupConfig Save backup settings
 //
-// Needs the role `WORKSPACE_MEMBER` or higher. The settings must be of the database's method, and a physical config must fit the database's physical backup type; otherwise the answer is 400 `invalid_request` with the field in `errors`. A storage that is not in the database's workspace or the same storage listed twice gets 400 `invalid_request`. A list that drops a storage deletes the copies in that storage and, in the same step, what is left without a stored copy: for a logical config the completed backups, for a physical config the full and incremental backups with every incremental backup built on them, the WAL segments and the timeline history files. A logical config gets 409 `in_use` while a running backup writes into the dropped storage or a restore of the database runs. A physical config gets 409 `in_use` while a restore set of the database is being downloaded; a physical backup or WAL stream writing into the dropped storage stops after the save instead. A storage added to the list gets a copy of every completed backup and, for a physical config, of every WAL segment and timeline history file. The first storage of the list is the primary storage, the one the dump, the physical backup, the WAL and the timeline history are written to. Every successful save returns 200 with the saved config, its sync summaries and computed current cleanup counts. File cleanup and copying run independently in the background.
+// **Switching storage destinations can delete the only copy.** To move from A to B:
+//
+// 1. Save A and B together.
+// 2. Poll `getBackupConfig` until B has no pending or failing copies. Counts exclude WAL and timeline history.
+// 3. Check `getBackupConfigStorageRemovalImpact` for A before removing it.
+//
+// Clearing `storages` keeps existing copies until you save a nonempty list that omits their destinations.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -9820,9 +10200,9 @@ func (c *Client) UpdateBackupConfig(ctx context.Context, databaseId BackupConfig
 	return c.Client.Do(req)
 }
 
-// GetBackupConfigStorageRemovalImpact Count the backups that removing storages from a config's list would delete
+// GetBackupConfigStorageRemovalImpact Preview backup and WAL loss
 //
-// Needs the role `WORKSPACE_VIEWER` or higher. Counts what a save that drops all the named storages from the list deletes. For a logical config these are the completed backups whose every stored copy lies in the named storages. For a physical config these are the full and incremental backups without a stored copy in the remaining storages, together with every incremental backup built on them, and the WAL segments without such a copy. The read changes nothing. A user who is not a member of the database's workspace gets 404 `not_found`.
+// Counts backups, dependent incrementals and WAL segments at risk if you remove these destinations but keep at least one. Clearing the entire list preserves copies. Requires `WORKSPACE_VIEWER` or higher.
 //
 // Corresponds with GET /backup-configs/{databaseId}/storage-removal-impacts (the `GetBackupConfigStorageRemovalImpact` operationId).
 func (c *Client) GetBackupConfigStorageRemovalImpact(ctx context.Context, databaseId BackupConfigDatabaseId, params *GetBackupConfigStorageRemovalImpactParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -9837,9 +10217,9 @@ func (c *Client) GetBackupConfigStorageRemovalImpact(ctx context.Context, databa
 	return c.Client.Do(req)
 }
 
-// TestDatabaseSettingsWithBody Test the connection with settings that are not saved
+// TestDatabaseSettingsWithBody Test unsaved database settings
 //
-// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher in the workspace, because a test connects wherever the request points. With `databaseId`, a secret the request leaves out is taken from that database, which must belong to the same workspace, or the answer is 404 `not_found`; settings of another type than that database's get 400 `invalid_request`. With another resource address than the database's, a secret the settings use must be sent again or the answer is 400 `invalid_request`, as in `updateDatabase`. Nothing connects on a refusal, and nothing is saved.
+// Requires `WORKSPACE_MEMBER` or higher. To reuse credentials, supply a `databaseId` of the same type in this workspace. Resend secrets for a new address as in `updateDatabase`.
 //
 // Takes any type of body and a specified content type.
 //
@@ -9856,9 +10236,9 @@ func (c *Client) TestDatabaseSettingsWithBody(ctx context.Context, contentType s
 	return c.Client.Do(req)
 }
 
-// TestDatabaseSettings Test the connection with settings that are not saved
+// TestDatabaseSettings Test unsaved database settings
 //
-// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher in the workspace, because a test connects wherever the request points. With `databaseId`, a secret the request leaves out is taken from that database, which must belong to the same workspace, or the answer is 404 `not_found`; settings of another type than that database's get 400 `invalid_request`. With another resource address than the database's, a secret the settings use must be sent again or the answer is 400 `invalid_request`, as in `updateDatabase`. Nothing connects on a refusal, and nothing is saved.
+// Requires `WORKSPACE_MEMBER` or higher. To reuse credentials, supply a `databaseId` of the same type in this workspace. Resend secrets for a new address as in `updateDatabase`.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -9875,9 +10255,9 @@ func (c *Client) TestDatabaseSettings(ctx context.Context, body TestDatabaseSett
 	return c.Client.Do(req)
 }
 
-// ListDatabases List the databases of a workspace
+// ListDatabases List workspace databases
 //
-// Ordered by name, then by ID. With `notifierId`, only the databases that use that notifier are listed. A user who is not a member of the workspace gets 404 `not_found`. Secrets are never returned.
+// Filter by `notifierId` to find databases using a notifier. Results exclude secrets and are sorted by name, then ID.
 //
 // Corresponds with GET /databases (the `ListDatabases` operationId).
 func (c *Client) ListDatabases(ctx context.Context, params *ListDatabasesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -9892,9 +10272,11 @@ func (c *Client) ListDatabases(ctx context.Context, params *ListDatabasesParams,
 	return c.Client.Do(req)
 }
 
-// CreateDatabaseWithBody Create a database in a workspace
+// CreateDatabaseWithBody Add a database
 //
-// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher in the workspace. The type in `settings` is fixed once the database exists. The backend connects first and saves what the server reports, such as its version. Settings the type refuses get 400 `invalid_request` with the field in `errors`; a server that cannot be reached or refuses the connection gets 400 `database_connection_failed` with the server's reason in `detail`. A physical PostgreSQL source without a slot WAL limit (`max_slot_wal_keep_size`) gets 400 `slot_wal_limit_missing`, and nothing is created. Every notifier must belong to the workspace.
+// Requires `WORKSPACE_MEMBER` or higher. Databasus tests the connection before saving. You cannot change the database type later.
+//
+// On `database_connection_failed`, check `detail`. For physical PostgreSQL, set `max_slot_wal_keep_size` if you get `slot_wal_limit_missing`.
 //
 // Takes any type of body and a specified content type.
 //
@@ -9911,9 +10293,11 @@ func (c *Client) CreateDatabaseWithBody(ctx context.Context, contentType string,
 	return c.Client.Do(req)
 }
 
-// CreateDatabase Create a database in a workspace
+// CreateDatabase Add a database
 //
-// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher in the workspace. The type in `settings` is fixed once the database exists. The backend connects first and saves what the server reports, such as its version. Settings the type refuses get 400 `invalid_request` with the field in `errors`; a server that cannot be reached or refuses the connection gets 400 `database_connection_failed` with the server's reason in `detail`. A physical PostgreSQL source without a slot WAL limit (`max_slot_wal_keep_size`) gets 400 `slot_wal_limit_missing`, and nothing is created. Every notifier must belong to the workspace.
+// Requires `WORKSPACE_MEMBER` or higher. Databasus tests the connection before saving. You cannot change the database type later.
+//
+// On `database_connection_failed`, check `detail`. For physical PostgreSQL, set `max_slot_wal_keep_size` if you get `slot_wal_limit_missing`.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -9930,9 +10314,11 @@ func (c *Client) CreateDatabase(ctx context.Context, body CreateDatabaseJSONRequ
 	return c.Client.Do(req)
 }
 
-// DeleteDatabase Delete a database with its backups
+// DeleteDatabase Remove a database and its backups
 //
-// Needs the role `WORKSPACE_MEMBER` or higher. The database, its settings, its notifier attachments, its backup configs and the records of its backups and WAL go in one step, and the files of those backups are handed to the deletion worker. While a logical backup of the database is in progress, the answer is 409 `in_use`, and nothing is deleted. A running physical backup is cancelled, the WAL stream stopped and the replication slots dropped only after the deletion has succeeded.
+// **Deletes backup history and WAL and schedules file deletion.** Requires `WORKSPACE_MEMBER` or higher.
+//
+// A running logical backup blocks removal (`409 in_use`). After removal, Databasus stops physical backups and WAL streaming and drops the replication slots.
 //
 // Corresponds with DELETE /databases/{databaseId} (the `DeleteDatabase` operationId).
 func (c *Client) DeleteDatabase(ctx context.Context, databaseId DatabaseId, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -9947,9 +10333,9 @@ func (c *Client) DeleteDatabase(ctx context.Context, databaseId DatabaseId, reqE
 	return c.Client.Do(req)
 }
 
-// GetDatabase Get a database without its secrets
+// GetDatabase Get database settings
 //
-// A user who is not a member of the database's workspace gets 404 `not_found`, as for a database that does not exist.
+// Returns the saved configuration without credentials.
 //
 // Corresponds with GET /databases/{databaseId} (the `GetDatabase` operationId).
 func (c *Client) GetDatabase(ctx context.Context, databaseId DatabaseId, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -9964,9 +10350,12 @@ func (c *Client) GetDatabase(ctx context.Context, databaseId DatabaseId, reqEdit
 	return c.Client.Do(req)
 }
 
-// UpdateDatabaseWithBody Replace the name, the settings and the notifiers of a database
+// UpdateDatabaseWithBody Update a database
 //
-// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher. A secret the request leaves out keeps its stored value while the address it is used at stays the stored one. The password and the PostgreSQL client key follow the database's resource address: its host, its port, the address of its SSH tunnel and, for MongoDB, the SRV flag. The SSH secrets follow the tunnel's resource address: whether it is enabled, and its host and port while it is. The SSH secrets of a SQLite database follow its SSH host and port; its user name and file path are not part of that address. The SSH secrets of a Files database follow its SSH host and port too; its user name, paths and exclusion patterns are not part of that address. At another address, a secret the settings use must be sent again or the answer is 400 `invalid_request` with a field error, and a secret they no longer use is removed. Settings of another type than the database's get 400 `invalid_request`. The backend connects with the resulting settings first; when that fails, the answer is 400 `database_connection_failed`, and the database keeps its stored settings. A physical PostgreSQL source without a slot WAL limit gets 400 `slot_wal_limit_missing` instead, even for a rename.
+// Requires `WORKSPACE_MEMBER` or higher. Omit secrets to keep them at the same address. Changing an address removes unused secrets.
+//
+// - Resend the password and any PostgreSQL client key when changing the host, port, MongoDB SRV flag or SSH tunnel address or enabled state.
+// - Resend SSH credentials when enabling the tunnel or changing its host or port. For SQLite and Files, only the SSH host and port matter.
 //
 // Takes any type of body and a specified content type.
 //
@@ -9983,9 +10372,12 @@ func (c *Client) UpdateDatabaseWithBody(ctx context.Context, databaseId Database
 	return c.Client.Do(req)
 }
 
-// UpdateDatabase Replace the name, the settings and the notifiers of a database
+// UpdateDatabase Update a database
 //
-// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher. A secret the request leaves out keeps its stored value while the address it is used at stays the stored one. The password and the PostgreSQL client key follow the database's resource address: its host, its port, the address of its SSH tunnel and, for MongoDB, the SRV flag. The SSH secrets follow the tunnel's resource address: whether it is enabled, and its host and port while it is. The SSH secrets of a SQLite database follow its SSH host and port; its user name and file path are not part of that address. The SSH secrets of a Files database follow its SSH host and port too; its user name, paths and exclusion patterns are not part of that address. At another address, a secret the settings use must be sent again or the answer is 400 `invalid_request` with a field error, and a secret they no longer use is removed. Settings of another type than the database's get 400 `invalid_request`. The backend connects with the resulting settings first; when that fails, the answer is 400 `database_connection_failed`, and the database keeps its stored settings. A physical PostgreSQL source without a slot WAL limit gets 400 `slot_wal_limit_missing` instead, even for a rename.
+// Requires `WORKSPACE_MEMBER` or higher. Omit secrets to keep them at the same address. Changing an address removes unused secrets.
+//
+// - Resend the password and any PostgreSQL client key when changing the host, port, MongoDB SRV flag or SSH tunnel address or enabled state.
+// - Resend SSH credentials when enabling the tunnel or changing its host or port. For SQLite and Files, only the SSH host and port matter.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -10002,9 +10394,9 @@ func (c *Client) UpdateDatabase(ctx context.Context, databaseId DatabaseId, body
 	return c.Client.Do(req)
 }
 
-// CopyDatabase Copy a database within its workspace
+// CopyDatabase Copy a database configuration
 //
-// Needs the role `WORKSPACE_MEMBER` or higher. The copy is named after the original with ` (Copy)` appended and has the same type, settings, secrets and notifiers, no backup history and, for physical PostgreSQL, a replication slot of its own. The copy does not connect.
+// Requires `WORKSPACE_MEMBER` or higher. Copies settings, credentials and notifiers within this workspace. The copy starts without backup history. Physical PostgreSQL copies get a separate replication slot.
 //
 // Corresponds with POST /databases/{databaseId}/copy (the `CopyDatabase` operationId).
 func (c *Client) CopyDatabase(ctx context.Context, databaseId DatabaseId, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -10019,9 +10411,9 @@ func (c *Client) CopyDatabase(ctx context.Context, databaseId DatabaseId, reqEdi
 	return c.Client.Do(req)
 }
 
-// TestDatabase Test the connection of a saved database
+// TestDatabase Test a saved database connection
 //
-// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Any member of the workspace may test, a viewer included. A connection the server refuses is still a 200 that reports the reason. The test changes nothing in the database, its last backup error included.
+// Viewers can test the connection without changing settings or the last backup error.
 //
 // Corresponds with POST /databases/{databaseId}/test (the `TestDatabase` operationId).
 func (c *Client) TestDatabase(ctx context.Context, databaseId DatabaseId, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -10038,7 +10430,12 @@ func (c *Client) TestDatabase(ctx context.Context, databaseId DatabaseId, reqEdi
 
 // TransferDatabaseWithBody Move a database to another workspace
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces, because the move gives the target workspace's members the database's stored secrets. The database either takes every storage of its list along or replaces the list with one storage of the target workspace; a database whose config was never saved then gets the default config of its method with that storage. Moving a storage gets 409 `in_use` while another database lists it or it holds a copy of another database's backup or physical backup artifact. The move happens completely or not at all. SWITCH_TO_STORAGE commits removal of the copies in the previous storages and of the backups and physical backup artifacts left without a stored copy, and queues file cleanup in the background; for a physical config it gets 409 `in_use` and moves nothing while a restore set of the database is being downloaded. MOVE_WITH_DATABASE preserves history. Both options return 204 after commit.
+// Requires `WORKSPACE_MEMBER` or higher in both workspaces. Destination members can use saved credentials.
+//
+// - `MOVE_WITH_DATABASE` preserves history. Shared storage or another database's copies block the move.
+// - `SWITCH_TO_STORAGE` **deletes old copies and backups left without a copy**. A physical restore download blocks the switch.
+//
+// Blocked moves return `409 in_use` and change nothing.
 //
 // Takes any type of body and a specified content type.
 //
@@ -10057,7 +10454,12 @@ func (c *Client) TransferDatabaseWithBody(ctx context.Context, databaseId Databa
 
 // TransferDatabase Move a database to another workspace
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces, because the move gives the target workspace's members the database's stored secrets. The database either takes every storage of its list along or replaces the list with one storage of the target workspace; a database whose config was never saved then gets the default config of its method with that storage. Moving a storage gets 409 `in_use` while another database lists it or it holds a copy of another database's backup or physical backup artifact. The move happens completely or not at all. SWITCH_TO_STORAGE commits removal of the copies in the previous storages and of the backups and physical backup artifacts left without a stored copy, and queues file cleanup in the background; for a physical config it gets 409 `in_use` and moves nothing while a restore set of the database is being downloaded. MOVE_WITH_DATABASE preserves history. Both options return 204 after commit.
+// Requires `WORKSPACE_MEMBER` or higher in both workspaces. Destination members can use saved credentials.
+//
+// - `MOVE_WITH_DATABASE` preserves history. Shared storage or another database's copies block the move.
+// - `SWITCH_TO_STORAGE` **deletes old copies and backups left without a copy**. A physical restore download blocks the switch.
+//
+// Blocked moves return `409 in_use` and change nothing.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -10074,9 +10476,9 @@ func (c *Client) TransferDatabase(ctx context.Context, databaseId DatabaseId, bo
 	return c.Client.Do(req)
 }
 
-// CreateDownloadTokenWithBody Issue a single-use token to download a backup file
+// CreateDownloadTokenWithBody Get a logical backup download token
 //
-// Needs the role `WORKSPACE_VIEWER` or higher. The token downloads the backup once and expires after five minutes. While another download or restore stream of the user runs, the request gets 409 `already_running` and no token is issued.
+// Requires `WORKSPACE_VIEWER` or higher. On `409 already_running`, wait for your download or restore to finish.
 //
 // Takes any type of body and a specified content type.
 //
@@ -10093,9 +10495,9 @@ func (c *Client) CreateDownloadTokenWithBody(ctx context.Context, contentType st
 	return c.Client.Do(req)
 }
 
-// CreateDownloadToken Issue a single-use token to download a backup file
+// CreateDownloadToken Get a logical backup download token
 //
-// Needs the role `WORKSPACE_VIEWER` or higher. The token downloads the backup once and expires after five minutes. While another download or restore stream of the user runs, the request gets 409 `already_running` and no token is issued.
+// Requires `WORKSPACE_VIEWER` or higher. On `409 already_running`, wait for your download or restore to finish.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -10112,9 +10514,9 @@ func (c *Client) CreateDownloadToken(ctx context.Context, body CreateDownloadTok
 	return c.Client.Do(req)
 }
 
-// StartFileScanWithBody Start a file scan of Files settings that are not saved
+// StartFileScanWithBody Scan files over SSH
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in the workspace and refuses the same requests as `testDatabaseSettings`, including a secret left out at another resource address, which gets 400 `invalid_request`; settings of a type that offers no scan get 400 `invalid_request` too. A refused start creates no scan and connects nowhere. Otherwise the answer comes at once with the scan in `RUNNING`, and `getFileScan` follows it. A user runs at most one scan: starting another cancels the previous one. A scan ends `FAILED` after 30 minutes.
+// Starting a scan cancels your previous scan. Scans time out after 30 minutes. Requires `WORKSPACE_MEMBER` or higher.
 //
 // Takes any type of body and a specified content type.
 //
@@ -10131,9 +10533,9 @@ func (c *Client) StartFileScanWithBody(ctx context.Context, contentType string, 
 	return c.Client.Do(req)
 }
 
-// StartFileScan Start a file scan of Files settings that are not saved
+// StartFileScan Scan files over SSH
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in the workspace and refuses the same requests as `testDatabaseSettings`, including a secret left out at another resource address, which gets 400 `invalid_request`; settings of a type that offers no scan get 400 `invalid_request` too. A refused start creates no scan and connects nowhere. Otherwise the answer comes at once with the scan in `RUNNING`, and `getFileScan` follows it. A user runs at most one scan: starting another cancels the previous one. A scan ends `FAILED` after 30 minutes.
+// Starting a scan cancels your previous scan. Scans time out after 30 minutes. Requires `WORKSPACE_MEMBER` or higher.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -10150,9 +10552,9 @@ func (c *Client) StartFileScan(ctx context.Context, body StartFileScanJSONReques
 	return c.Client.Do(req)
 }
 
-// GetFileScan Read the progress or the result of a file scan
+// GetFileScan Check file scan progress
 //
-// Only the user who started the scan reads it; anyone else gets 404 `not_found`. Its workspace is then authorized as for `testDatabaseSettings`, so a starter who left the workspace gets 404 `not_found`. A scan that ended more than 10 minutes ago, or one started before Databasus restarted, gets 404 `not_found`.
+// Only the caller who started the scan can read it while they retain workspace access. Results expire ten minutes after completion or when Databasus restarts.
 //
 // Corresponds with GET /file-scans/{fileScanId} (the `GetFileScan` operationId).
 func (c *Client) GetFileScan(ctx context.Context, fileScanId FileScanId, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -10167,9 +10569,9 @@ func (c *Client) GetFileScan(ctx context.Context, fileScanId FileScanId, reqEdit
 	return c.Client.Do(req)
 }
 
-// CancelFileScan Cancel a running file scan
+// CancelFileScan Cancel a file scan
 //
-// Finds and authorizes the scan as `getFileScan` does. Ends a running scan as `CANCELED` and closes its SSH connection before it answers. A scan that has already ended is returned unchanged.
+// Cancels your scan and closes the SSH connection. Finished scans keep their final status.
 //
 // Corresponds with POST /file-scans/{fileScanId}/cancel (the `CancelFileScan` operationId).
 func (c *Client) CancelFileScan(ctx context.Context, fileScanId FileScanId, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -10186,7 +10588,9 @@ func (c *Client) CancelFileScan(ctx context.Context, fileScanId FileScanId, reqE
 
 // SignInWithGitHubWithBody Sign in with GitHub
 //
-// Public, because it creates the session the caller does not have yet. The code from GitHub's authorization page signs in the user linked to the GitHub account, or the user with the same email address, linking the account and finishing the sign-up of an invited user. An unknown address creates a user under the same rules as sign-up. The second factor does not apply, because GitHub verified the user. A deactivated user gets 403 `user_deactivated`, an instance without the GitHub client gets 409 `oauth_not_configured`, and a code GitHub refuses or an account without an email address gets 400 `oauth_failed`.
+// Exchange a GitHub code for a session. Databasus links matching email addresses or applies normal registration rules for new users. No additional second factor is required.
+//
+// Check GitHub configuration on `409 oauth_not_configured`. An invalid code or missing email returns `400 oauth_failed`.
 //
 // Takes any type of body and a specified content type.
 //
@@ -10205,7 +10609,9 @@ func (c *Client) SignInWithGitHubWithBody(ctx context.Context, contentType strin
 
 // SignInWithGitHub Sign in with GitHub
 //
-// Public, because it creates the session the caller does not have yet. The code from GitHub's authorization page signs in the user linked to the GitHub account, or the user with the same email address, linking the account and finishing the sign-up of an invited user. An unknown address creates a user under the same rules as sign-up. The second factor does not apply, because GitHub verified the user. A deactivated user gets 403 `user_deactivated`, an instance without the GitHub client gets 409 `oauth_not_configured`, and a code GitHub refuses or an account without an email address gets 400 `oauth_failed`.
+// Exchange a GitHub code for a session. Databasus links matching email addresses or applies normal registration rules for new users. No additional second factor is required.
+//
+// Check GitHub configuration on `409 oauth_not_configured`. An invalid code or missing email returns `400 oauth_failed`.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -10224,7 +10630,9 @@ func (c *Client) SignInWithGitHub(ctx context.Context, body SignInWithGitHubJSON
 
 // SignInWithGoogleWithBody Sign in with Google
 //
-// Public, because it creates the session the caller does not have yet. The code from Google's authorization page signs in the user linked to the Google account, or the user with the same email address, linking the account and finishing the sign-up of an invited user. An unknown address creates a user under the same rules as sign-up. The second factor does not apply, because Google verified the user. A deactivated user gets 403 `user_deactivated`, an instance without the Google client gets 409 `oauth_not_configured`, and a code Google refuses or an account without an email address gets 400 `oauth_failed`.
+// Exchange a Google code for a session. Databasus links matching email addresses or applies normal registration rules for new users. No additional second factor is required.
+//
+// Check Google configuration on `409 oauth_not_configured`. An invalid code or missing email returns `400 oauth_failed`.
 //
 // Takes any type of body and a specified content type.
 //
@@ -10243,7 +10651,9 @@ func (c *Client) SignInWithGoogleWithBody(ctx context.Context, contentType strin
 
 // SignInWithGoogle Sign in with Google
 //
-// Public, because it creates the session the caller does not have yet. The code from Google's authorization page signs in the user linked to the Google account, or the user with the same email address, linking the account and finishing the sign-up of an invited user. An unknown address creates a user under the same rules as sign-up. The second factor does not apply, because Google verified the user. A deactivated user gets 403 `user_deactivated`, an instance without the Google client gets 409 `oauth_not_configured`, and a code Google refuses or an account without an email address gets 400 `oauth_failed`.
+// Exchange a Google code for a session. Databasus links matching email addresses or applies normal registration rules for new users. No additional second factor is required.
+//
+// Check Google configuration on `409 oauth_not_configured`. An invalid code or missing email returns `400 oauth_failed`.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -10260,9 +10670,9 @@ func (c *Client) SignInWithGoogle(ctx context.Context, body SignInWithGoogleJSON
 	return c.Client.Do(req)
 }
 
-// ListHealthcheckAttempts List the availability checks of a database
+// ListHealthcheckAttempts List availability checks
 //
-// Returns attempts at or after since, newest first by (createdAt, id). The chart needs every attempt in its period. The default and maximum page size of 1440 cover one day at the default interval, so a week takes seven pages.
+// Returns attempts at or after `since`, newest first by creation time and ID. At the default interval, 1,440 attempts cover one day.
 //
 // Corresponds with GET /healthcheck-attempts (the `ListHealthcheckAttempts` operationId).
 func (c *Client) ListHealthcheckAttempts(ctx context.Context, params *ListHealthcheckAttemptsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -10277,7 +10687,9 @@ func (c *Client) ListHealthcheckAttempts(ctx context.Context, params *ListHealth
 	return c.Client.Do(req)
 }
 
-// GetHealthcheckConfig Read the healthcheck settings of a database
+// GetHealthcheckConfig Get availability check settings
+//
+// Returns the check interval, failure threshold, notification settings and history retention.
 //
 // Corresponds with GET /healthcheck-configs/{databaseId} (the `GetHealthcheckConfig` operationId).
 func (c *Client) GetHealthcheckConfig(ctx context.Context, databaseId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -10292,7 +10704,9 @@ func (c *Client) GetHealthcheckConfig(ctx context.Context, databaseId openapi_ty
 	return c.Client.Do(req)
 }
 
-// UpdateHealthcheckConfigWithBody Replace the healthcheck settings of a database
+// UpdateHealthcheckConfigWithBody Update availability checks
+//
+// Set how many consecutive failures mark the database unavailable.
 //
 // Takes any type of body and a specified content type.
 //
@@ -10309,7 +10723,9 @@ func (c *Client) UpdateHealthcheckConfigWithBody(ctx context.Context, databaseId
 	return c.Client.Do(req)
 }
 
-// UpdateHealthcheckConfig Replace the healthcheck settings of a database
+// UpdateHealthcheckConfig Update availability checks
+//
+// Set how many consecutive failures mark the database unavailable.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -10326,9 +10742,9 @@ func (c *Client) UpdateHealthcheckConfig(ctx context.Context, databaseId openapi
 	return c.Client.Do(req)
 }
 
-// ListInstanceBackupDestinations List the storages root admin can select or exclude as destinations
+// ListInstanceBackupDestinations List instance backup destinations
 //
-// Only root admin lists them. Every storage of every workspace is a choice, ordered by workspace name, then storage name, then storage ID. `query` keeps the storages whose name or workspace name contains it, ignoring case. No provider settings or secrets are returned.
+// Root admin only. Search all workspaces by storage or workspace name with `query` (case insensitive). Sorted by workspace name, storage name and storage ID.
 //
 // Corresponds with GET /instance-backup-destinations (the `ListInstanceBackupDestinations` operationId).
 func (c *Client) ListInstanceBackupDestinations(ctx context.Context, params *ListInstanceBackupDestinationsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -10343,9 +10759,11 @@ func (c *Client) ListInstanceBackupDestinations(ctx context.Context, params *Lis
 	return c.Client.Do(req)
 }
 
-// DownloadInstanceBackup Download the encrypted file of a Databasus backup copy
+// DownloadInstanceBackup Download an encrypted instance backup
 //
-// Public, because a browser link cannot carry the session: the single-use `token` from `createInstanceBackupDownloadToken` is the credential. The file stays encrypted with the master key and needs no separate metadata to be recovered. An expired, used, unknown or wrong-purpose token gets 401 `unauthenticated`. Streams the file without HTTP gzip, even when the client accepts gzip.
+// Pass the single-use token from `createInstanceBackupDownloadToken`. No session is required. Invalid or expired tokens return `401 unauthenticated`.
+//
+// Keep the source master key. You need it to recover the instance.
 //
 // Corresponds with GET /instance-backup-downloads (the `DownloadInstanceBackup` operationId).
 func (c *Client) DownloadInstanceBackup(ctx context.Context, params *DownloadInstanceBackupParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -10360,9 +10778,9 @@ func (c *Client) DownloadInstanceBackup(ctx context.Context, params *DownloadIns
 	return c.Client.Do(req)
 }
 
-// GetInstanceBackupSettings Get the Databasus backup settings
+// GetInstanceBackupSettings Get instance backup settings
 //
-// Only root admin reads them; another instance admin gets 403 `permission_denied`. A new installation backs up to every storage with no exclusions, an hourly schedule and 30-day retention.
+// Root admin only. New installations back up hourly to all storages and keep copies for 30 days.
 //
 // Corresponds with GET /instance-backup-settings (the `GetInstanceBackupSettings` operationId).
 func (c *Client) GetInstanceBackupSettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -10377,9 +10795,9 @@ func (c *Client) GetInstanceBackupSettings(ctx context.Context, reqEditors ...Re
 	return c.Client.Do(req)
 }
 
-// UpdateInstanceBackupSettingsWithBody Replace the Databasus backup settings
+// UpdateInstanceBackupSettingsWithBody Update instance backup settings
 //
-// Only root admin may change them. With `shouldBackUpEveryStorage` every storage of every workspace except `excludedStorageIds` is a destination; otherwise `selectedStorageIds` are. Both lists are kept whichever mode is on. They are live references to existing storages; their provider settings are not copied, and workspace editors keep editing them under the ordinary rules. An unknown or repeated storage ID in either list gets 400 `invalid_request` and nothing changes. Adding destinations requests a backup at once. Leaving no destination reports stopped protection at once.
+// Root admin only. Adding destinations starts a backup request. **Removing all destinations stops protection.** Workspace editors can still change the underlying storage settings.
 //
 // Takes any type of body and a specified content type.
 //
@@ -10396,9 +10814,9 @@ func (c *Client) UpdateInstanceBackupSettingsWithBody(ctx context.Context, conte
 	return c.Client.Do(req)
 }
 
-// UpdateInstanceBackupSettings Replace the Databasus backup settings
+// UpdateInstanceBackupSettings Update instance backup settings
 //
-// Only root admin may change them. With `shouldBackUpEveryStorage` every storage of every workspace except `excludedStorageIds` is a destination; otherwise `selectedStorageIds` are. Both lists are kept whichever mode is on. They are live references to existing storages; their provider settings are not copied, and workspace editors keep editing them under the ordinary rules. An unknown or repeated storage ID in either list gets 400 `invalid_request` and nothing changes. Adding destinations requests a backup at once. Leaving no destination reports stopped protection at once.
+// Root admin only. Adding destinations starts a backup request. **Removing all destinations stops protection.** Workspace editors can still change the underlying storage settings.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -10415,9 +10833,9 @@ func (c *Client) UpdateInstanceBackupSettings(ctx context.Context, body UpdateIn
 	return c.Client.Do(req)
 }
 
-// GetInstanceBackupStatus Get the protection state of the instance
+// GetInstanceBackupStatus Check instance backup health
 //
-// Only root admin reads it. It combines Databasus backup health per destination, the open incident and its mail delivery, whether the system mail server and root admin's address can carry incident mail, the onboarding steps root admin has not completed yet, the setup reminder and the latest recovery.
+// Root admin only. Review destination health, incident notifications, pending setup steps and the latest recovery.
 //
 // Corresponds with GET /instance-backup-statuses (the `GetInstanceBackupStatus` operationId).
 func (c *Client) GetInstanceBackupStatus(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -10432,9 +10850,9 @@ func (c *Client) GetInstanceBackupStatus(ctx context.Context, reqEditors ...Requ
 	return c.Client.Do(req)
 }
 
-// ListInstanceBackups List the Databasus backups
+// ListInstanceBackups List instance backups
 //
-// Only root admin lists them. The newest snapshot comes first, then the higher ID; a backup whose dump has not finished sorts by its start time.
+// Root admin only. Newest snapshot first, then highest ID. Backups still running use their start time.
 //
 // Corresponds with GET /instance-backups (the `ListInstanceBackups` operationId).
 func (c *Client) ListInstanceBackups(ctx context.Context, params *ListInstanceBackupsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -10449,9 +10867,9 @@ func (c *Client) ListInstanceBackups(ctx context.Context, params *ListInstanceBa
 	return c.Client.Do(req)
 }
 
-// StartInstanceBackup Start a Databasus backup now
+// StartInstanceBackup Start an instance backup
 //
-// Only root admin starts one. Answers at once with the backup in progress. Without a selected destination the answer is 400 `invalid_request`; while another Databasus backup is being produced it is 409 `already_running`.
+// Root admin only. Select at least one destination first (`400 invalid_request`). If another backup is running, wait for it to finish (`409 already_running`).
 //
 // Corresponds with POST /instance-backups (the `StartInstanceBackup` operationId).
 func (c *Client) StartInstanceBackup(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -10466,9 +10884,9 @@ func (c *Client) StartInstanceBackup(ctx context.Context, reqEditors ...RequestE
 	return c.Client.Do(req)
 }
 
-// GetInstanceBackup Get a Databasus backup with the outcome of each copy
+// GetInstanceBackup Check an instance backup
 //
-// Only root admin reads it.
+// Root admin only. Check each copy to see which destinations received the backup.
 //
 // Corresponds with GET /instance-backups/{instanceBackupId} (the `GetInstanceBackup` operationId).
 func (c *Client) GetInstanceBackup(ctx context.Context, instanceBackupId InstanceBackupId, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -10483,9 +10901,9 @@ func (c *Client) GetInstanceBackup(ctx context.Context, instanceBackupId Instanc
 	return c.Client.Do(req)
 }
 
-// CreateInstanceBackupDownloadTokenWithBody Issue a single-use token to download a stored copy
+// CreateInstanceBackupDownloadTokenWithBody Get an instance backup download token
 //
-// Only root admin gets one. The copy must have been stored successfully and its storage must still exist; otherwise the answer is 409 `storage_unavailable` or 404 `not_found` for an unknown copy. The token downloads the encrypted file once and expires after five minutes.
+// Root admin only. Select a successfully stored copy. An unknown copy returns `404 not_found`. An unavailable copy or storage returns `409 storage_unavailable`.
 //
 // Takes any type of body and a specified content type.
 //
@@ -10502,9 +10920,9 @@ func (c *Client) CreateInstanceBackupDownloadTokenWithBody(ctx context.Context, 
 	return c.Client.Do(req)
 }
 
-// CreateInstanceBackupDownloadToken Issue a single-use token to download a stored copy
+// CreateInstanceBackupDownloadToken Get an instance backup download token
 //
-// Only root admin gets one. The copy must have been stored successfully and its storage must still exist; otherwise the answer is 409 `storage_unavailable` or 404 `not_found` for an unknown copy. The token downloads the encrypted file once and expires after five minutes.
+// Root admin only. Select a successfully stored copy. An unknown copy returns `404 not_found`. An unavailable copy or storage returns `409 storage_unavailable`.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -10521,9 +10939,11 @@ func (c *Client) CreateInstanceBackupDownloadToken(ctx context.Context, instance
 	return c.Client.Do(req)
 }
 
-// CreateInstanceRecoveryWithBody Upload a Databasus backup file and its master key to prepare a replacement
+// CreateInstanceRecoveryWithBody Prepare an instance recovery
 //
-// Only root admin of this installation uploads; another administrator gets 403 `permission_denied` before any byte is staged. The multipart body carries the encrypted `archive` file and the source installation's master key as the text field `masterKey`, whose exact UTF-8 bytes are kept without trimming. Neither a matching history entry, a destination nor this installation's own key is needed. The archive is streamed into private staging and refused with 413 `archive_too_large` beyond the configured limit, 10 GiB by default, even without a declared length; the key is limited to 64 KiB. Missing disk space gets 409 `insufficient_disk_space`, another pending recovery gets 409 `already_running`. The answer is 202 with the recovery validating; the active installation stays usable until an explicit apply. A prepared recovery expires after one hour.
+// Root admin only. Upload the encrypted backup and the **source** master key. Your installation stays active until you call `applyInstanceRecovery`.
+//
+// Check available space on `409 insufficient_disk_space`. Resolve any pending recovery first (`409 already_running`).
 //
 // Takes any type of body and a specified content type.
 //
@@ -10540,9 +10960,9 @@ func (c *Client) CreateInstanceRecoveryWithBody(ctx context.Context, contentType
 	return c.Client.Do(req)
 }
 
-// GetInstanceRecovery Get a recovery from the local recovery journal
+// GetInstanceRecovery Check recovery progress
 //
-// Only the current root admin reads it, including root admin restored by this recovery. It exposes the authenticated snapshot time and source release, the archive fingerprint and a safe failure reason, never the key or the decrypted dump.
+// Only the current root admin can check the snapshot time, source version, archive fingerprint and any failure reason. After recovery, use the restored root account.
 //
 // Corresponds with GET /instance-recoveries/{instanceRecoveryId} (the `GetInstanceRecovery` operationId).
 func (c *Client) GetInstanceRecovery(ctx context.Context, instanceRecoveryId InstanceRecoveryId, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -10557,9 +10977,13 @@ func (c *Client) GetInstanceRecovery(ctx context.Context, instanceRecoveryId Ins
 	return c.Client.Do(req)
 }
 
-// ApplyInstanceRecoveryWithBody Replace this installation with the prepared recovery
+// ApplyInstanceRecoveryWithBody Replace the current instance
 //
-// Only root admin applies, with `isReplacementConfirmed`. While the instance requires two-factor sign-in the apply also needs the code emailed for this recovery in this session, or a current app code or an unused recovery code when root admin has a connected authenticator app; a missing or wrong code, a master-key export code or a code for another recovery gets 400 `identity_proof_invalid`. A recovery that is not ready gets 409 `recovery_not_ready`. The answer is 202 once the apply is recorded durably, before the service stops. Publication then drains all work, replaces the database and the master key, and serves the recovered installation in the same process with its schedules running; every session ends, and sign-in uses the accounts of the snapshot. Repeating apply for an accepted recovery returns its current state without a second publication.
+// **Replaces the database and master key.** Root admin only. Wait for `READY` (`409 recovery_not_ready`).
+//
+// - Sign in again with an account from the snapshot. All sessions end.
+// - Personal tokens revert to the snapshot. Deleted tokens may work again. Newer tokens disappear.
+// - Temporary credentials and verification agent tokens are cleared. Restored schedules resume.
 //
 // Takes any type of body and a specified content type.
 //
@@ -10576,9 +11000,13 @@ func (c *Client) ApplyInstanceRecoveryWithBody(ctx context.Context, instanceReco
 	return c.Client.Do(req)
 }
 
-// ApplyInstanceRecovery Replace this installation with the prepared recovery
+// ApplyInstanceRecovery Replace the current instance
 //
-// Only root admin applies, with `isReplacementConfirmed`. While the instance requires two-factor sign-in the apply also needs the code emailed for this recovery in this session, or a current app code or an unused recovery code when root admin has a connected authenticator app; a missing or wrong code, a master-key export code or a code for another recovery gets 400 `identity_proof_invalid`. A recovery that is not ready gets 409 `recovery_not_ready`. The answer is 202 once the apply is recorded durably, before the service stops. Publication then drains all work, replaces the database and the master key, and serves the recovered installation in the same process with its schedules running; every session ends, and sign-in uses the accounts of the snapshot. Repeating apply for an accepted recovery returns its current state without a second publication.
+// **Replaces the database and master key.** Root admin only. Wait for `READY` (`409 recovery_not_ready`).
+//
+// - Sign in again with an account from the snapshot. All sessions end.
+// - Personal tokens revert to the snapshot. Deleted tokens may work again. Newer tokens disappear.
+// - Temporary credentials and verification agent tokens are cleared. Restored schedules resume.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -10595,9 +11023,9 @@ func (c *Client) ApplyInstanceRecovery(ctx context.Context, instanceRecoveryId I
 	return c.Client.Do(req)
 }
 
-// CancelInstanceRecovery Cancel a recovery that was not applied
+// CancelInstanceRecovery Cancel a pending recovery
 //
-// Only root admin cancels. The answer comes after the staged archive, key and staging database are released, with the recovery `CANCELLED`; cancelling it again returns the same answer. Once apply was accepted, or for a recovery that already failed or completed, the answer is 409 `recovery_not_ready`.
+// Root admin only. Removes the staged archive, key and temporary database. Repeating cancellation is safe. You cannot cancel after failure or once Databasus accepts `applyInstanceRecovery` (`409 recovery_not_ready`).
 //
 // Corresponds with POST /instance-recoveries/{instanceRecoveryId}/cancel (the `CancelInstanceRecovery` operationId).
 func (c *Client) CancelInstanceRecovery(ctx context.Context, instanceRecoveryId InstanceRecoveryId, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -10612,9 +11040,11 @@ func (c *Client) CancelInstanceRecovery(ctx context.Context, instanceRecoveryId 
 	return c.Client.Do(req)
 }
 
-// RequestInstanceRecoveryConfirmation Ask root admin's second factor to confirm applying this recovery
+// RequestInstanceRecoveryConfirmation Request a recovery confirmation code
 //
-// Only root admin requests one. While the instance does not require two-factor sign-in the answer is 409 `identity_proof_unavailable`. When root admin has a connected authenticator app, no mail is sent and the answer names the `AUTHENTICATOR_APP` method: apply then takes a current app code or an unused recovery code. Otherwise an emailed code expires after five minutes and confirms only this recovery with its archive fingerprint, for the current session; without a system mail server or a usable address the answer is 409 `identity_proof_unavailable`. A recovery that is not ready gets 409 `recovery_not_ready`. One code a minute.
+// Root admin only. Skip this step unless two-factor sign-in is required. Wait for `READY` (`409 recovery_not_ready`). A connected app takes priority over email.
+//
+// Email codes work only for this recovery and the requesting session or token. They expire in five minutes. Limit: one per minute. On `409 identity_proof_unavailable`, check email settings and the two-factor policy.
 //
 // Corresponds with POST /instance-recoveries/{instanceRecoveryId}/confirmations (the `RequestInstanceRecoveryConfirmation` operationId).
 func (c *Client) RequestInstanceRecoveryConfirmation(ctx context.Context, instanceRecoveryId InstanceRecoveryId, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -10629,9 +11059,9 @@ func (c *Client) RequestInstanceRecoveryConfirmation(ctx context.Context, instan
 	return c.Client.Do(req)
 }
 
-// GetInstanceSettings Get the instance settings
+// GetInstanceSettings Get instance settings
 //
-// Every signed-in user reads them, because the interface offers registration, invitations and new workspaces by them. `isEmailConfigured` is the instance's own judgement about its mail server.
+// Any signed-in user can check registration, invitation and workspace policies. `isEmailConfigured` reports whether a mail server is configured.
 //
 // Corresponds with GET /instance-settings (the `GetInstanceSettings` operationId).
 func (c *Client) GetInstanceSettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -10646,9 +11076,9 @@ func (c *Client) GetInstanceSettings(ctx context.Context, reqEditors ...RequestE
 	return c.Client.Do(req)
 }
 
-// UpdateInstanceSettingsWithBody Replace the instance settings
+// UpdateInstanceSettingsWithBody Update instance settings
 //
-// Turning the second factor on is refused with 409 `email_not_configured` when the instance has no mail server, and with 409 `admin_email_missing` naming the administrator when an active administrator has no valid email address. Turning it off is never refused.
+// Instance admins only. Before enabling two-factor authentication, configure email (`409 email_not_configured`) and check that all active admins have valid email addresses (`409 admin_email_missing`).
 //
 // Takes any type of body and a specified content type.
 //
@@ -10665,9 +11095,9 @@ func (c *Client) UpdateInstanceSettingsWithBody(ctx context.Context, contentType
 	return c.Client.Do(req)
 }
 
-// UpdateInstanceSettings Replace the instance settings
+// UpdateInstanceSettings Update instance settings
 //
-// Turning the second factor on is refused with 409 `email_not_configured` when the instance has no mail server, and with 409 `admin_email_missing` naming the administrator when an active administrator has no valid email address. Turning it off is never refused.
+// Instance admins only. Before enabling two-factor authentication, configure email (`409 email_not_configured`) and check that all active admins have valid email addresses (`409 admin_email_missing`).
 //
 // Takes a body of the `application/json` content type.
 //
@@ -10684,9 +11114,9 @@ func (c *Client) UpdateInstanceSettings(ctx context.Context, body UpdateInstance
 	return c.Client.Do(req)
 }
 
-// CheckLimitedUserWithBody Check whether the connecting user may do more than a backup needs
+// CheckLimitedUserWithBody Check database user privileges
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in the workspace, for the reason `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at another resource address, which gets 400 `invalid_request`. For physical PostgreSQL the check is about a replication-only user, for the other types about a read-only user. A SQLite or Files database has no users, so its check connects nowhere and answers that a limited user is not advisable, with no privileges. A server that cannot be reached gets 400 `database_connection_failed`.
+// Checks for permissions beyond those needed for backups. Physical PostgreSQL needs replication access. Other engines use read-only access. SQLite and Files skip this check.
 //
 // Takes any type of body and a specified content type.
 //
@@ -10703,9 +11133,9 @@ func (c *Client) CheckLimitedUserWithBody(ctx context.Context, contentType strin
 	return c.Client.Do(req)
 }
 
-// CheckLimitedUser Check whether the connecting user may do more than a backup needs
+// CheckLimitedUser Check database user privileges
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in the workspace, for the reason `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at another resource address, which gets 400 `invalid_request`. For physical PostgreSQL the check is about a replication-only user, for the other types about a read-only user. A SQLite or Files database has no users, so its check connects nowhere and answers that a limited user is not advisable, with no privileges. A server that cannot be reached gets 400 `database_connection_failed`.
+// Checks for permissions beyond those needed for backups. Physical PostgreSQL needs replication access. Other engines use read-only access. SQLite and Files skip this check.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -10722,9 +11152,9 @@ func (c *Client) CheckLimitedUser(ctx context.Context, body CheckLimitedUserJSON
 	return c.Client.Do(req)
 }
 
-// CreateLimitedUserWithBody Create a limited user on the database's server
+// CreateLimitedUserWithBody Create a backup user
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in the workspace, for the reason `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at another resource address, which gets 400 `invalid_request`. Creates a read-only user, or for physical PostgreSQL a replication-only user, with a generated name and password. The password is returned only in this answer; the database itself is not changed. A SQLite or Files database has no users and gets 400 `invalid_request` without a connection.
+// Creates a replication-only user on physical PostgreSQL or a read-only user on other supported servers. SQLite and Files have no database users. Saved connection settings stay unchanged.
 //
 // Takes any type of body and a specified content type.
 //
@@ -10741,9 +11171,9 @@ func (c *Client) CreateLimitedUserWithBody(ctx context.Context, contentType stri
 	return c.Client.Do(req)
 }
 
-// CreateLimitedUser Create a limited user on the database's server
+// CreateLimitedUser Create a backup user
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in the workspace, for the reason `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at another resource address, which gets 400 `invalid_request`. Creates a read-only user, or for physical PostgreSQL a replication-only user, with a generated name and password. The password is returned only in this answer; the database itself is not changed. A SQLite or Files database has no users and gets 400 `invalid_request` without a connection.
+// Creates a replication-only user on physical PostgreSQL or a read-only user on other supported servers. SQLite and Files have no database users. Saved connection settings stay unchanged.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -10760,9 +11190,9 @@ func (c *Client) CreateLimitedUser(ctx context.Context, body CreateLimitedUserJS
 	return c.Client.Do(req)
 }
 
-// ListLogicalBackups List the logical backups of a database
+// ListLogicalBackups List logical backups
 //
-// Ordered newest first by creation time, then by ID. `status` and `createdBefore` filter the list. A user who is not a member of the database's workspace gets 404 `not_found`. A cursor this list did not issue gets 400 `invalid_request`. `totalUsageMb` sums the recorded stored sizes of every retained completed backup of the database independently of filters and pages, without contacting its source or storage provider.
+// Newest first by creation time and ID. `totalUsageMb` includes all retained completed backups, regardless of filters or pagination.
 //
 // Corresponds with GET /logical-backups (the `ListLogicalBackups` operationId).
 func (c *Client) ListLogicalBackups(ctx context.Context, params *ListLogicalBackupsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -10777,9 +11207,9 @@ func (c *Client) ListLogicalBackups(ctx context.Context, params *ListLogicalBack
 	return c.Client.Do(req)
 }
 
-// StartLogicalBackupWithBody Start a backup of a database
+// StartLogicalBackupWithBody Start a logical backup
 //
-// Needs the role `WORKSPACE_VIEWER` or higher. Answers at once with the backup in `IN_PROGRESS`; `getLogicalBackup` follows it. A backup of the database that is already running gets 409 `already_running`. A database whose config names no storage, or a physical PostgreSQL database, gets 400 `invalid_request`.
+// Manual backups work even when scheduling is off. Requires `WORKSPACE_VIEWER` or higher and at least one storage. A running backup blocks another start (`409 already_running`).
 //
 // Takes any type of body and a specified content type.
 //
@@ -10796,9 +11226,9 @@ func (c *Client) StartLogicalBackupWithBody(ctx context.Context, contentType str
 	return c.Client.Do(req)
 }
 
-// StartLogicalBackup Start a backup of a database
+// StartLogicalBackup Start a logical backup
 //
-// Needs the role `WORKSPACE_VIEWER` or higher. Answers at once with the backup in `IN_PROGRESS`; `getLogicalBackup` follows it. A backup of the database that is already running gets 409 `already_running`. A database whose config names no storage, or a physical PostgreSQL database, gets 400 `invalid_request`.
+// Manual backups work even when scheduling is off. Requires `WORKSPACE_VIEWER` or higher and at least one storage. A running backup blocks another start (`409 already_running`).
 //
 // Takes a body of the `application/json` content type.
 //
@@ -10815,9 +11245,15 @@ func (c *Client) StartLogicalBackup(ctx context.Context, body StartLogicalBackup
 	return c.Client.Do(req)
 }
 
-// DeleteLogicalBackup Delete a logical backup and its file
+// DeleteLogicalBackup Delete a logical backup and all copies
 //
-// Needs the role `WORKSPACE_MEMBER` or higher. Removes the backup and requests the deletion of the file of each of its copies in one step, and stops a copy that is being written. A running backup gets 409 `already_running`, and a backup a running restore reads gets 409 `in_use`. If S3 protection prevents deletion or cannot be checked, returns 409 `backup_deletion_blocked`. Each refusal leaves the backup intact.
+// Stops copying and schedules file deletion. Requires `WORKSPACE_MEMBER` or higher.
+//
+// `409` leaves the backup intact:
+//
+// - `already_running`: the backup is still running.
+// - `in_use`: a restore is reading it.
+// - `backup_deletion_blocked`: S3 protection blocks deletion or cannot be checked.
 //
 // Corresponds with DELETE /logical-backups/{backupId} (the `DeleteLogicalBackup` operationId).
 func (c *Client) DeleteLogicalBackup(ctx context.Context, backupId BackupId, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -10834,7 +11270,7 @@ func (c *Client) DeleteLogicalBackup(ctx context.Context, backupId BackupId, req
 
 // GetLogicalBackup Get a logical backup
 //
-// A user who is not a member of the database's workspace gets 404 `not_found`.
+// Check `status` for progress and `copies` for each destination.
 //
 // Corresponds with GET /logical-backups/{backupId} (the `GetLogicalBackup` operationId).
 func (c *Client) GetLogicalBackup(ctx context.Context, backupId BackupId, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -10849,9 +11285,9 @@ func (c *Client) GetLogicalBackup(ctx context.Context, backupId BackupId, reqEdi
 	return c.Client.Do(req)
 }
 
-// CancelLogicalBackup Cancel a running logical backup
+// CancelLogicalBackup Cancel a logical backup
 //
-// Needs the role `WORKSPACE_MEMBER` or higher. Stops the dump tool and every process it started; the backup then shows `CANCELED`. A backup that is no longer running gets 409 `not_running` and stays as it is.
+// Requires `WORKSPACE_MEMBER` or higher. Finished backups return `409 not_running`.
 //
 // Corresponds with POST /logical-backups/{backupId}/cancel (the `CancelLogicalBackup` operationId).
 func (c *Client) CancelLogicalBackup(ctx context.Context, backupId BackupId, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -10866,9 +11302,13 @@ func (c *Client) CancelLogicalBackup(ctx context.Context, backupId BackupId, req
 	return c.Client.Do(req)
 }
 
-// DownloadLogicalBackup Download the file of a logical backup
+// DownloadLogicalBackup Download a logical backup
 //
-// Public, because a browser link cannot carry the session: the single-use `token` from `createDownloadToken` is the credential. Returns the decrypted file. An expired, used, unknown or mismatched token gets 401 `unauthenticated`. While another download or restore stream of the token's user runs, the request gets 409 `already_running` and the token stays usable. Streams the file without HTTP gzip, even when the client accepts gzip, and includes Content-Length equal to the decrypted file's exact byte count in its existing compression format. Encryption overhead in storage is not included in that length. A SQLite backup is also decompressed and downloads as the `.db` file, with Content-Length equal to the size of the database. A Files backup downloads as the `.tar.gz` archive it is stored as. A file its storage no longer holds gets 404 `not_found`.
+// Pass the single-use token from `POST /download-tokens`. No session is required.
+//
+// - `401 unauthenticated`: request a new token for this backup.
+// - `404 not_found`: the file is missing from storage.
+// - `409 already_running`: wait for your transfer to finish. The token stays valid until expiry.
 //
 // Corresponds with GET /logical-backups/{backupId}/file (the `DownloadLogicalBackup` operationId).
 func (c *Client) DownloadLogicalBackup(ctx context.Context, backupId BackupId, params *DownloadLogicalBackupParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -10883,9 +11323,11 @@ func (c *Client) DownloadLogicalBackup(ctx context.Context, backupId BackupId, p
 	return c.Client.Do(req)
 }
 
-// RequestMasterKeyConfirmation Ask root admin's second factor to confirm a master-key export
+// RequestMasterKeyConfirmation Request a master key export code
 //
-// Only root admin requests one, and only an instance that requires two-factor sign-in needs it; without the requirement the answer is 409 `identity_proof_unavailable`. When root admin has a connected authenticator app, no mail is sent and the answer names the `AUTHENTICATOR_APP` method: the export then takes a current app code or an unused recovery code. Otherwise a code is emailed: without a system mail server or a usable address on root admin's account the answer is 409 `identity_proof_unavailable`, and the interface explains how to copy the key from the host. The emailed code is bound to the requesting session, expires after five minutes and confirms only a master-key export. One code a minute.
+// Root admin only. Skip this step if two-factor sign-in is optional. A connected app takes priority over email.
+//
+// Email codes expire in five minutes. Use the same session or token for export. Limit: one code per minute. On `409 identity_proof_unavailable`, check the two-factor policy and email settings.
 //
 // Corresponds with POST /master-key-confirmations (the `RequestMasterKeyConfirmation` operationId).
 func (c *Client) RequestMasterKeyConfirmation(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -10900,9 +11342,11 @@ func (c *Client) RequestMasterKeyConfirmation(ctx context.Context, reqEditors ..
 	return c.Client.Do(req)
 }
 
-// DownloadMasterKey Download the master key once
+// DownloadMasterKey Download the master key
 //
-// Public, because a browser link cannot carry the session: the single-use `token` from `createMasterKeyExport` is the credential. Returns exactly the bytes of the existing master key as an attachment with `Cache-Control: no-store`. An expired, used, unknown or wrong-purpose token gets 401 `unauthenticated`. The download records no acknowledgment; completing the `MASTER_KEY` step with `completeOnboardingStep` does. Returns the key without HTTP gzip, even when the client accepts gzip.
+// Pass the single-use token from `createMasterKeyExport`. No session is required. Invalid or expired tokens return `401 unauthenticated`.
+//
+// After saving the key securely, call `completeOnboardingStep` with `MASTER_KEY`. Downloading alone leaves the step pending.
 //
 // Corresponds with GET /master-key-downloads (the `DownloadMasterKey` operationId).
 func (c *Client) DownloadMasterKey(ctx context.Context, params *DownloadMasterKeyParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -10917,9 +11361,11 @@ func (c *Client) DownloadMasterKey(ctx context.Context, params *DownloadMasterKe
 	return c.Client.Do(req)
 }
 
-// CreateMasterKeyExportWithBody Get a single-use token that downloads the master key
+// CreateMasterKeyExportWithBody Get a master key download token
 //
-// Only root admin exports the key. When the instance does not require two-factor sign-in, root admin's session is enough and `code` is ignored. When it does, the request carries the emailed `code` from `requestMasterKeyConfirmation`, or a current app code or an unused recovery code when root admin has a connected authenticator app; a missing, wrong, expired, used or wrong-purpose code gets 400 `identity_proof_invalid`, and wrong app or recovery codes count toward the limit of ten an hour, beyond which the answer is 429 `too_many_wrong_codes`. The token is returned only here, downloads the key once and expires after 60 seconds. This is the one operation chain that lets a stored secret leave the server: `downloadMasterKey` returns exactly the existing master key as an attachment, and no JSON response ever carries it. The audit log records the export without the code, the token or the key.
+// Root admin only. Use `downloadMasterKey` within 60 seconds. Only the download returns the key itself.
+//
+// A bad code returns `400 identity_proof_invalid`. Ten wrong app or recovery codes in an hour trigger `429 too_many_wrong_codes`.
 //
 // Takes any type of body and a specified content type.
 //
@@ -10936,9 +11382,11 @@ func (c *Client) CreateMasterKeyExportWithBody(ctx context.Context, contentType 
 	return c.Client.Do(req)
 }
 
-// CreateMasterKeyExport Get a single-use token that downloads the master key
+// CreateMasterKeyExport Get a master key download token
 //
-// Only root admin exports the key. When the instance does not require two-factor sign-in, root admin's session is enough and `code` is ignored. When it does, the request carries the emailed `code` from `requestMasterKeyConfirmation`, or a current app code or an unused recovery code when root admin has a connected authenticator app; a missing, wrong, expired, used or wrong-purpose code gets 400 `identity_proof_invalid`, and wrong app or recovery codes count toward the limit of ten an hour, beyond which the answer is 429 `too_many_wrong_codes`. The token is returned only here, downloads the key once and expires after 60 seconds. This is the one operation chain that lets a stored secret leave the server: `downloadMasterKey` returns exactly the existing master key as an attachment, and no JSON response ever carries it. The audit log records the export without the code, the token or the key.
+// Root admin only. Use `downloadMasterKey` within 60 seconds. Only the download returns the key itself.
+//
+// A bad code returns `400 identity_proof_invalid`. Ten wrong app or recovery codes in an hour trigger `429 too_many_wrong_codes`.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -10955,9 +11403,9 @@ func (c *Client) CreateMasterKeyExport(ctx context.Context, body CreateMasterKey
 	return c.Client.Do(req)
 }
 
-// TestNotifierSettingsWithBody Send a test message with settings that are not saved
+// TestNotifierSettingsWithBody Test unsaved notifier settings
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in the workspace, because a test sends to wherever the request points. With `notifierId`, a secret the request leaves out is taken from that notifier, which must belong to the same workspace, or the answer is 404 `not_found`. With another resource address than the notifier's, a secret the settings use must be sent again or the answer is 400 `invalid_request`, as in `updateNotifier`. Nothing leaves the backend on a refusal. Nothing is saved, the notifier's `lastSendError` included.
+// Sends a real message without saving settings or updating `lastSendError`. Requires `WORKSPACE_MEMBER` or higher.
 //
 // Takes any type of body and a specified content type.
 //
@@ -10974,9 +11422,9 @@ func (c *Client) TestNotifierSettingsWithBody(ctx context.Context, contentType s
 	return c.Client.Do(req)
 }
 
-// TestNotifierSettings Send a test message with settings that are not saved
+// TestNotifierSettings Test unsaved notifier settings
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in the workspace, because a test sends to wherever the request points. With `notifierId`, a secret the request leaves out is taken from that notifier, which must belong to the same workspace, or the answer is 404 `not_found`. With another resource address than the notifier's, a secret the settings use must be sent again or the answer is 400 `invalid_request`, as in `updateNotifier`. Nothing leaves the backend on a refusal. Nothing is saved, the notifier's `lastSendError` included.
+// Sends a real message without saving settings or updating `lastSendError`. Requires `WORKSPACE_MEMBER` or higher.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -10993,9 +11441,9 @@ func (c *Client) TestNotifierSettings(ctx context.Context, body TestNotifierSett
 	return c.Client.Do(req)
 }
 
-// ListNotifiers List the notifiers of a workspace
+// ListNotifiers List workspace notifiers
 //
-// Ordered by name, then by ID. A user who is not a member of the workspace gets 404 `not_found`. Secrets are never returned.
+// Sorted by name, then ID. Responses omit secrets.
 //
 // Corresponds with GET /notifiers (the `ListNotifiers` operationId).
 func (c *Client) ListNotifiers(ctx context.Context, params *ListNotifiersParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -11010,9 +11458,9 @@ func (c *Client) ListNotifiers(ctx context.Context, params *ListNotifiersParams,
 	return c.Client.Do(req)
 }
 
-// CreateNotifierWithBody Create a notifier in a workspace
+// CreateNotifierWithBody Create a notifier
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in the workspace. The type in `settings` is fixed once the notifier exists. Settings the provider refuses get 400 `invalid_request` with the field in `errors`.
+// Requires `WORKSPACE_MEMBER` or higher. Choose `settings.type` carefully. You cannot change it later.
 //
 // Takes any type of body and a specified content type.
 //
@@ -11029,9 +11477,9 @@ func (c *Client) CreateNotifierWithBody(ctx context.Context, contentType string,
 	return c.Client.Do(req)
 }
 
-// CreateNotifier Create a notifier in a workspace
+// CreateNotifier Create a notifier
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in the workspace. The type in `settings` is fixed once the notifier exists. Settings the provider refuses get 400 `invalid_request` with the field in `errors`.
+// Requires `WORKSPACE_MEMBER` or higher. Choose `settings.type` carefully. You cannot change it later.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -11050,7 +11498,7 @@ func (c *Client) CreateNotifier(ctx context.Context, body CreateNotifierJSONRequ
 
 // DeleteNotifier Delete a notifier
 //
-// Needs the role `WORKSPACE_MEMBER` or higher. A notifier that a database uses gets 409 `in_use`, and nothing is deleted.
+// Requires `WORKSPACE_MEMBER` or higher. On `409 in_use`, detach the notifier from all databases first.
 //
 // Corresponds with DELETE /notifiers/{notifierId} (the `DeleteNotifier` operationId).
 func (c *Client) DeleteNotifier(ctx context.Context, notifierId NotifierId, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -11065,9 +11513,9 @@ func (c *Client) DeleteNotifier(ctx context.Context, notifierId NotifierId, reqE
 	return c.Client.Do(req)
 }
 
-// GetNotifier Get a notifier without its secrets
+// GetNotifier Get notifier settings
 //
-// A user who is not a member of the notifier's workspace gets 404 `not_found`, as for a notifier that does not exist.
+// Returns the saved configuration without secrets. For delivery failures, check `lastSendError`.
 //
 // Corresponds with GET /notifiers/{notifierId} (the `GetNotifier` operationId).
 func (c *Client) GetNotifier(ctx context.Context, notifierId NotifierId, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -11082,9 +11530,11 @@ func (c *Client) GetNotifier(ctx context.Context, notifierId NotifierId, reqEdit
 	return c.Client.Do(req)
 }
 
-// UpdateNotifierWithBody Replace the name and the settings of a notifier
+// UpdateNotifierWithBody Update a notifier
 //
-// Needs the role `WORKSPACE_MEMBER` or higher. A secret the request leaves out keeps its stored value, and a webhook header sent without a value keeps the stored value of the header with the same name, while the notifier's resource address stays the stored one: the SMTP host and port, the Telegram Bot API URL and proxy, the Mattermost server URL or the webhook URL. With another resource address, a secret the settings use must be sent again or the answer is 400 `invalid_request` with a field error, and a secret they no longer use is removed. Settings of another type than the notifier's get 400 `invalid_request`, because the type is fixed when the notifier is created.
+// Requires `WORKSPACE_MEMBER` or higher. Keep the same type. Omit secrets to reuse them at the same address.
+//
+// Resend credentials when changing the SMTP host or port, Mattermost server URL or webhook URL. Changing the address removes unused secrets. See `TelegramNotifierSettings` for proxy changes.
 //
 // Takes any type of body and a specified content type.
 //
@@ -11101,9 +11551,11 @@ func (c *Client) UpdateNotifierWithBody(ctx context.Context, notifierId Notifier
 	return c.Client.Do(req)
 }
 
-// UpdateNotifier Replace the name and the settings of a notifier
+// UpdateNotifier Update a notifier
 //
-// Needs the role `WORKSPACE_MEMBER` or higher. A secret the request leaves out keeps its stored value, and a webhook header sent without a value keeps the stored value of the header with the same name, while the notifier's resource address stays the stored one: the SMTP host and port, the Telegram Bot API URL and proxy, the Mattermost server URL or the webhook URL. With another resource address, a secret the settings use must be sent again or the answer is 400 `invalid_request` with a field error, and a secret they no longer use is removed. Settings of another type than the notifier's get 400 `invalid_request`, because the type is fixed when the notifier is created.
+// Requires `WORKSPACE_MEMBER` or higher. Keep the same type. Omit secrets to reuse them at the same address.
+//
+// Resend credentials when changing the SMTP host or port, Mattermost server URL or webhook URL. Changing the address removes unused secrets. See `TelegramNotifierSettings` for proxy changes.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -11120,9 +11572,9 @@ func (c *Client) UpdateNotifier(ctx context.Context, notifierId NotifierId, body
 	return c.Client.Do(req)
 }
 
-// TestNotifier Send a test message through a saved notifier
+// TestNotifier Test a saved notifier
 //
-// Any member of the workspace may test, a viewer included. A message the channel refuses is still a 200 that reports the channel's error, and the outcome becomes the notifier's `lastSendError`.
+// Viewers can send a test message. The result updates `lastSendError`.
 //
 // Corresponds with POST /notifiers/{notifierId}/test (the `TestNotifier` operationId).
 func (c *Client) TestNotifier(ctx context.Context, notifierId NotifierId, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -11137,9 +11589,9 @@ func (c *Client) TestNotifier(ctx context.Context, notifierId NotifierId, reqEdi
 	return c.Client.Do(req)
 }
 
-// TransferNotifierWithBody Move a notifier to another workspace
+// TransferNotifierWithBody Move a notifier
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces. While a database outside the target workspace uses the notifier, the answer is 409 `in_use`, and the notifier stays.
+// Requires `WORKSPACE_MEMBER` or higher in both workspaces. On `409 in_use`, detach the notifier from databases outside the destination workspace.
 //
 // Takes any type of body and a specified content type.
 //
@@ -11156,9 +11608,9 @@ func (c *Client) TransferNotifierWithBody(ctx context.Context, notifierId Notifi
 	return c.Client.Do(req)
 }
 
-// TransferNotifier Move a notifier to another workspace
+// TransferNotifier Move a notifier
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces. While a database outside the target workspace uses the notifier, the answer is 409 `in_use`, and the notifier stays.
+// Requires `WORKSPACE_MEMBER` or higher in both workspaces. On `409 in_use`, detach the notifier from databases outside the destination workspace.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -11175,9 +11627,11 @@ func (c *Client) TransferNotifier(ctx context.Context, notifierId NotifierId, bo
 	return c.Client.Do(req)
 }
 
-// CompleteOnboardingStepWithBody Record that root admin completed an onboarding step
+// CompleteOnboardingStepWithBody Complete an onboarding step
 //
-// Only root admin completes steps, and only in the order `pendingOnboardingSteps` of the backup status lists them: a step with an earlier step still pending gets 409 `onboarding_step_out_of_order` and changes nothing. Completing a completed step succeeds without a change. Completing `MASTER_KEY` records the current master key as saved outside the server, so it stays completed only while that key is current. Every other step stays completed for the installation. Exporting or downloading the key alone never completes `MASTER_KEY`.
+// Root admin only. Follow `pendingOnboardingSteps` in order (`409 onboarding_step_out_of_order`). Repeating a completed step is safe.
+//
+// Complete `MASTER_KEY` only after saving the current key outside the server. A new key requires a new acknowledgment.
 //
 // Takes any type of body and a specified content type.
 //
@@ -11194,9 +11648,11 @@ func (c *Client) CompleteOnboardingStepWithBody(ctx context.Context, onboardingS
 	return c.Client.Do(req)
 }
 
-// CompleteOnboardingStep Record that root admin completed an onboarding step
+// CompleteOnboardingStep Complete an onboarding step
 //
-// Only root admin completes steps, and only in the order `pendingOnboardingSteps` of the backup status lists them: a step with an earlier step still pending gets 409 `onboarding_step_out_of_order` and changes nothing. Completing a completed step succeeds without a change. Completing `MASTER_KEY` records the current master key as saved outside the server, so it stays completed only while that key is current. Every other step stays completed for the installation. Exporting or downloading the key alone never completes `MASTER_KEY`.
+// Root admin only. Follow `pendingOnboardingSteps` in order (`409 onboarding_step_out_of_order`). Repeating a completed step is safe.
+//
+// Complete `MASTER_KEY` only after saving the current key outside the server. A new key requires a new acknowledgment.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -11213,9 +11669,9 @@ func (c *Client) CompleteOnboardingStep(ctx context.Context, onboardingStep Onbo
 	return c.Client.Do(req)
 }
 
-// CompletePasswordResetWithBody Replace the password with a mailed reset code
+// CompletePasswordResetWithBody Reset your password
 //
-// Public, because the caller cannot sign in. Only the newest code of a user works, and it accepts five attempts. A wrong, used, expired, exhausted or older code and an address without an active user all get 400 `invalid_reset_code`. Every session issued before the reset stops working.
+// Use the latest emailed code. You have five attempts. Invalid or expired codes return `400 invalid_reset_code`. A successful reset ends all existing sessions.
 //
 // Takes any type of body and a specified content type.
 //
@@ -11232,9 +11688,9 @@ func (c *Client) CompletePasswordResetWithBody(ctx context.Context, contentType 
 	return c.Client.Do(req)
 }
 
-// CompletePasswordReset Replace the password with a mailed reset code
+// CompletePasswordReset Reset your password
 //
-// Public, because the caller cannot sign in. Only the newest code of a user works, and it accepts five attempts. A wrong, used, expired, exhausted or older code and an address without an active user all get 400 `invalid_reset_code`. Every session issued before the reset stops working.
+// Use the latest emailed code. You have five attempts. Invalid or expired codes return `400 invalid_reset_code`. A successful reset ends all existing sessions.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -11251,9 +11707,9 @@ func (c *Client) CompletePasswordReset(ctx context.Context, body CompletePasswor
 	return c.Client.Do(req)
 }
 
-// RequestPasswordResetWithBody Mail a password reset code
+// RequestPasswordResetWithBody Request a password reset code
 //
-// Public, because the caller cannot sign in. The answer is the same for an active user, a user who is not active and an address without a user; only an active user gets a code, valid for an hour. Three requests an hour per address, whether a user holds it or not.
+// Only active accounts receive email. The response is the same for every address. Codes expire in one hour. Limit: three requests per address per hour.
 //
 // Takes any type of body and a specified content type.
 //
@@ -11270,9 +11726,9 @@ func (c *Client) RequestPasswordResetWithBody(ctx context.Context, contentType s
 	return c.Client.Do(req)
 }
 
-// RequestPasswordReset Mail a password reset code
+// RequestPasswordReset Request a password reset code
 //
-// Public, because the caller cannot sign in. The answer is the same for an active user, a user who is not active and an address without a user; only an active user gets a code, valid for an hour. Three requests an hour per address, whether a user holds it or not.
+// Only active accounts receive email. The response is the same for every address. Codes expire in one hour. Limit: three requests per address per hour.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -11289,9 +11745,9 @@ func (c *Client) RequestPasswordReset(ctx context.Context, body RequestPasswordR
 	return c.Client.Do(req)
 }
 
-// ConfirmSignInAuthenticatorAppSetupWithBody Complete a pending sign-in by connecting the required authenticator app
+// ConfirmSignInAuthenticatorAppSetupWithBody Finish sign-in with a new authenticator app
 //
-// Public, because it creates the session the caller does not have yet. A code the setup secret generated connects the app, and the answer carries the session and ten recovery codes, returned only here. A wrong code gets 400 `sign_in_code_incorrect` and counts only toward the pending sign-in's five. A pending sign-in that expired thirty minutes after the password step, was destroyed by wrong codes, was replaced by a later password step or waits for something else answers 410 `pending_sign_in_not_usable`. Ten attempts a minute per pending sign-in.
+// Send a code from the new app within 30 minutes. Five wrong codes or a new password sign-in invalidate setup. On `410 pending_sign_in_not_usable`, start again. Limit: ten attempts per minute.
 //
 // Takes any type of body and a specified content type.
 //
@@ -11308,9 +11764,9 @@ func (c *Client) ConfirmSignInAuthenticatorAppSetupWithBody(ctx context.Context,
 	return c.Client.Do(req)
 }
 
-// ConfirmSignInAuthenticatorAppSetup Complete a pending sign-in by connecting the required authenticator app
+// ConfirmSignInAuthenticatorAppSetup Finish sign-in with a new authenticator app
 //
-// Public, because it creates the session the caller does not have yet. A code the setup secret generated connects the app, and the answer carries the session and ten recovery codes, returned only here. A wrong code gets 400 `sign_in_code_incorrect` and counts only toward the pending sign-in's five. A pending sign-in that expired thirty minutes after the password step, was destroyed by wrong codes, was replaced by a later password step or waits for something else answers 410 `pending_sign_in_not_usable`. Ten attempts a minute per pending sign-in.
+// Send a code from the new app within 30 minutes. Five wrong codes or a new password sign-in invalidate setup. On `410 pending_sign_in_not_usable`, start again. Limit: ten attempts per minute.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -11327,9 +11783,14 @@ func (c *Client) ConfirmSignInAuthenticatorAppSetup(ctx context.Context, pending
 	return c.Client.Do(req)
 }
 
-// ResendSignInCodeWithBody Send a new code that replaces the pending sign-in
+// ResendSignInCodeWithBody Resend the sign-in email
 //
-// Public, because the caller is still signing in. The answer names the new pending sign-in, and the previous code stops working. One resend a minute and five codes an hour per user. A pending sign-in that waits for an authenticator app sends no mail and answers 409 `pending_sign_in_not_resendable`.
+// Use the new pending sign-in ID and code. The previous code expires.
+//
+// - `429 sign_in_code_resent_too_soon`: wait one minute between requests.
+// - `429 too_many_sign_in_codes`: five codes per hour per user.
+// - `409 pending_sign_in_not_resendable`: use your authenticator app.
+// - `503 sign_in_code_not_sent`: email delivery failed.
 //
 // Takes any type of body and a specified content type.
 //
@@ -11346,9 +11807,14 @@ func (c *Client) ResendSignInCodeWithBody(ctx context.Context, pendingSignInId P
 	return c.Client.Do(req)
 }
 
-// ResendSignInCode Send a new code that replaces the pending sign-in
+// ResendSignInCode Resend the sign-in email
 //
-// Public, because the caller is still signing in. The answer names the new pending sign-in, and the previous code stops working. One resend a minute and five codes an hour per user. A pending sign-in that waits for an authenticator app sends no mail and answers 409 `pending_sign_in_not_resendable`.
+// Use the new pending sign-in ID and code. The previous code expires.
+//
+// - `429 sign_in_code_resent_too_soon`: wait one minute between requests.
+// - `429 too_many_sign_in_codes`: five codes per hour per user.
+// - `409 pending_sign_in_not_resendable`: use your authenticator app.
+// - `503 sign_in_code_not_sent`: email delivery failed.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -11365,9 +11831,11 @@ func (c *Client) ResendSignInCode(ctx context.Context, pendingSignInId PendingSi
 	return c.Client.Do(req)
 }
 
-// VerifySignInCodeWithBody Complete a pending sign-in with the emailed code or the authenticator app code
+// VerifySignInCodeWithBody Verify a sign-in code
 //
-// Public, because it creates the session the caller does not have yet. A pending sign-in expires ten minutes after it was created and is destroyed by the fifth wrong code; then it answers 410 `pending_sign_in_not_usable`. Ten attempts a minute per pending sign-in. A pending sign-in that waits for an app code also accepts an unused recovery code; wrong ones count toward the user's limit of ten wrong codes an hour, beyond which the answer is 429 `too_many_wrong_codes` without checking. A pending sign-in that waits for an app setup is completed by `confirmSignInAuthenticatorAppSetup` instead.
+// Submit the emailed code, app code or an unused recovery code for the pending sign-in. For a new app, call `confirmSignInAuthenticatorAppSetup` instead.
+//
+// After ten minutes or five wrong codes, sign in again (`410 pending_sign_in_not_usable`). Limit: ten attempts per minute.
 //
 // Takes any type of body and a specified content type.
 //
@@ -11384,9 +11852,11 @@ func (c *Client) VerifySignInCodeWithBody(ctx context.Context, pendingSignInId P
 	return c.Client.Do(req)
 }
 
-// VerifySignInCode Complete a pending sign-in with the emailed code or the authenticator app code
+// VerifySignInCode Verify a sign-in code
 //
-// Public, because it creates the session the caller does not have yet. A pending sign-in expires ten minutes after it was created and is destroyed by the fifth wrong code; then it answers 410 `pending_sign_in_not_usable`. Ten attempts a minute per pending sign-in. A pending sign-in that waits for an app code also accepts an unused recovery code; wrong ones count toward the user's limit of ten wrong codes an hour, beyond which the answer is 429 `too_many_wrong_codes` without checking. A pending sign-in that waits for an app setup is completed by `confirmSignInAuthenticatorAppSetup` instead.
+// Submit the emailed code, app code or an unused recovery code for the pending sign-in. For a new app, call `confirmSignInAuthenticatorAppSetup` instead.
+//
+// After ten minutes or five wrong codes, sign in again (`410 pending_sign_in_not_usable`). Limit: ten attempts per minute.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -11403,9 +11873,9 @@ func (c *Client) VerifySignInCode(ctx context.Context, pendingSignInId PendingSi
 	return c.Client.Do(req)
 }
 
-// ListPhysicalBackups List the physical backups of a database
+// ListPhysicalBackups List physical backups and WAL ranges
 //
-// Needs WORKSPACE_VIEWER. Ordered newest first by creation time and ID. Includes full backups, incremental backups and WAL ranges. totalUsageMb covers every backup of the database, independently of the page and filters. An outsider gets 404 not_found; a nonphysical database, invalid limit or malformed cursor gets 400 invalid_request.
+// Newest first by creation time and ID. Requires `WORKSPACE_VIEWER` or higher on a physical PostgreSQL database.
 //
 // Corresponds with GET /physical-backups (the `ListPhysicalBackups` operationId).
 func (c *Client) ListPhysicalBackups(ctx context.Context, params *ListPhysicalBackupsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -11420,9 +11890,9 @@ func (c *Client) ListPhysicalBackups(ctx context.Context, params *ListPhysicalBa
 	return c.Client.Do(req)
 }
 
-// StartPhysicalBackupWithBody Request a physical backup
+// StartPhysicalBackupWithBody Queue a physical backup
 //
-// Needs WORKSPACE_MEMBER. Records the request and answers with no body, because the scheduler creates the backup on its next pass, once an earlier backup of the database has ended; the backup then appears in listPhysicalBackups. AUTO chooses an incremental when the backup type supports it and a chain can be extended, otherwise a full backup. An incremental without an extendable chain gets 409 no_extendable_chain. A nonphysical database, a database with backups turned off or a database whose config names no storage gets 400 invalid_request, and nothing is recorded.
+// Requires `WORKSPACE_MEMBER` or higher. If a backup is running, the new one waits.
 //
 // Takes any type of body and a specified content type.
 //
@@ -11439,9 +11909,9 @@ func (c *Client) StartPhysicalBackupWithBody(ctx context.Context, contentType st
 	return c.Client.Do(req)
 }
 
-// StartPhysicalBackup Request a physical backup
+// StartPhysicalBackup Queue a physical backup
 //
-// Needs WORKSPACE_MEMBER. Records the request and answers with no body, because the scheduler creates the backup on its next pass, once an earlier backup of the database has ended; the backup then appears in listPhysicalBackups. AUTO chooses an incremental when the backup type supports it and a chain can be extended, otherwise a full backup. An incremental without an extendable chain gets 409 no_extendable_chain. A nonphysical database, a database with backups turned off or a database whose config names no storage gets 400 invalid_request, and nothing is recorded.
+// Requires `WORKSPACE_MEMBER` or higher. If a backup is running, the new one waits.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -11458,9 +11928,11 @@ func (c *Client) StartPhysicalBackup(ctx context.Context, body StartPhysicalBack
 	return c.Client.Do(req)
 }
 
-// DeletePhysicalBackup Delete a physical backup and its descendants
+// DeletePhysicalBackup Delete a physical backup and dependent incrementals
 //
-// Needs WORKSPACE_MEMBER. Stops a running backup after removal. Returns 409 backup_deletion_blocked if S3 protection prevents deletion or cannot be checked. A full backup removes its incremental chain; an incremental removes its descendants. A WAL segment ID gets 404 not_found and deletes nothing.
+// **Deletes all dependent incrementals.** Removing a full backup deletes its entire chain. A running backup stops after removal.
+//
+// Requires `WORKSPACE_MEMBER` or higher. WAL segment IDs return `404 not_found`. If S3 protection blocks deletion or cannot be checked, you get `409 backup_deletion_blocked`.
 //
 // Corresponds with DELETE /physical-backups/{backupId} (the `DeletePhysicalBackup` operationId).
 func (c *Client) DeletePhysicalBackup(ctx context.Context, backupId PhysicalBackupId, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -11475,9 +11947,9 @@ func (c *Client) DeletePhysicalBackup(ctx context.Context, backupId PhysicalBack
 	return c.Client.Do(req)
 }
 
-// CancelPhysicalBackup Cancel a running physical backup
+// CancelPhysicalBackup Cancel a physical backup
 //
-// Needs WORKSPACE_MEMBER. Records the backup as CANCELED and answers with it in that final status, as listPhysicalBackups shows it; its process stops afterwards. A finished backup gets 409 not_running.
+// Requires `WORKSPACE_MEMBER` or higher. Finished backups return `409 not_running`.
 //
 // Corresponds with POST /physical-backups/{backupId}/cancel (the `CancelPhysicalBackup` operationId).
 func (c *Client) CancelPhysicalBackup(ctx context.Context, backupId PhysicalBackupId, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -11494,7 +11966,7 @@ func (c *Client) CancelPhysicalBackup(ctx context.Context, backupId PhysicalBack
 
 // GetRecoveryScript Get the physical recovery script
 //
-// Public because this static script contains no instance address or credentials. Takes a restore set URL or path and an output directory as arguments.
+// Public script. Pass a restore set URL or file path followed by an output directory.
 //
 // Corresponds with GET /physical-recovery-scripts (the `GetRecoveryScript` operationId).
 func (c *Client) GetRecoveryScript(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -11511,7 +11983,9 @@ func (c *Client) GetRecoveryScript(ctx context.Context, reqEditors ...RequestEdi
 
 // DownloadPhysicalRestoreSet Download a physical restore set
 //
-// Public because the single-use restore token is the credential; a browser link cannot carry a session. Consumes the token before acquiring the user stream. Unknown, expired and used tokens get 401 unauthenticated. A running user stream gets 409 already_running and spends the token. The restore set and its required timeline history are checked again before streaming. A restore set that can no longer be built gets the same problem as at token issue. Streams the archive without HTTP gzip, even when the client accepts gzip. The complete archive length is not required in advance; Content-Length may be absent.
+// Pass the token from `POST /physical-restore-tokens`. No session is required. Invalid, expired or used tokens return `401 unauthenticated`.
+//
+// **Even `409 already_running` spends the token.** Wait for the other transfer to finish, then request a new token.
 //
 // Corresponds with GET /physical-restore-sets (the `DownloadPhysicalRestoreSet` operationId).
 func (c *Client) DownloadPhysicalRestoreSet(ctx context.Context, params *DownloadPhysicalRestoreSetParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -11526,9 +12000,15 @@ func (c *Client) DownloadPhysicalRestoreSet(ctx context.Context, params *Downloa
 	return c.Client.Do(req)
 }
 
-// CreatePhysicalRestoreTokenWithBody Issue a token for one physical restore set
+// CreatePhysicalRestoreTokenWithBody Get a physical restore token
 //
-// Needs WORKSPACE_VIEWER. The token expires in 15 minutes. A database without a completed full backup or an unrestorable backup gets 409 no_restorable_backup. An unreachable target time gets 409 target_time_unreachable, with the latest restorable LSN in the detail for a WAL gap. Archive WAL replay on a timeline above 1 requires its published history in the selected storage. Without that history, latest recovery stops at the newest included completed backup and later target times get 409 target_time_unreachable. Explicit backup recovery does not require separate history. A running download or restore stream gets 409 already_running. A nonphysical database gets 400 invalid_request.
+// Requires `WORKSPACE_VIEWER` or higher on a physical PostgreSQL database.
+//
+// For `409`, check `code`:
+//
+// - `no_restorable_backup`: choose another backup or wait for a full backup.
+// - `target_time_unreachable`: choose an earlier time. For a WAL gap, `detail` gives the last reachable LSN.
+// - `already_running`: wait for your download or restore to finish.
 //
 // Takes any type of body and a specified content type.
 //
@@ -11545,9 +12025,15 @@ func (c *Client) CreatePhysicalRestoreTokenWithBody(ctx context.Context, content
 	return c.Client.Do(req)
 }
 
-// CreatePhysicalRestoreToken Issue a token for one physical restore set
+// CreatePhysicalRestoreToken Get a physical restore token
 //
-// Needs WORKSPACE_VIEWER. The token expires in 15 minutes. A database without a completed full backup or an unrestorable backup gets 409 no_restorable_backup. An unreachable target time gets 409 target_time_unreachable, with the latest restorable LSN in the detail for a WAL gap. Archive WAL replay on a timeline above 1 requires its published history in the selected storage. Without that history, latest recovery stops at the newest included completed backup and later target times get 409 target_time_unreachable. Explicit backup recovery does not require separate history. A running download or restore stream gets 409 already_running. A nonphysical database gets 400 invalid_request.
+// Requires `WORKSPACE_VIEWER` or higher on a physical PostgreSQL database.
+//
+// For `409`, check `code`:
+//
+// - `no_restorable_backup`: choose another backup or wait for a full backup.
+// - `target_time_unreachable`: choose an earlier time. For a WAL gap, `detail` gives the last reachable LSN.
+// - `already_running`: wait for your download or restore to finish.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -11564,9 +12050,9 @@ func (c *Client) CreatePhysicalRestoreToken(ctx context.Context, body CreatePhys
 	return c.Client.Do(req)
 }
 
-// ListRestores List the restores of a logical backup
+// ListRestores List restores for a logical backup
 //
-// Ordered newest first by creation time, then by ID. A user who is not a member of the backup's workspace gets 404 `not_found`.
+// Newest first by creation time and ID.
 //
 // Corresponds with GET /restores (the `ListRestores` operationId).
 func (c *Client) ListRestores(ctx context.Context, params *ListRestoresParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -11581,9 +12067,13 @@ func (c *Client) ListRestores(ctx context.Context, params *ListRestoresParams, r
 	return c.Client.Do(req)
 }
 
-// StartRestoreWithBody Restore a logical backup into a target database
+// StartRestoreWithBody Restore a logical backup
 //
-// Needs the role `WORKSPACE_VIEWER` or higher. Connects to the target and detects its version before it answers, then answers at once with the restore in `IN_PROGRESS`; `getRestore` follows it. A backup that is not completed, a backup of a SQLite or Files database, a target of another engine or a target whose version cannot take the backup gets 400 `invalid_request`; a SQLite or Files backup is refused before any connection, because it is restored by downloading it. A target that cannot be reached or refuses the credentials gets 400 `database_connection_failed`. A restore into the same database that is already running gets 409 `already_running`. A PostgreSQL restore that needs the archive as a file and lacks disk space gets 409 `insufficient_disk_space`, whose `detail` names the bytes needed and free. The target's secrets are used only by the running restore and are never stored.
+// Requires `WORKSPACE_VIEWER` or higher. For SQLite or Files, download the backup instead.
+//
+// - `400 database_connection_failed`: check the target address and credentials.
+// - `409 already_running`: another restore is using the target.
+// - `409 insufficient_disk_space`: check `detail` for required and available bytes on PostgreSQL.
 //
 // Takes any type of body and a specified content type.
 //
@@ -11600,9 +12090,13 @@ func (c *Client) StartRestoreWithBody(ctx context.Context, contentType string, b
 	return c.Client.Do(req)
 }
 
-// StartRestore Restore a logical backup into a target database
+// StartRestore Restore a logical backup
 //
-// Needs the role `WORKSPACE_VIEWER` or higher. Connects to the target and detects its version before it answers, then answers at once with the restore in `IN_PROGRESS`; `getRestore` follows it. A backup that is not completed, a backup of a SQLite or Files database, a target of another engine or a target whose version cannot take the backup gets 400 `invalid_request`; a SQLite or Files backup is refused before any connection, because it is restored by downloading it. A target that cannot be reached or refuses the credentials gets 400 `database_connection_failed`. A restore into the same database that is already running gets 409 `already_running`. A PostgreSQL restore that needs the archive as a file and lacks disk space gets 409 `insufficient_disk_space`, whose `detail` names the bytes needed and free. The target's secrets are used only by the running restore and are never stored.
+// Requires `WORKSPACE_VIEWER` or higher. For SQLite or Files, download the backup instead.
+//
+// - `400 database_connection_failed`: check the target address and credentials.
+// - `409 already_running`: another restore is using the target.
+// - `409 insufficient_disk_space`: check `detail` for required and available bytes on PostgreSQL.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -11619,9 +12113,9 @@ func (c *Client) StartRestore(ctx context.Context, body StartRestoreJSONRequestB
 	return c.Client.Do(req)
 }
 
-// GetRestore Get a restore
+// GetRestore Check restore progress
 //
-// Holds no field of the target. A user who is not a member of the backup's workspace gets 404 `not_found`.
+// Poll while `status` is `IN_PROGRESS`. Target connection settings stay private.
 //
 // Corresponds with GET /restores/{restoreId} (the `GetRestore` operationId).
 func (c *Client) GetRestore(ctx context.Context, restoreId RestoreId, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -11636,9 +12130,9 @@ func (c *Client) GetRestore(ctx context.Context, restoreId RestoreId, reqEditors
 	return c.Client.Do(req)
 }
 
-// CancelRestore Cancel a running restore
+// CancelRestore Cancel a restore
 //
-// Needs the role `WORKSPACE_MEMBER` or higher. Stops the restore tool and every process it started, also while the backup is still read from storage; the restore then shows `CANCELED`. A restore that is no longer running gets 409 `not_running` and stays as it is.
+// Requires `WORKSPACE_MEMBER` or higher. You can cancel during download. Finished restores return `409 not_running`.
 //
 // Corresponds with POST /restores/{restoreId}/cancel (the `CancelRestore` operationId).
 func (c *Client) CancelRestore(ctx context.Context, restoreId RestoreId, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -11655,7 +12149,7 @@ func (c *Client) CancelRestore(ctx context.Context, restoreId RestoreId, reqEdit
 
 // SignOutEverywhere Sign out on all devices
 //
-// Ends every session of the signed-in user, the one that sends the request included. Other users' sessions keep working.
+// Ends all your browser sessions, including the current one. Personal API tokens keep working.
 //
 // Corresponds with DELETE /sessions (the `SignOutEverywhere` operationId).
 func (c *Client) SignOutEverywhere(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -11670,9 +12164,9 @@ func (c *Client) SignOutEverywhere(ctx context.Context, reqEditors ...RequestEdi
 	return c.Client.Do(req)
 }
 
-// ListSessions List the active sessions of the signed-in user
+// ListSessions List your active sessions
 //
-// Only the caller's own sessions that have not ended, the most recently used first. `isCurrent` marks the session that sent the request.
+// Most recently used first. `isCurrent` identifies the calling session. With a Bearer token it is false for every device.
 //
 // Corresponds with GET /sessions (the `ListSessions` operationId).
 func (c *Client) ListSessions(ctx context.Context, params *ListSessionsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -11687,9 +12181,16 @@ func (c *Client) ListSessions(ctx context.Context, params *ListSessionsParams, r
 	return c.Client.Do(req)
 }
 
-// SignInWithBody Sign in with an email address and a password
+// SignInWithBody Sign in with a password
 //
-// Public, because it creates the session the caller does not have yet. Refusals answer 401 with `email_not_found`, `password_incorrect` or `password_not_set`. Accounts without a password recommend linked, configured providers through `password_not_set_google`, `password_not_set_github` or `password_not_set_google_github`. A deactivated user gets 403 `user_deactivated` only after the correct password; otherwise its refusal matches an equivalent active account. Human verification and the per-address rate limit run before these refusals. After a correct password the answer names the second factor that follows: a user with a connected authenticator app gets `AUTHENTICATOR_CODE_REQUIRED` and no mail; otherwise the emailed code method mails a code and answers `CODE_REQUIRED`, the authenticator app method starts a new app setup and answers `AUTHENTICATOR_SETUP_REQUIRED` with its secret, returned only here, and without a requirement the session is issued. A refused step sends no code, creates no new pending sign-in and leaves existing pending sign-ins unchanged.
+// Check `outcome` to decide what to do next:
+//
+// - `COMPLETED`: use the session cookie.
+// - `CODE_REQUIRED`: submit the emailed code to `verifySignInCode`.
+// - `AUTHENTICATOR_CODE_REQUIRED`: use an app or recovery code instead.
+// - `AUTHENTICATOR_SETUP_REQUIRED`: save the one-time setup secret and call `confirmSignInAuthenticatorAppSetup`.
+//
+// Disabled accounts return `403 user_deactivated` after a correct password.
 //
 // Takes any type of body and a specified content type.
 //
@@ -11706,9 +12207,16 @@ func (c *Client) SignInWithBody(ctx context.Context, contentType string, body io
 	return c.Client.Do(req)
 }
 
-// SignIn Sign in with an email address and a password
+// SignIn Sign in with a password
 //
-// Public, because it creates the session the caller does not have yet. Refusals answer 401 with `email_not_found`, `password_incorrect` or `password_not_set`. Accounts without a password recommend linked, configured providers through `password_not_set_google`, `password_not_set_github` or `password_not_set_google_github`. A deactivated user gets 403 `user_deactivated` only after the correct password; otherwise its refusal matches an equivalent active account. Human verification and the per-address rate limit run before these refusals. After a correct password the answer names the second factor that follows: a user with a connected authenticator app gets `AUTHENTICATOR_CODE_REQUIRED` and no mail; otherwise the emailed code method mails a code and answers `CODE_REQUIRED`, the authenticator app method starts a new app setup and answers `AUTHENTICATOR_SETUP_REQUIRED` with its secret, returned only here, and without a requirement the session is issued. A refused step sends no code, creates no new pending sign-in and leaves existing pending sign-ins unchanged.
+// Check `outcome` to decide what to do next:
+//
+// - `COMPLETED`: use the session cookie.
+// - `CODE_REQUIRED`: submit the emailed code to `verifySignInCode`.
+// - `AUTHENTICATOR_CODE_REQUIRED`: use an app or recovery code instead.
+// - `AUTHENTICATOR_SETUP_REQUIRED`: save the one-time setup secret and call `confirmSignInAuthenticatorAppSetup`.
+//
+// Disabled accounts return `403 user_deactivated` after a correct password.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -11725,9 +12233,9 @@ func (c *Client) SignIn(ctx context.Context, body SignInJSONRequestBody, reqEdit
 	return c.Client.Do(req)
 }
 
-// GetSignInOptions Get what the sign-in page offers
+// GetSignInOptions Get sign-in options
 //
-// Public, because the sign-in page reads it before anyone signs in. It tells whether the instance has a user yet, so the page offers the registration that claims the instance.
+// Check available sign-in methods before authentication. If no users exist, the first account becomes root admin.
 //
 // Corresponds with GET /sign-in-options (the `GetSignInOptions` operationId).
 func (c *Client) GetSignInOptions(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -11742,9 +12250,9 @@ func (c *Client) GetSignInOptions(ctx context.Context, reqEditors ...RequestEdit
 	return c.Client.Do(req)
 }
 
-// SignOut Sign out of the current session
+// SignOut Sign out of this session
 //
-// Ends the session that sends the request. The user's other sessions keep working.
+// Send the session cookie. A Bearer token alone returns `401 unauthenticated`. Other sessions stay active.
 //
 // Corresponds with POST /sign-outs (the `SignOut` operationId).
 func (c *Client) SignOut(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -11759,9 +12267,9 @@ func (c *Client) SignOut(ctx context.Context, reqEditors ...RequestEditorFn) (*h
 	return c.Client.Do(req)
 }
 
-// CheckSlotWalLimitWithBody Check the slot WAL limit of a physical PostgreSQL source
+// CheckSlotWalLimitWithBody Check the PostgreSQL slot WAL limit
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in the workspace, for the reason `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at another resource address, which gets 400 `invalid_request`. Reads `max_slot_wal_keep_size`, the limit Databasus proposes and whether the connecting user may set it, and changes nothing on the source. Only physical PostgreSQL has the limit; another type gets 400 `invalid_request` without a connection. A server that cannot be reached gets 400 `database_connection_failed`.
+// Reads `max_slot_wal_keep_size` without changing the source. Requires `WORKSPACE_MEMBER` or higher.
 //
 // Takes any type of body and a specified content type.
 //
@@ -11778,9 +12286,9 @@ func (c *Client) CheckSlotWalLimitWithBody(ctx context.Context, contentType stri
 	return c.Client.Do(req)
 }
 
-// CheckSlotWalLimit Check the slot WAL limit of a physical PostgreSQL source
+// CheckSlotWalLimit Check the PostgreSQL slot WAL limit
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in the workspace, for the reason `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at another resource address, which gets 400 `invalid_request`. Reads `max_slot_wal_keep_size`, the limit Databasus proposes and whether the connecting user may set it, and changes nothing on the source. Only physical PostgreSQL has the limit; another type gets 400 `invalid_request` without a connection. A server that cannot be reached gets 400 `database_connection_failed`.
+// Reads `max_slot_wal_keep_size` without changing the source. Requires `WORKSPACE_MEMBER` or higher.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -11797,9 +12305,11 @@ func (c *Client) CheckSlotWalLimit(ctx context.Context, body CheckSlotWalLimitJS
 	return c.Client.Do(req)
 }
 
-// SetSlotWalLimitWithBody Set the proposed slot WAL limit on a physical PostgreSQL source
+// SetSlotWalLimitWithBody Set the PostgreSQL slot WAL limit
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in the workspace and refuses the same requests as `checkSlotWalLimit`. A source that already has a limit keeps it, and the answer carries that limit. Otherwise Databasus sets `max_slot_wal_keep_size` to the proposed limit with the connecting user's rights and reloads the configuration without a restart, and records an audit event. A user who may not set it, a source in recovery, another replication slot that holds more WAL than the proposed limit, or a source that refuses `ALTER SYSTEM` gets 409 `slot_wal_limit_not_settable`, and nothing changes.
+// Keeps an existing limit. Otherwise applies the proposed `max_slot_wal_keep_size` and reloads PostgreSQL without restarting it.
+//
+// On `409 slot_wal_limit_not_settable`, check `ALTER SYSTEM` permissions, recovery mode and WAL retained by other slots.
 //
 // Takes any type of body and a specified content type.
 //
@@ -11816,9 +12326,11 @@ func (c *Client) SetSlotWalLimitWithBody(ctx context.Context, contentType string
 	return c.Client.Do(req)
 }
 
-// SetSlotWalLimit Set the proposed slot WAL limit on a physical PostgreSQL source
+// SetSlotWalLimit Set the PostgreSQL slot WAL limit
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in the workspace and refuses the same requests as `checkSlotWalLimit`. A source that already has a limit keeps it, and the answer carries that limit. Otherwise Databasus sets `max_slot_wal_keep_size` to the proposed limit with the connecting user's rights and reloads the configuration without a restart, and records an audit event. A user who may not set it, a source in recovery, another replication slot that holds more WAL than the proposed limit, or a source that refuses `ALTER SYSTEM` gets 409 `slot_wal_limit_not_settable`, and nothing changes.
+// Keeps an existing limit. Otherwise applies the proposed `max_slot_wal_keep_size` and reloads PostgreSQL without restarting it.
+//
+// On `409 slot_wal_limit_not_settable`, check `ALTER SYSTEM` permissions, recovery mode and WAL retained by other slots.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -11835,9 +12347,9 @@ func (c *Client) SetSlotWalLimit(ctx context.Context, body SetSlotWalLimitJSONRe
 	return c.Client.Do(req)
 }
 
-// TestStorageSettingsWithBody Test the connection with settings that are not saved
+// TestStorageSettingsWithBody Test unsaved storage settings
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in the workspace, because a test connects wherever the request points. With `storageId`, a secret the request leaves out is taken from that storage, which must belong to the same workspace, or the answer is 404 `not_found`; settings of another type or another prefix than that storage's get 400 `invalid_request`. With another resource address than the storage's, a secret the settings use must be sent again or the answer is 400 `invalid_request`, as in `updateStorage`. Nothing leaves the backend on a refusal, and nothing is saved. SFTP uses only credentials selected by `authMethods`, with the same retained-secret fallback and validation as saving.
+// Requires `WORKSPACE_MEMBER` or higher. Nothing is saved. To reuse credentials, supply `storageId` from this workspace and keep the type, prefix and address unchanged.
 //
 // Takes any type of body and a specified content type.
 //
@@ -11854,9 +12366,9 @@ func (c *Client) TestStorageSettingsWithBody(ctx context.Context, contentType st
 	return c.Client.Do(req)
 }
 
-// TestStorageSettings Test the connection with settings that are not saved
+// TestStorageSettings Test unsaved storage settings
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in the workspace, because a test connects wherever the request points. With `storageId`, a secret the request leaves out is taken from that storage, which must belong to the same workspace, or the answer is 404 `not_found`; settings of another type or another prefix than that storage's get 400 `invalid_request`. With another resource address than the storage's, a secret the settings use must be sent again or the answer is 400 `invalid_request`, as in `updateStorage`. Nothing leaves the backend on a refusal, and nothing is saved. SFTP uses only credentials selected by `authMethods`, with the same retained-secret fallback and validation as saving.
+// Requires `WORKSPACE_MEMBER` or higher. Nothing is saved. To reuse credentials, supply `storageId` from this workspace and keep the type, prefix and address unchanged.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -11873,9 +12385,9 @@ func (c *Client) TestStorageSettings(ctx context.Context, body TestStorageSettin
 	return c.Client.Do(req)
 }
 
-// ListStorages List the storages of a workspace
+// ListStorages List workspace storages
 //
-// Ordered by name, then by ID. A user who is not a member of the workspace gets 404 `not_found`. Secrets are never returned.
+// Sorted by name, then ID. Responses omit secrets.
 //
 // Corresponds with GET /storages (the `ListStorages` operationId).
 func (c *Client) ListStorages(ctx context.Context, params *ListStoragesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -11890,9 +12402,9 @@ func (c *Client) ListStorages(ctx context.Context, params *ListStoragesParams, r
 	return c.Client.Do(req)
 }
 
-// CreateStorageWithBody Create a storage in a workspace
+// CreateStorageWithBody Add a storage destination
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in the workspace. The type in `settings` is fixed once the storage exists. Settings the provider refuses get 400 `invalid_request` with the field in `errors`.
+// Requires `WORKSPACE_MEMBER` or higher. The provider type and any S3 or Azure Blob prefix are permanent.
 //
 // Takes any type of body and a specified content type.
 //
@@ -11909,9 +12421,9 @@ func (c *Client) CreateStorageWithBody(ctx context.Context, contentType string, 
 	return c.Client.Do(req)
 }
 
-// CreateStorage Create a storage in a workspace
+// CreateStorage Add a storage destination
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in the workspace. The type in `settings` is fixed once the storage exists. Settings the provider refuses get 400 `invalid_request` with the field in `errors`.
+// Requires `WORKSPACE_MEMBER` or higher. The provider type and any S3 or Azure Blob prefix are permanent.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -11930,7 +12442,13 @@ func (c *Client) CreateStorage(ctx context.Context, body CreateStorageJSONReques
 
 // DeleteStorage Delete a storage
 //
-// Needs the role `WORKSPACE_MEMBER` or higher. Deleting the last Databasus backup destination gets 409 `databasus_backup_in_use`, even when database backups also use it; one of several destinations is deleted like any other storage and leaves the Databasus backup selection and exclusions. Otherwise a storage that a backup config uses or that still holds backups gets 409 `in_use`, even with explicit abandonment. Otherwise pending file cleanup returns 409 `cleanup_pending` unless shouldAbandonCleanup is true. Explicit abandonment atomically removes the storage and its queue, recording a bounded audit snapshot. This request never contacts the provider or deletes its bucket or directory. Outsiders get 404 `not_found`, viewers get 403 `permission_denied`; instance admins retain workspace access.
+// Requires `WORKSPACE_MEMBER` or higher. The bucket or directory stays on the provider.
+//
+// If deletion returns `409`:
+//
+// - `databasus_backup_in_use`: add another instance backup destination.
+// - `in_use`: move backups and remove storage references first.
+// - `cleanup_pending`: wait for cleanup or set `shouldAbandonCleanup=true` and **delete leftover files yourself**.
 //
 // Corresponds with DELETE /storages/{storageId} (the `DeleteStorage` operationId).
 func (c *Client) DeleteStorage(ctx context.Context, storageId StorageId, params *DeleteStorageParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -11945,9 +12463,9 @@ func (c *Client) DeleteStorage(ctx context.Context, storageId StorageId, params 
 	return c.Client.Do(req)
 }
 
-// GetStorage Get a storage without its secrets
+// GetStorage Get storage settings
 //
-// A user who is not a member of the storage's workspace gets 404 `not_found`, as for a storage that does not exist.
+// Returns settings without secrets. For S3, use `probeRevision` to test this exact configuration.
 //
 // Corresponds with GET /storages/{storageId} (the `GetStorage` operationId).
 func (c *Client) GetStorage(ctx context.Context, storageId StorageId, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -11962,9 +12480,15 @@ func (c *Client) GetStorage(ctx context.Context, storageId StorageId, reqEditors
 	return c.Client.Do(req)
 }
 
-// UpdateStorageWithBody Replace the name and the settings of a storage
+// UpdateStorageWithBody Update storage settings
 //
-// Needs the role `WORKSPACE_MEMBER` or higher. A secret the request leaves out keeps its stored value while the storage's resource address stays the stored one: the S3 endpoint, the Azure Blob endpoint and account name, or the host and port of FTP, NAS and SFTP. With another resource address, a secret the settings use must be sent again or the answer is 400 `invalid_request` with a field error, and a secret they no longer use is removed. SFTP retains only secrets selected by `authMethods` and removes excluded credentials. Settings of another type than the storage's, or an S3 or Azure Blob prefix other than the stored one, get 400 `invalid_request`, because both are fixed when the storage is created.
+// Requires `WORKSPACE_MEMBER` or higher. To rename a storage, omit secrets and keep the settings. Keep the provider type and S3 or Azure Blob prefix unchanged.
+//
+// Resend credentials when changing:
+//
+// - S3: endpoint.
+// - Azure Blob: endpoint or account name.
+// - FTP, NAS or SFTP: host or port.
 //
 // Takes any type of body and a specified content type.
 //
@@ -11981,9 +12505,15 @@ func (c *Client) UpdateStorageWithBody(ctx context.Context, storageId StorageId,
 	return c.Client.Do(req)
 }
 
-// UpdateStorage Replace the name and the settings of a storage
+// UpdateStorage Update storage settings
 //
-// Needs the role `WORKSPACE_MEMBER` or higher. A secret the request leaves out keeps its stored value while the storage's resource address stays the stored one: the S3 endpoint, the Azure Blob endpoint and account name, or the host and port of FTP, NAS and SFTP. With another resource address, a secret the settings use must be sent again or the answer is 400 `invalid_request` with a field error, and a secret they no longer use is removed. SFTP retains only secrets selected by `authMethods` and removes excluded credentials. Settings of another type than the storage's, or an S3 or Azure Blob prefix other than the stored one, get 400 `invalid_request`, because both are fixed when the storage is created.
+// Requires `WORKSPACE_MEMBER` or higher. To rename a storage, omit secrets and keep the settings. Keep the provider type and S3 or Azure Blob prefix unchanged.
+//
+// Resend credentials when changing:
+//
+// - S3: endpoint.
+// - Azure Blob: endpoint or account name.
+// - FTP, NAS or SFTP: host or port.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -12000,9 +12530,9 @@ func (c *Client) UpdateStorage(ctx context.Context, storageId StorageId, body Up
 	return c.Client.Do(req)
 }
 
-// GetStorageBackupUsage Get the recorded backup usage of a storage
+// GetStorageBackupUsage Get backup storage usage
 //
-// Needs WORKSPACE_VIEWER. Sums retained completed logical and physical backup stored sizes and committed archived WAL sizes recorded for this storage, counting each WAL segment once. This is catalog usage, not actual provider consumption; unfinished uploads and pending file deletions are excluded. No provider or source database is contacted. An outsider or missing storage gets 404 not_found; insufficient viewing permission gets 403 permission_denied. Existing administrator workspace privileges apply.
+// Requires `WORKSPACE_VIEWER` or higher. Counts completed backups and archived WAL once per segment. Excludes unfinished uploads and files awaiting deletion.
 //
 // Corresponds with GET /storages/{storageId}/backup-usage (the `GetStorageBackupUsage` operationId).
 func (c *Client) GetStorageBackupUsage(ctx context.Context, storageId StorageId, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -12017,9 +12547,9 @@ func (c *Client) GetStorageBackupUsage(ctx context.Context, storageId StorageId,
 	return c.Client.Do(req)
 }
 
-// TestStorage Test the connection of a saved storage
+// TestStorage Test a saved storage
 //
-// Any member of the workspace may test, a viewer included. A connection the storage refuses is still a 200 that reports the storage's error. The test changes nothing in the storage.
+// Viewers can test saved settings. For S3, pass `probeRevision` from `getStorage`. On `409 storage_test_changed`, reload and review the settings before retrying.
 //
 // Corresponds with POST /storages/{storageId}/test (the `TestStorage` operationId).
 func (c *Client) TestStorage(ctx context.Context, storageId StorageId, params *TestStorageParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -12034,9 +12564,9 @@ func (c *Client) TestStorage(ctx context.Context, storageId StorageId, params *T
 	return c.Client.Do(req)
 }
 
-// TransferStorageWithBody Move a storage to another workspace
+// TransferStorageWithBody Move a storage destination
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces. While the backup config of a database outside the target workspace uses the storage, the answer is 409 `in_use`, and the storage stays.
+// Requires `WORKSPACE_MEMBER` or higher in both workspaces. A backup configuration outside the destination workspace still using this storage blocks the move (`409 in_use`).
 //
 // Takes any type of body and a specified content type.
 //
@@ -12053,9 +12583,9 @@ func (c *Client) TransferStorageWithBody(ctx context.Context, storageId StorageI
 	return c.Client.Do(req)
 }
 
-// TransferStorage Move a storage to another workspace
+// TransferStorage Move a storage destination
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces. While the backup config of a database outside the target workspace uses the storage, the answer is 409 `in_use`, and the storage stays.
+// Requires `WORKSPACE_MEMBER` or higher in both workspaces. A backup configuration outside the destination workspace still using this storage blocks the move (`409 in_use`).
 //
 // Takes a body of the `application/json` content type.
 //
@@ -12072,9 +12602,9 @@ func (c *Client) TransferStorage(ctx context.Context, storageId StorageId, body 
 	return c.Client.Do(req)
 }
 
-// GetDiskUsage Get data-volume disk usage
+// GetDiskUsage Check disk usage
 //
-// Available to every signed-in user.
+// Any signed-in user can check the space available on the data volume.
 //
 // Corresponds with GET /system/disk-usages (the `GetDiskUsage` operationId).
 func (c *Client) GetDiskUsage(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -12091,7 +12621,7 @@ func (c *Client) GetDiskUsage(ctx context.Context, reqEditors ...RequestEditorFn
 
 // GetInstanceHealth Get instance health diagnostics
 //
-// Public monitoring of local dependencies and periodic jobs, with wildcard CORS on both statuses.
+// Public health check with wildcard CORS. On `503 instance_unhealthy`, inspect `checks` and `jobs` for failures.
 //
 // Corresponds with GET /system/health (the `GetInstanceHealth` operationId).
 func (c *Client) GetInstanceHealth(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -12108,7 +12638,7 @@ func (c *Client) GetInstanceHealth(ctx context.Context, reqEditors ...RequestEdi
 
 // DownloadVerificationAgent Download the verification agent
 //
-// Public self-update download for installed agents, independent of heartbeat acceptance. Streams the binary without HTTP gzip, even when the client accepts gzip, and includes Content-Length equal to the binary's exact byte count.
+// Installed agents can download updates without signing in. `Content-Length` is the exact binary size. HTTP gzip is disabled.
 //
 // Corresponds with GET /system/verification-agent (the `DownloadVerificationAgent` operationId).
 func (c *Client) DownloadVerificationAgent(ctx context.Context, params *DownloadVerificationAgentParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -12123,9 +12653,9 @@ func (c *Client) DownloadVerificationAgent(ctx context.Context, params *Download
 	return c.Client.Do(req)
 }
 
-// GetVersion Get the version of the running instance
+// GetVersion Get the installed version
 //
-// Public, because installed verification agents call it without a token to decide whether to update themselves. Its path and its body never change.
+// Public endpoint used by verification agents to check for updates.
 //
 // Corresponds with GET /system/version (the `GetVersion` operationId).
 func (c *Client) GetVersion(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -12140,9 +12670,9 @@ func (c *Client) GetVersion(ctx context.Context, reqEditors ...RequestEditorFn) 
 	return c.Client.Do(req)
 }
 
-// SendTestEmail Send a test email to the signed-in administrator
+// SendTestEmail Test email delivery
 //
-// Refused with 409 `email_not_configured` without a mail server and with 409 `admin_email_missing` when the administrator has no valid email address. A message the mail server refuses is still a test that ran: the answer says it was not delivered and carries the mail server's response. Five per administrator in ten minutes.
+// Sends to your admin address. Requires a mail server and a valid admin email. Limit: five tests per admin every ten minutes.
 //
 // Corresponds with POST /test-emails (the `SendTestEmail` operationId).
 func (c *Client) SendTestEmail(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -12157,9 +12687,9 @@ func (c *Client) SendTestEmail(ctx context.Context, reqEditors ...RequestEditorF
 	return c.Client.Do(req)
 }
 
-// ListUsers List the users of the instance
+// ListUsers List users
 //
-// The newest users come first. `query` keeps the users whose email address or name contains it, ignoring case.
+// Instance admins can search by name or email with `query`. Matches ignore case. Newest first.
 //
 // Corresponds with GET /users (the `ListUsers` operationId).
 func (c *Client) ListUsers(ctx context.Context, params *ListUsersParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -12174,9 +12704,11 @@ func (c *Client) ListUsers(ctx context.Context, params *ListUsersParams, reqEdit
 	return c.Client.Do(req)
 }
 
-// SignUpWithBody Sign up and sign in as the new user
+// SignUpWithBody Create an account and sign in
 //
-// Public, because it creates the user and the session the caller does not have yet. The first user of an instance administers it, even when registration is closed. Anyone else needs open registration, which answers 403 `registration_closed` otherwise, or an `invitationToken`. A request with a token is decided only by its invitation: a live one makes the user a member of its workspace with its role, whatever the registration setting, and any other gets 404 `invitation_not_found`.
+// The first account becomes root admin, even when registration is closed.
+//
+// After that, closed registration requires `invitationToken` (`403 registration_closed`). A valid invitation grants its workspace role. An invalid token returns `404 invitation_not_found` even during open registration.
 //
 // Takes any type of body and a specified content type.
 //
@@ -12193,9 +12725,11 @@ func (c *Client) SignUpWithBody(ctx context.Context, contentType string, body io
 	return c.Client.Do(req)
 }
 
-// SignUp Sign up and sign in as the new user
+// SignUp Create an account and sign in
 //
-// Public, because it creates the user and the session the caller does not have yet. The first user of an instance administers it, even when registration is closed. Anyone else needs open registration, which answers 403 `registration_closed` otherwise, or an `invitationToken`. A request with a token is decided only by its invitation: a live one makes the user a member of its workspace with its role, whatever the registration setting, and any other gets 404 `invitation_not_found`.
+// The first account becomes root admin, even when registration is closed.
+//
+// After that, closed registration requires `invitationToken` (`403 registration_closed`). A valid invitation grants its workspace role. An invalid token returns `404 invitation_not_found` even during open registration.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -12214,7 +12748,7 @@ func (c *Client) SignUp(ctx context.Context, body SignUpJSONRequestBody, reqEdit
 
 // GetUser Get a user
 //
-// A user reads their own user; an instance admin reads any user. Anyone else gets 403 `permission_denied`.
+// Use your own ID. Only instance admins can read other accounts.
 //
 // Corresponds with GET /users/{userId} (the `GetUser` operationId).
 func (c *Client) GetUser(ctx context.Context, userId UserId, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -12229,9 +12763,9 @@ func (c *Client) GetUser(ctx context.Context, userId UserId, reqEditors ...Reque
 	return c.Client.Do(req)
 }
 
-// UpdateUserWithBody Replace the name and the email address of the signed-in user
+// UpdateUserWithBody Update your name and email
 //
-// Only the user's own ID is accepted; any other gets 403 `permission_denied`. A new address must be a valid email address that no other user holds, or the answer is 400 `invalid_request` or 409 `email_taken`. The current session survives the change, and the next sign-in uses the new address.
+// Use your own ID. Your session stays active. Sign in with the new email next time. An address already in use returns `409 email_taken`.
 //
 // Takes any type of body and a specified content type.
 //
@@ -12248,9 +12782,9 @@ func (c *Client) UpdateUserWithBody(ctx context.Context, userId UserId, contentT
 	return c.Client.Do(req)
 }
 
-// UpdateUser Replace the name and the email address of the signed-in user
+// UpdateUser Update your name and email
 //
-// Only the user's own ID is accepted; any other gets 403 `permission_denied`. A new address must be a valid email address that no other user holds, or the answer is 400 `invalid_request` or 409 `email_taken`. The current session survives the change, and the next sign-in uses the new address.
+// Use your own ID. Your session stays active. Sign in with the new email next time. An address already in use returns `409 email_taken`.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -12269,7 +12803,7 @@ func (c *Client) UpdateUser(ctx context.Context, userId UserId, body UpdateUserJ
 
 // ActivateUser Activate a user
 //
-// The user signs in again. Only the bootstrap administrator activates an instance admin; anyone else gets 403 `permission_denied`.
+// Instance admins only. The user can sign in again. Existing tokens regain access with current permissions. Only root admin can reactivate an instance admin.
 //
 // Corresponds with POST /users/{userId}/activate (the `ActivateUser` operationId).
 func (c *Client) ActivateUser(ctx context.Context, userId UserId, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -12284,9 +12818,11 @@ func (c *Client) ActivateUser(ctx context.Context, userId UserId, reqEditors ...
 	return c.Client.Do(req)
 }
 
-// StartAuthenticatorAppSetupWithBody Start connecting an authenticator app to the signed-in user
+// StartAuthenticatorAppSetupWithBody Set up an authenticator app
 //
-// Only the user's own ID is accepted; any other gets 403 `permission_denied`. The answer carries a new secret and its `otpauth://` address, returned only here; no later answer returns them. The setup replaces the user's earlier unconfirmed setup and stops being confirmable thirty minutes later or after five wrong codes. A user who already has an app replaces it this way and sends a current app code or an unused recovery code in `code`; a wrong or missing one gets 400 `second_factor_invalid` and counts toward the limit of ten wrong codes an hour, beyond which the answer is 429 `too_many_wrong_codes`. The connected app keeps working until the new one is confirmed.
+// Use your own ID. Starting over invalidates the previous setup. Your current app works until you confirm the replacement.
+//
+// Confirm within 30 minutes and five attempts.
 //
 // Takes any type of body and a specified content type.
 //
@@ -12303,9 +12839,11 @@ func (c *Client) StartAuthenticatorAppSetupWithBody(ctx context.Context, userId 
 	return c.Client.Do(req)
 }
 
-// StartAuthenticatorAppSetup Start connecting an authenticator app to the signed-in user
+// StartAuthenticatorAppSetup Set up an authenticator app
 //
-// Only the user's own ID is accepted; any other gets 403 `permission_denied`. The answer carries a new secret and its `otpauth://` address, returned only here; no later answer returns them. The setup replaces the user's earlier unconfirmed setup and stops being confirmable thirty minutes later or after five wrong codes. A user who already has an app replaces it this way and sends a current app code or an unused recovery code in `code`; a wrong or missing one gets 400 `second_factor_invalid` and counts toward the limit of ten wrong codes an hour, beyond which the answer is 429 `too_many_wrong_codes`. The connected app keeps working until the new one is confirmed.
+// Use your own ID. Starting over invalidates the previous setup. Your current app works until you confirm the replacement.
+//
+// Confirm within 30 minutes and five attempts.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -12322,9 +12860,9 @@ func (c *Client) StartAuthenticatorAppSetup(ctx context.Context, userId UserId, 
 	return c.Client.Do(req)
 }
 
-// ConfirmAuthenticatorAppSetupWithBody Connect the authenticator app with a code it generated
+// ConfirmAuthenticatorAppSetupWithBody Confirm your authenticator app
 //
-// Only the user's own ID is accepted; any other gets 403 `permission_denied`. A code the setup secret generated connects the app, replaces any app connected before together with its recovery codes, and answers ten new recovery codes, returned only here. A wrong code gets 400 `second_factor_invalid` and counts only toward the setup's five. A setup that expired, was replaced or was destroyed by wrong codes gets 410 `authenticator_setup_not_usable`.
+// This replaces your previous app and recovery codes. A wrong code returns `400 second_factor_invalid`. Restart setup on `410 authenticator_setup_not_usable`.
 //
 // Takes any type of body and a specified content type.
 //
@@ -12341,9 +12879,9 @@ func (c *Client) ConfirmAuthenticatorAppSetupWithBody(ctx context.Context, userI
 	return c.Client.Do(req)
 }
 
-// ConfirmAuthenticatorAppSetup Connect the authenticator app with a code it generated
+// ConfirmAuthenticatorAppSetup Confirm your authenticator app
 //
-// Only the user's own ID is accepted; any other gets 403 `permission_denied`. A code the setup secret generated connects the app, replaces any app connected before together with its recovery codes, and answers ten new recovery codes, returned only here. A wrong code gets 400 `second_factor_invalid` and counts only toward the setup's five. A setup that expired, was replaced or was destroyed by wrong codes gets 410 `authenticator_setup_not_usable`.
+// This replaces your previous app and recovery codes. A wrong code returns `400 second_factor_invalid`. Restart setup on `410 authenticator_setup_not_usable`.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -12362,7 +12900,9 @@ func (c *Client) ConfirmAuthenticatorAppSetup(ctx context.Context, userId UserId
 
 // DeactivateUser Deactivate a user
 //
-// Every session of the user stops working, and sign-in answers `user_deactivated`. Deactivating yourself or the bootstrap administrator gets 403 `permission_denied`, and so does deactivating an instance admin for anyone but the bootstrap administrator.
+// Instance admins only. Ends the user's sessions and disables sign-in and personal tokens until reactivation.
+//
+// You cannot deactivate yourself or root admin. Only root admin can deactivate other admins.
 //
 // Corresponds with POST /users/{userId}/deactivate (the `DeactivateUser` operationId).
 func (c *Client) DeactivateUser(ctx context.Context, userId UserId, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -12377,9 +12917,9 @@ func (c *Client) DeactivateUser(ctx context.Context, userId UserId, reqEditors .
 	return c.Client.Do(req)
 }
 
-// DisconnectAuthenticatorAppWithBody Disconnect the signed-in user's authenticator app
+// DisconnectAuthenticatorAppWithBody Disconnect your authenticator app
 //
-// Only the user's own ID is accepted; any other gets 403 `permission_denied`. The request carries a current app code or an unused recovery code; a wrong or missing one gets 400 `second_factor_invalid` and counts toward the limit of ten wrong codes an hour, beyond which the answer is 429 `too_many_wrong_codes`. While the instance requires the authenticator app method the answer is 409 `authenticator_app_required`. The app and its recovery codes are removed, and pending sign-ins that wait for its code stop working.
+// Removes your app and recovery codes and cancels pending app challenges. If the app is mandatory, you get `409 authenticator_app_required`.
 //
 // Takes any type of body and a specified content type.
 //
@@ -12396,9 +12936,9 @@ func (c *Client) DisconnectAuthenticatorAppWithBody(ctx context.Context, userId 
 	return c.Client.Do(req)
 }
 
-// DisconnectAuthenticatorApp Disconnect the signed-in user's authenticator app
+// DisconnectAuthenticatorApp Disconnect your authenticator app
 //
-// Only the user's own ID is accepted; any other gets 403 `permission_denied`. The request carries a current app code or an unused recovery code; a wrong or missing one gets 400 `second_factor_invalid` and counts toward the limit of ten wrong codes an hour, beyond which the answer is 429 `too_many_wrong_codes`. While the instance requires the authenticator app method the answer is 409 `authenticator_app_required`. The app and its recovery codes are removed, and pending sign-ins that wait for its code stop working.
+// Removes your app and recovery codes and cancels pending app challenges. If the app is mandatory, you get `409 authenticator_app_required`.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -12415,9 +12955,9 @@ func (c *Client) DisconnectAuthenticatorApp(ctx context.Context, userId UserId, 
 	return c.Client.Do(req)
 }
 
-// ChangeUserPasswordWithBody Replace the password of the signed-in user
+// ChangeUserPasswordWithBody Change your password
 //
-// Only the user's own ID is accepted; any other gets 403 `permission_denied`. Every session of the user ends, the caller's own included, so the client signs in again with the new password.
+// Use your own ID. This ends **all your sessions**, including the current one. Sign in again with the new password.
 //
 // Takes any type of body and a specified content type.
 //
@@ -12434,9 +12974,9 @@ func (c *Client) ChangeUserPasswordWithBody(ctx context.Context, userId UserId, 
 	return c.Client.Do(req)
 }
 
-// ChangeUserPassword Replace the password of the signed-in user
+// ChangeUserPassword Change your password
 //
-// Only the user's own ID is accepted; any other gets 403 `permission_denied`. Every session of the user ends, the caller's own included, so the client signs in again with the new password.
+// Use your own ID. This ends **all your sessions**, including the current one. Sign in again with the new password.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -12453,9 +12993,9 @@ func (c *Client) ChangeUserPassword(ctx context.Context, userId UserId, body Cha
 	return c.Client.Do(req)
 }
 
-// RegenerateRecoveryCodesWithBody Replace the signed-in user's recovery codes with a new set
+// RegenerateRecoveryCodesWithBody Replace your recovery codes
 //
-// Only the user's own ID is accepted; any other gets 403 `permission_denied`. The request carries a current app code or an unused recovery code; a wrong or missing one, or a user without an app, gets 400 `second_factor_invalid`, and wrong codes count toward the limit of ten an hour, beyond which the answer is 429 `too_many_wrong_codes`. Every earlier recovery code stops working, and the ten new codes are returned only here.
+// All previous recovery codes stop working immediately.
 //
 // Takes any type of body and a specified content type.
 //
@@ -12472,9 +13012,9 @@ func (c *Client) RegenerateRecoveryCodesWithBody(ctx context.Context, userId Use
 	return c.Client.Do(req)
 }
 
-// RegenerateRecoveryCodes Replace the signed-in user's recovery codes with a new set
+// RegenerateRecoveryCodes Replace your recovery codes
 //
-// Only the user's own ID is accepted; any other gets 403 `permission_denied`. The request carries a current app code or an unused recovery code; a wrong or missing one, or a user without an app, gets 400 `second_factor_invalid`, and wrong codes count toward the limit of ten an hour, beyond which the answer is 429 `too_many_wrong_codes`. Every earlier recovery code stops working, and the ten new codes are returned only here.
+// All previous recovery codes stop working immediately.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -12491,9 +13031,11 @@ func (c *Client) RegenerateRecoveryCodes(ctx context.Context, userId UserId, bod
 	return c.Client.Do(req)
 }
 
-// ResetAuthenticatorApp Remove a user's authenticator app and recovery codes
+// ResetAuthenticatorApp Reset another user's authenticator
 //
-// For a user who lost the app. The same rules as deactivation decide who may reset whom: resetting yourself or the bootstrap administrator gets 403 `permission_denied`, and so does resetting an instance admin for anyone but the bootstrap administrator. Pending sign-ins that wait for the app's code stop working; sessions survive. A user without an app is answered unchanged.
+// Instance admins only. Removing the app invalidates recovery codes, cancels pending app challenges and **ends all the user's sessions**. If no app is connected, nothing changes.
+//
+// You cannot reset yourself or root admin. Only root admin can reset other admins.
 //
 // Corresponds with POST /users/{userId}/reset-authenticator-app (the `ResetAuthenticatorApp` operationId).
 func (c *Client) ResetAuthenticatorApp(ctx context.Context, userId UserId, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -12508,9 +13050,9 @@ func (c *Client) ResetAuthenticatorApp(ctx context.Context, userId UserId, reqEd
 	return c.Client.Do(req)
 }
 
-// ChangeUserRoleWithBody Replace the global role of a user
+// ChangeUserRoleWithBody Change an instance role
 //
-// Only the bootstrap administrator grants or revokes the admin role; anyone else gets 403 `permission_denied`. Nobody changes their own role or the role of the bootstrap administrator.
+// Only root admin can grant or revoke admin access. You cannot change your own role or root admin's role.
 //
 // Takes any type of body and a specified content type.
 //
@@ -12527,9 +13069,9 @@ func (c *Client) ChangeUserRoleWithBody(ctx context.Context, userId UserId, cont
 	return c.Client.Do(req)
 }
 
-// ChangeUserRole Replace the global role of a user
+// ChangeUserRole Change an instance role
 //
-// Only the bootstrap administrator grants or revokes the admin role; anyone else gets 403 `permission_denied`. Nobody changes their own role or the role of the bootstrap administrator.
+// Only root admin can grant or revoke admin access. You cannot change your own role or root admin's role.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -12546,9 +13088,9 @@ func (c *Client) ChangeUserRole(ctx context.Context, userId UserId, body ChangeU
 	return c.Client.Do(req)
 }
 
-// GetVerificationAgentCount Read the number of verification agents
+// GetVerificationAgentCount Count verification agents
 //
-// Counts agents that have not been deleted, without exposing their details.
+// Includes all registered agents except those deleted.
 //
 // Corresponds with GET /verification-agent-counts (the `GetVerificationAgentCount` operationId).
 func (c *Client) GetVerificationAgentCount(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -12565,7 +13107,7 @@ func (c *Client) GetVerificationAgentCount(ctx context.Context, reqEditors ...Re
 
 // ListVerificationAgents List verification agents
 //
-// The newest entries come first, ordered by createdAt and id.
+// Instance admins only. Newest first by creation time and ID.
 //
 // Corresponds with GET /verification-agents (the `ListVerificationAgents` operationId).
 func (c *Client) ListVerificationAgents(ctx context.Context, params *ListVerificationAgentsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -12580,9 +13122,9 @@ func (c *Client) ListVerificationAgents(ctx context.Context, params *ListVerific
 	return c.Client.Do(req)
 }
 
-// CreateVerificationAgentWithBody Create a verification agent
+// CreateVerificationAgentWithBody Register a verification agent
 //
-// Issues a token returned only in this response.
+// Instance admins can register an agent. Use the returned token to connect it.
 //
 // Takes any type of body and a specified content type.
 //
@@ -12599,9 +13141,9 @@ func (c *Client) CreateVerificationAgentWithBody(ctx context.Context, contentTyp
 	return c.Client.Do(req)
 }
 
-// CreateVerificationAgent Create a verification agent
+// CreateVerificationAgent Register a verification agent
 //
-// Issues a token returned only in this response.
+// Instance admins can register an agent. Use the returned token to connect it.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -12620,6 +13162,8 @@ func (c *Client) CreateVerificationAgent(ctx context.Context, body CreateVerific
 
 // DeleteVerificationAgent Delete a verification agent
 //
+// Instance admins only. Revokes access. Another agent may take over unfinished checks.
+//
 // Corresponds with DELETE /verification-agents/{agentId} (the `DeleteVerificationAgent` operationId).
 func (c *Client) DeleteVerificationAgent(ctx context.Context, agentId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewDeleteVerificationAgentRequest(c.Server, agentId)
@@ -12635,6 +13179,8 @@ func (c *Client) DeleteVerificationAgent(ctx context.Context, agentId openapi_ty
 
 // RotateVerificationAgentToken Rotate a verification agent token
 //
+// Instance admins only. The old token stops working immediately. Update the agent with the replacement.
+//
 // Corresponds with POST /verification-agents/{agentId}/rotate-token (the `RotateVerificationAgentToken` operationId).
 func (c *Client) RotateVerificationAgentToken(ctx context.Context, agentId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRotateVerificationAgentTokenRequest(c.Server, agentId)
@@ -12648,7 +13194,9 @@ func (c *Client) RotateVerificationAgentToken(ctx context.Context, agentId opena
 	return c.Client.Do(req)
 }
 
-// GetVerificationConfig Read the verification config
+// GetVerificationConfig Get verification settings
+//
+// Check when automatic restore tests run and which outcomes trigger notifications.
 //
 // Corresponds with GET /verification-configs/{databaseId} (the `GetVerificationConfig` operationId).
 func (c *Client) GetVerificationConfig(ctx context.Context, databaseId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -12663,9 +13211,9 @@ func (c *Client) GetVerificationConfig(ctx context.Context, databaseId openapi_t
 	return c.Client.Do(req)
 }
 
-// UpdateVerificationConfigWithBody Save the verification config
+// UpdateVerificationConfigWithBody Update verification settings
 //
-// Replaces the automatic verification settings and notification outcomes.
+// Replaces the automatic verification schedule and notification triggers.
 //
 // Takes any type of body and a specified content type.
 //
@@ -12682,9 +13230,9 @@ func (c *Client) UpdateVerificationConfigWithBody(ctx context.Context, databaseI
 	return c.Client.Do(req)
 }
 
-// UpdateVerificationConfig Save the verification config
+// UpdateVerificationConfig Update verification settings
 //
-// Replaces the automatic verification settings and notification outcomes.
+// Replaces the automatic verification schedule and notification triggers.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -12701,9 +13249,9 @@ func (c *Client) UpdateVerificationConfig(ctx context.Context, databaseId openap
 	return c.Client.Do(req)
 }
 
-// ListVerifications List the verifications of a database
+// ListVerifications List restore checks
 //
-// The newest entries come first, ordered by createdAt and id.
+// Newest first by creation time and ID.
 //
 // Corresponds with GET /verifications (the `ListVerifications` operationId).
 func (c *Client) ListVerifications(ctx context.Context, params *ListVerificationsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -12718,9 +13266,9 @@ func (c *Client) ListVerifications(ctx context.Context, params *ListVerification
 	return c.Client.Do(req)
 }
 
-// StartVerificationWithBody Start a manual backup verification
+// StartVerificationWithBody Queue a restore check
 //
-// Queues a verification of a completed logical backup for an agent to claim. A backup that is not completed gets 409 `backup_not_completed`, and a database that already has a pending or running manual verification gets 409 `already_running`.
+// An incomplete backup returns `409 backup_not_completed`. A manual check already queued or running for this database returns `409 already_running`.
 //
 // Takes any type of body and a specified content type.
 //
@@ -12737,9 +13285,9 @@ func (c *Client) StartVerificationWithBody(ctx context.Context, contentType stri
 	return c.Client.Do(req)
 }
 
-// StartVerification Start a manual backup verification
+// StartVerification Queue a restore check
 //
-// Queues a verification of a completed logical backup for an agent to claim. A backup that is not completed gets 409 `backup_not_completed`, and a database that already has a pending or running manual verification gets 409 `already_running`.
+// An incomplete backup returns `409 backup_not_completed`. A manual check already queued or running for this database returns `409 already_running`.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -12756,7 +13304,9 @@ func (c *Client) StartVerification(ctx context.Context, body StartVerificationJS
 	return c.Client.Do(req)
 }
 
-// GetVerification Read a verification with table counts
+// GetVerification Get a restore check result
+//
+// `COMPLETED` confirms a successful restore check. For `FAILED`, look for `failMessage`.
 //
 // Corresponds with GET /verifications/{verificationId} (the `GetVerification` operationId).
 func (c *Client) GetVerification(ctx context.Context, verificationId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -12771,7 +13321,9 @@ func (c *Client) GetVerification(ctx context.Context, verificationId openapi_typ
 	return c.Client.Do(req)
 }
 
-// CancelVerification Cancel a pending or running verification
+// CancelVerification Cancel a restore check
+//
+// Only pending or running checks can be canceled. Finished checks return `409 not_running`.
 //
 // Corresponds with POST /verifications/{verificationId}/cancel (the `CancelVerification` operationId).
 func (c *Client) CancelVerification(ctx context.Context, verificationId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -12786,9 +13338,9 @@ func (c *Client) CancelVerification(ctx context.Context, verificationId openapi_
 	return c.Client.Do(req)
 }
 
-// GetWalStream Read the current values of a WAL stream
+// GetWalStream Check WAL streaming
 //
-// Needs WORKSPACE_VIEWER. An outsider or missing database gets 404 not_found. A nonphysical database gets 400 invalid_request. Source-side values come from the streamer probes and open no connection to the source.
+// Shows receiver activity and WAL awaiting storage. Requires `WORKSPACE_VIEWER` or higher on a physical PostgreSQL database.
 //
 // Corresponds with GET /wal-streams/{databaseId} (the `GetWalStream` operationId).
 func (c *Client) GetWalStream(ctx context.Context, databaseId DatabaseId, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -12803,9 +13355,9 @@ func (c *Client) GetWalStream(ctx context.Context, databaseId DatabaseId, reqEdi
 	return c.Client.Do(req)
 }
 
-// GetWalStreamStatistics Read the statistics of a WAL stream
+// GetWalStreamStatistics Get WAL statistics and recovery ranges
 //
-// Needs WORKSPACE_VIEWER. An outsider or missing database gets 404 not_found. A nonphysical database gets 400 invalid_request. Source-side values come from the streamer probes and open no connection to the source.
+// Choose a recovery time from `restorableRanges`. Compare destinations with `storageRestorability`. Requires `WORKSPACE_VIEWER` or higher on a physical PostgreSQL database.
 //
 // Corresponds with GET /wal-streams/{databaseId}/statistics (the `GetWalStreamStatistics` operationId).
 func (c *Client) GetWalStreamStatistics(ctx context.Context, databaseId DatabaseId, params *GetWalStreamStatisticsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -12820,9 +13372,9 @@ func (c *Client) GetWalStreamStatistics(ctx context.Context, databaseId Database
 	return c.Client.Do(req)
 }
 
-// CheckWorkspaceInvitationWithBody Check an invitation link before signing up through it
+// CheckWorkspaceInvitationWithBody Check an invitation
 //
-// Public, because the invited person has no account yet. The token goes in the body, so it stays out of the logs of proxies. An invitation that expired, was used or revoked, belongs to a deleted workspace or never existed gets the same 404 `invitation_not_found`.
+// No sign-in required. Invalid, expired, used or revoked links return `404 invitation_not_found`.
 //
 // Takes any type of body and a specified content type.
 //
@@ -12839,9 +13391,9 @@ func (c *Client) CheckWorkspaceInvitationWithBody(ctx context.Context, contentTy
 	return c.Client.Do(req)
 }
 
-// CheckWorkspaceInvitation Check an invitation link before signing up through it
+// CheckWorkspaceInvitation Check an invitation
 //
-// Public, because the invited person has no account yet. The token goes in the body, so it stays out of the logs of proxies. An invitation that expired, was used or revoked, belongs to a deleted workspace or never existed gets the same 404 `invitation_not_found`.
+// No sign-in required. Invalid, expired, used or revoked links return `404 invitation_not_found`.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -12858,9 +13410,9 @@ func (c *Client) CheckWorkspaceInvitation(ctx context.Context, body CheckWorkspa
 	return c.Client.Do(req)
 }
 
-// ListWorkspaceInvitations List the live invitations of a workspace
+// ListWorkspaceInvitations List active invitations
 //
-// Ordered by `createdAt`, the oldest first, then by ID. An expired invitation is never listed. Needs the role `WORKSPACE_ADMIN`; another member gets 403 `permission_denied`, and a user who is not a member gets 404 `not_found`. No invitation carries its link.
+// Requires `WORKSPACE_ADMIN` or higher. Ordered by creation time, oldest first, then ID. Invitation links are only available at creation.
 //
 // Corresponds with GET /workspace-invitations (the `ListWorkspaceInvitations` operationId).
 func (c *Client) ListWorkspaceInvitations(ctx context.Context, params *ListWorkspaceInvitationsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -12875,9 +13427,11 @@ func (c *Client) ListWorkspaceInvitations(ctx context.Context, params *ListWorks
 	return c.Client.Do(req)
 }
 
-// CreateWorkspaceInvitationWithBody Create a one-time invitation link into a workspace
+// CreateWorkspaceInvitationWithBody Create a one-time invitation
 //
-// The invitation lives three days. Inviting an admin needs the role `WORKSPACE_OWNER`, inviting anyone else `WORKSPACE_ADMIN`, and a user who is not an instance admin also needs the instance settings to allow member invitations; otherwise the answer is 403 `permission_denied`. The response carries the token of the link once; the link is `<origin>/invite#<token>`. With `email`, the instance emails the link after the invitation is recorded and reports the delivery in `emailDelivery`; the address does not bind the sign-up. A request with `email` gets 409 `email_not_configured` without a mail server and 409 `public_url_not_configured` without DATABASUS_URL, and creates nothing.
+// Workspace admins can invite members. Only the owner can invite admins. If invitations are disabled, only instance admins can send them.
+//
+// The link expires in three days. Anyone with the link can sign up, even with a different email.
 //
 // Takes any type of body and a specified content type.
 //
@@ -12894,9 +13448,11 @@ func (c *Client) CreateWorkspaceInvitationWithBody(ctx context.Context, contentT
 	return c.Client.Do(req)
 }
 
-// CreateWorkspaceInvitation Create a one-time invitation link into a workspace
+// CreateWorkspaceInvitation Create a one-time invitation
 //
-// The invitation lives three days. Inviting an admin needs the role `WORKSPACE_OWNER`, inviting anyone else `WORKSPACE_ADMIN`, and a user who is not an instance admin also needs the instance settings to allow member invitations; otherwise the answer is 403 `permission_denied`. The response carries the token of the link once; the link is `<origin>/invite#<token>`. With `email`, the instance emails the link after the invitation is recorded and reports the delivery in `emailDelivery`; the address does not bind the sign-up. A request with `email` gets 409 `email_not_configured` without a mail server and 409 `public_url_not_configured` without DATABASUS_URL, and creates nothing.
+// Workspace admins can invite members. Only the owner can invite admins. If invitations are disabled, only instance admins can send them.
+//
+// The link expires in three days. Anyone with the link can sign up, even with a different email.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -12913,9 +13469,9 @@ func (c *Client) CreateWorkspaceInvitation(ctx context.Context, body CreateWorks
 	return c.Client.Do(req)
 }
 
-// RevokeWorkspaceInvitation Revoke an invitation, so its link stops working
+// RevokeWorkspaceInvitation Revoke an invitation
 //
-// Revoking an invitation for an admin needs the role `WORKSPACE_OWNER`, any other `WORKSPACE_ADMIN`. An invitation that does not exist, expired, was used or was already revoked gets 404 `not_found`.
+// Invalidates the link immediately. Admins can revoke member invitations. Only the owner can revoke admin invitations. Inactive links return `404 not_found`.
 //
 // Corresponds with DELETE /workspace-invitations/{workspaceInvitationId} (the `RevokeWorkspaceInvitation` operationId).
 func (c *Client) RevokeWorkspaceInvitation(ctx context.Context, workspaceInvitationId WorkspaceInvitationId, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -12930,9 +13486,9 @@ func (c *Client) RevokeWorkspaceInvitation(ctx context.Context, workspaceInvitat
 	return c.Client.Do(req)
 }
 
-// ListWorkspaceMembers List the members of a workspace
+// ListWorkspaceMembers List workspace members
 //
-// Ordered by the time a member joined, the oldest first, then by ID. A user who is not a member of the workspace gets 404 `not_found`.
+// Ordered by join date, oldest first, then by ID.
 //
 // Corresponds with GET /workspace-members (the `ListWorkspaceMembers` operationId).
 func (c *Client) ListWorkspaceMembers(ctx context.Context, params *ListWorkspaceMembersParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -12947,9 +13503,9 @@ func (c *Client) ListWorkspaceMembers(ctx context.Context, params *ListWorkspace
 	return c.Client.Do(req)
 }
 
-// AddWorkspaceMemberWithBody Add a user to a workspace by email address
+// AddWorkspaceMemberWithBody Add a workspace member
 //
-// Adds an existing user. Adding an admin needs the role `WORKSPACE_OWNER`, adding anyone else `WORKSPACE_ADMIN`; without it the answer is 403 `permission_denied` for any address. An address without a user gets 404 `user_not_found`, and a user who is already a member gets 409 `already_member`. A person without an account joins through a workspace invitation.
+// Admins can add existing users by email. Only the owner can add another admin. On `404 user_not_found`, send an invitation instead. `409 already_member` means the user already belongs to this workspace.
 //
 // Takes any type of body and a specified content type.
 //
@@ -12966,9 +13522,9 @@ func (c *Client) AddWorkspaceMemberWithBody(ctx context.Context, contentType str
 	return c.Client.Do(req)
 }
 
-// AddWorkspaceMember Add a user to a workspace by email address
+// AddWorkspaceMember Add a workspace member
 //
-// Adds an existing user. Adding an admin needs the role `WORKSPACE_OWNER`, adding anyone else `WORKSPACE_ADMIN`; without it the answer is 403 `permission_denied` for any address. An address without a user gets 404 `user_not_found`, and a user who is already a member gets 409 `already_member`. A person without an account joins through a workspace invitation.
+// Admins can add existing users by email. Only the owner can add another admin. On `404 user_not_found`, send an invitation instead. `409 already_member` means the user already belongs to this workspace.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -12985,9 +13541,9 @@ func (c *Client) AddWorkspaceMember(ctx context.Context, body AddWorkspaceMember
 	return c.Client.Do(req)
 }
 
-// RemoveWorkspaceMember Remove a member from a workspace
+// RemoveWorkspaceMember Remove a workspace member
 //
-// Removing an admin needs the role `WORKSPACE_OWNER`, removing anyone else `WORKSPACE_ADMIN`. Removing the owner gets 409 `owner_requires_transfer`. The user keeps their account.
+// Admins can remove members without deleting their accounts. Only the owner can remove admins. Transfer ownership before removing the owner (`409 owner_requires_transfer`).
 //
 // Corresponds with DELETE /workspace-members/{memberId} (the `RemoveWorkspaceMember` operationId).
 func (c *Client) RemoveWorkspaceMember(ctx context.Context, memberId MemberId, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -13002,9 +13558,9 @@ func (c *Client) RemoveWorkspaceMember(ctx context.Context, memberId MemberId, r
 	return c.Client.Do(req)
 }
 
-// ChangeWorkspaceMemberRoleWithBody Replace the role of a member
+// ChangeWorkspaceMemberRoleWithBody Change a workspace role
 //
-// Changing an admin or making a member an admin needs the role `WORKSPACE_OWNER`, changing anyone else `WORKSPACE_ADMIN`. Changing your own role gets 409 `cannot_change_own_role`, and changing the owner's role 409 `owner_requires_transfer`.
+// Admins can change member roles. Only the owner can grant or remove admin access. You cannot change your own role (`cannot_change_own_role`). Transfer ownership before changing the owner's role (`owner_requires_transfer`).
 //
 // Takes any type of body and a specified content type.
 //
@@ -13021,9 +13577,9 @@ func (c *Client) ChangeWorkspaceMemberRoleWithBody(ctx context.Context, memberId
 	return c.Client.Do(req)
 }
 
-// ChangeWorkspaceMemberRole Replace the role of a member
+// ChangeWorkspaceMemberRole Change a workspace role
 //
-// Changing an admin or making a member an admin needs the role `WORKSPACE_OWNER`, changing anyone else `WORKSPACE_ADMIN`. Changing your own role gets 409 `cannot_change_own_role`, and changing the owner's role 409 `owner_requires_transfer`.
+// Admins can change member roles. Only the owner can grant or remove admin access. You cannot change your own role (`cannot_change_own_role`). Transfer ownership before changing the owner's role (`owner_requires_transfer`).
 //
 // Takes a body of the `application/json` content type.
 //
@@ -13040,9 +13596,9 @@ func (c *Client) ChangeWorkspaceMemberRole(ctx context.Context, memberId MemberI
 	return c.Client.Do(req)
 }
 
-// ListWorkspaces List the workspaces of the signed-in user
+// ListWorkspaces List workspaces
 //
-// Ordered by name, then by ID. A user sees the workspaces they are a member of; an instance admin sees every workspace, with no `currentUserRole` in the ones they are not a member of.
+// Returns your workspaces by name, then ID. Instance admins see all workspaces. `currentUserRole` is absent where they are not members.
 //
 // Corresponds with GET /workspaces (the `ListWorkspaces` operationId).
 func (c *Client) ListWorkspaces(ctx context.Context, params *ListWorkspacesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -13057,9 +13613,9 @@ func (c *Client) ListWorkspaces(ctx context.Context, params *ListWorkspacesParam
 	return c.Client.Do(req)
 }
 
-// CreateWorkspaceWithBody Create a workspace owned by the signed-in user
+// CreateWorkspaceWithBody Create a workspace
 //
-// An instance admin may always create one. Anyone else may only while the instance settings let members create workspaces, and otherwise gets 403 `permission_denied`.
+// You become the owner. Non-admins can create workspaces only when instance settings allow it.
 //
 // Takes any type of body and a specified content type.
 //
@@ -13076,9 +13632,9 @@ func (c *Client) CreateWorkspaceWithBody(ctx context.Context, contentType string
 	return c.Client.Do(req)
 }
 
-// CreateWorkspace Create a workspace owned by the signed-in user
+// CreateWorkspace Create a workspace
 //
-// An instance admin may always create one. Anyone else may only while the instance settings let members create workspaces, and otherwise gets 403 `permission_denied`.
+// You become the owner. Non-admins can create workspaces only when instance settings allow it.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -13095,9 +13651,14 @@ func (c *Client) CreateWorkspace(ctx context.Context, body CreateWorkspaceJSONRe
 	return c.Client.Do(req)
 }
 
-// DeleteWorkspace Delete a workspace with its notifiers, storages and members
+// DeleteWorkspace Delete a workspace
 //
-// Needs the role `WORKSPACE_OWNER`. A workspace that still has databases gets 409 `workspace_not_empty`. Next, a deletion that would remove the last Databasus backup destination, because the workspace's storages hold every current destination, gets 409 `databasus_backup_in_use`. Its storages leave the Databasus backup selection and exclusions when the deletion succeeds. Retained storage references take priority over cleanup and get 409 `in_use`. Otherwise outstanding file cleanup on any affected storage gets 409 `cleanup_pending`; wait for cleanup or explicitly delete those storages individually. No bulk abandonment is available. Outsiders get 404 `not_found`, insufficient roles get 403 `permission_denied`. Instance admins retain workspace access. The deletion happens completely or not at all.
+// Requires `WORKSPACE_OWNER`. Removes memberships, notifiers and storages. A `409` leaves the workspace intact:
+//
+// - `workspace_not_empty`: move or delete the databases first.
+// - `databasus_backup_in_use`: add another instance backup destination.
+// - `in_use`: a storage is still referenced.
+// - `cleanup_pending`: wait for file cleanup or delete affected storages individually.
 //
 // Corresponds with DELETE /workspaces/{workspaceId} (the `DeleteWorkspace` operationId).
 func (c *Client) DeleteWorkspace(ctx context.Context, workspaceId WorkspaceId, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -13114,7 +13675,7 @@ func (c *Client) DeleteWorkspace(ctx context.Context, workspaceId WorkspaceId, r
 
 // GetWorkspace Get a workspace
 //
-// A user who is not a member of the workspace gets 404 `not_found`, as for a workspace that does not exist.
+// Returns `404 not_found` if the workspace is missing or inaccessible.
 //
 // Corresponds with GET /workspaces/{workspaceId} (the `GetWorkspace` operationId).
 func (c *Client) GetWorkspace(ctx context.Context, workspaceId WorkspaceId, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -13129,9 +13690,9 @@ func (c *Client) GetWorkspace(ctx context.Context, workspaceId WorkspaceId, reqE
 	return c.Client.Do(req)
 }
 
-// UpdateWorkspaceWithBody Replace the name of a workspace
+// UpdateWorkspaceWithBody Rename a workspace
 //
-// Needs the role `WORKSPACE_ADMIN` or `WORKSPACE_OWNER`; a viewer or a member gets 403 `permission_denied`.
+// Requires `WORKSPACE_ADMIN` or `WORKSPACE_OWNER`.
 //
 // Takes any type of body and a specified content type.
 //
@@ -13148,9 +13709,9 @@ func (c *Client) UpdateWorkspaceWithBody(ctx context.Context, workspaceId Worksp
 	return c.Client.Do(req)
 }
 
-// UpdateWorkspace Replace the name of a workspace
+// UpdateWorkspace Rename a workspace
 //
-// Needs the role `WORKSPACE_ADMIN` or `WORKSPACE_OWNER`; a viewer or a member gets 403 `permission_denied`.
+// Requires `WORKSPACE_ADMIN` or `WORKSPACE_OWNER`.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -13167,9 +13728,9 @@ func (c *Client) UpdateWorkspace(ctx context.Context, workspaceId WorkspaceId, b
 	return c.Client.Do(req)
 }
 
-// TransferWorkspaceOwnershipWithBody Make another member the owner of a workspace
+// TransferWorkspaceOwnershipWithBody Transfer workspace ownership
 //
-// Needs the role `WORKSPACE_OWNER`. The previous owner becomes `WORKSPACE_ADMIN`. A member of another workspace gets 404 `not_found`, and naming the current owner changes nothing.
+// Only the owner can transfer ownership to another member. The previous owner becomes `WORKSPACE_ADMIN`.
 //
 // Takes any type of body and a specified content type.
 //
@@ -13186,9 +13747,9 @@ func (c *Client) TransferWorkspaceOwnershipWithBody(ctx context.Context, workspa
 	return c.Client.Do(req)
 }
 
-// TransferWorkspaceOwnership Make another member the owner of a workspace
+// TransferWorkspaceOwnership Transfer workspace ownership
 //
-// Needs the role `WORKSPACE_OWNER`. The previous owner becomes `WORKSPACE_ADMIN`. A member of another workspace gets 404 `not_found`, and naming the current owner changes nothing.
+// Only the owner can transfer ownership to another member. The previous owner becomes `WORKSPACE_ADMIN`.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -13203,6 +13764,146 @@ func (c *Client) TransferWorkspaceOwnership(ctx context.Context, workspaceId Wor
 		return nil, err
 	}
 	return c.Client.Do(req)
+}
+
+// NewListApiTokensRequest constructs an http.Request for the ListApiTokens method
+func NewListApiTokensRequest(server string, params *ListApiTokensParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api-tokens"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateApiTokenRequest calls the generic CreateApiToken builder with application/json body
+func NewCreateApiTokenRequest(server string, body CreateApiTokenJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateApiTokenRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateApiTokenRequestWithBody constructs an http.Request for the CreateApiToken method, with any body, and a specified content type
+func NewCreateApiTokenRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api-tokens"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteApiTokenRequest constructs an http.Request for the DeleteApiToken method
+func NewDeleteApiTokenRequest(server string, apiTokenId openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "apiTokenId", apiTokenId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api-tokens/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
 }
 
 // NewListAuditEventsRequest constructs an http.Request for the ListAuditEvents method
@@ -19287,153 +19988,221 @@ func WithBaseURL(baseURL string) ClientOption {
 // ClientWithResponsesInterface is the interface specification for the client with responses above.
 type ClientWithResponsesInterface interface {
 
+	// ListApiTokensWithResponse List your personal API tokens
+	//
+	// Returns your tokens without their secrets, newest first by creation time and ID. Use the ID to revoke a token.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api-tokens (the `ListApiTokens` operationId).
+	ListApiTokensWithResponse(ctx context.Context, params *ListApiTokensParams, reqEditors ...RequestEditorFn) (*ListApiTokensResponse, error)
+
+	// CreateApiTokenWithBodyWithResponse Create a personal API token
+	//
+	// Use a session or an existing token. The new token never expires and follows your current permissions, including admin access.
+	//
+	// Even a Viewer can start and download logical backups, restore them with target credentials and request physical restore tokens. An agent still needs your one-time code when an operation requires confirmation.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api-tokens (the `CreateApiToken` operationId).
+	CreateApiTokenWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateApiTokenResponse, error)
+
+	// CreateApiTokenWithResponse Create a personal API token
+	//
+	// Use a session or an existing token. The new token never expires and follows your current permissions, including admin access.
+	//
+	// Even a Viewer can start and download logical backups, restore them with target credentials and request physical restore tokens. An agent still needs your one-time code when an operation requires confirmation.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api-tokens (the `CreateApiToken` operationId).
+	CreateApiTokenWithResponse(ctx context.Context, body CreateApiTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateApiTokenResponse, error)
+
+	// DeleteApiTokenWithResponse Revoke a personal API token
+	//
+	// Use one of your token IDs. The next protected request with that token returns `401`. Other tokens and sessions stay active.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /api-tokens/{apiTokenId} (the `DeleteApiToken` operationId).
+	DeleteApiTokenWithResponse(ctx context.Context, apiTokenId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteApiTokenResponse, error)
+
 	// ListAuditEventsWithResponse List audit events
 	//
-	// Ordered by `createdAt`, the newest first, then by ID. The filters choose the view and its readers. With `workspaceId`, the events of that workspace, readable by its members of every role and by instance admins; a user who is not a member gets 404 `not_found`. With only `authorUserId`, the events that user authored, readable by that user and by instance admins. Without a filter, the events of the whole instance, readable only by instance admins. Any other reader gets 403 `permission_denied`. Both filters together list the events of one author in the workspace.
+	// Newest first by creation time and ID.
+	//
+	// - `workspaceId`: workspace members and instance admins can read these events. Add `authorUserId` to filter by author.
+	// - `authorUserId` alone: only that user and instance admins have access.
+	// - No filters: instance admins only.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /audit-events (the `ListAuditEvents` operationId).
 	ListAuditEventsWithResponse(ctx context.Context, params *ListAuditEventsParams, reqEditors ...RequestEditorFn) (*ListAuditEventsResponse, error)
 
-	// ListBackupConfigsWithResponse List the saved backup configs of a workspace or of a storage
+	// ListBackupConfigsWithResponse List saved backup configurations
 	//
-	// Takes exactly one of `workspaceId` and `storageId`; both or neither get 400 `invalid_request`. Ordered by database ID. A database whose config was never saved is not listed. A user who is not a member of the workspace, or of the storage's workspace, gets 404 `not_found`. Cleanup summaries also require view access to each database's current workspace; storage ownership alone does not grant that access.
+	// Pass exactly one of `workspaceId` and `storageId`. Results are sorted by database ID. Cleanup counts require access to the database's current workspace.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /backup-configs (the `ListBackupConfigs` operationId).
 	ListBackupConfigsWithResponse(ctx context.Context, params *ListBackupConfigsParams, reqEditors ...RequestEditorFn) (*ListBackupConfigsResponse, error)
 
-	// GetBackupConfigWithResponse Get the backup config of a database
+	// GetBackupConfigWithResponse Get backup settings
 	//
-	// A config that was never saved reads as the default of the database's method, and the read stores nothing. A user who is not a member of the database's workspace gets 404 `not_found`.
+	// Returns defaults if no settings are saved. Check `storages[].sync` for copy progress.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /backup-configs/{databaseId} (the `GetBackupConfig` operationId).
 	GetBackupConfigWithResponse(ctx context.Context, databaseId BackupConfigDatabaseId, reqEditors ...RequestEditorFn) (*GetBackupConfigResponse, error)
 
-	// UpdateBackupConfigWithBodyWithResponse Save the backup config of a database
+	// UpdateBackupConfigWithBodyWithResponse Save backup settings
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher. The settings must be of the database's method, and a physical config must fit the database's physical backup type; otherwise the answer is 400 `invalid_request` with the field in `errors`. A storage that is not in the database's workspace or the same storage listed twice gets 400 `invalid_request`. A list that drops a storage deletes the copies in that storage and, in the same step, what is left without a stored copy: for a logical config the completed backups, for a physical config the full and incremental backups with every incremental backup built on them, the WAL segments and the timeline history files. A logical config gets 409 `in_use` while a running backup writes into the dropped storage or a restore of the database runs. A physical config gets 409 `in_use` while a restore set of the database is being downloaded; a physical backup or WAL stream writing into the dropped storage stops after the save instead. A storage added to the list gets a copy of every completed backup and, for a physical config, of every WAL segment and timeline history file. The first storage of the list is the primary storage, the one the dump, the physical backup, the WAL and the timeline history are written to. Every successful save returns 200 with the saved config, its sync summaries and computed current cleanup counts. File cleanup and copying run independently in the background.
+	// **Switching storage destinations can delete the only copy.** To move from A to B:
+	//
+	// 1. Save A and B together.
+	// 2. Poll `getBackupConfig` until B has no pending or failing copies. Counts exclude WAL and timeline history.
+	// 3. Check `getBackupConfigStorageRemovalImpact` for A before removing it.
+	//
+	// Clearing `storages` keeps existing copies until you save a nonempty list that omits their destinations.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PUT /backup-configs/{databaseId} (the `UpdateBackupConfig` operationId).
 	UpdateBackupConfigWithBodyWithResponse(ctx context.Context, databaseId BackupConfigDatabaseId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateBackupConfigResponse, error)
 
-	// UpdateBackupConfigWithResponse Save the backup config of a database
+	// UpdateBackupConfigWithResponse Save backup settings
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher. The settings must be of the database's method, and a physical config must fit the database's physical backup type; otherwise the answer is 400 `invalid_request` with the field in `errors`. A storage that is not in the database's workspace or the same storage listed twice gets 400 `invalid_request`. A list that drops a storage deletes the copies in that storage and, in the same step, what is left without a stored copy: for a logical config the completed backups, for a physical config the full and incremental backups with every incremental backup built on them, the WAL segments and the timeline history files. A logical config gets 409 `in_use` while a running backup writes into the dropped storage or a restore of the database runs. A physical config gets 409 `in_use` while a restore set of the database is being downloaded; a physical backup or WAL stream writing into the dropped storage stops after the save instead. A storage added to the list gets a copy of every completed backup and, for a physical config, of every WAL segment and timeline history file. The first storage of the list is the primary storage, the one the dump, the physical backup, the WAL and the timeline history are written to. Every successful save returns 200 with the saved config, its sync summaries and computed current cleanup counts. File cleanup and copying run independently in the background.
+	// **Switching storage destinations can delete the only copy.** To move from A to B:
+	//
+	// 1. Save A and B together.
+	// 2. Poll `getBackupConfig` until B has no pending or failing copies. Counts exclude WAL and timeline history.
+	// 3. Check `getBackupConfigStorageRemovalImpact` for A before removing it.
+	//
+	// Clearing `storages` keeps existing copies until you save a nonempty list that omits their destinations.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PUT /backup-configs/{databaseId} (the `UpdateBackupConfig` operationId).
 	UpdateBackupConfigWithResponse(ctx context.Context, databaseId BackupConfigDatabaseId, body UpdateBackupConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateBackupConfigResponse, error)
 
-	// GetBackupConfigStorageRemovalImpactWithResponse Count the backups that removing storages from a config's list would delete
+	// GetBackupConfigStorageRemovalImpactWithResponse Preview backup and WAL loss
 	//
-	// Needs the role `WORKSPACE_VIEWER` or higher. Counts what a save that drops all the named storages from the list deletes. For a logical config these are the completed backups whose every stored copy lies in the named storages. For a physical config these are the full and incremental backups without a stored copy in the remaining storages, together with every incremental backup built on them, and the WAL segments without such a copy. The read changes nothing. A user who is not a member of the database's workspace gets 404 `not_found`.
+	// Counts backups, dependent incrementals and WAL segments at risk if you remove these destinations but keep at least one. Clearing the entire list preserves copies. Requires `WORKSPACE_VIEWER` or higher.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /backup-configs/{databaseId}/storage-removal-impacts (the `GetBackupConfigStorageRemovalImpact` operationId).
 	GetBackupConfigStorageRemovalImpactWithResponse(ctx context.Context, databaseId BackupConfigDatabaseId, params *GetBackupConfigStorageRemovalImpactParams, reqEditors ...RequestEditorFn) (*GetBackupConfigStorageRemovalImpactResponse, error)
 
-	// TestDatabaseSettingsWithBodyWithResponse Test the connection with settings that are not saved
+	// TestDatabaseSettingsWithBodyWithResponse Test unsaved database settings
 	//
-	// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher in the workspace, because a test connects wherever the request points. With `databaseId`, a secret the request leaves out is taken from that database, which must belong to the same workspace, or the answer is 404 `not_found`; settings of another type than that database's get 400 `invalid_request`. With another resource address than the database's, a secret the settings use must be sent again or the answer is 400 `invalid_request`, as in `updateDatabase`. Nothing connects on a refusal, and nothing is saved.
+	// Requires `WORKSPACE_MEMBER` or higher. To reuse credentials, supply a `databaseId` of the same type in this workspace. Resend secrets for a new address as in `updateDatabase`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /database-tests (the `TestDatabaseSettings` operationId).
 	TestDatabaseSettingsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TestDatabaseSettingsResponse, error)
 
-	// TestDatabaseSettingsWithResponse Test the connection with settings that are not saved
+	// TestDatabaseSettingsWithResponse Test unsaved database settings
 	//
-	// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher in the workspace, because a test connects wherever the request points. With `databaseId`, a secret the request leaves out is taken from that database, which must belong to the same workspace, or the answer is 404 `not_found`; settings of another type than that database's get 400 `invalid_request`. With another resource address than the database's, a secret the settings use must be sent again or the answer is 400 `invalid_request`, as in `updateDatabase`. Nothing connects on a refusal, and nothing is saved.
+	// Requires `WORKSPACE_MEMBER` or higher. To reuse credentials, supply a `databaseId` of the same type in this workspace. Resend secrets for a new address as in `updateDatabase`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /database-tests (the `TestDatabaseSettings` operationId).
 	TestDatabaseSettingsWithResponse(ctx context.Context, body TestDatabaseSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*TestDatabaseSettingsResponse, error)
 
-	// ListDatabasesWithResponse List the databases of a workspace
+	// ListDatabasesWithResponse List workspace databases
 	//
-	// Ordered by name, then by ID. With `notifierId`, only the databases that use that notifier are listed. A user who is not a member of the workspace gets 404 `not_found`. Secrets are never returned.
+	// Filter by `notifierId` to find databases using a notifier. Results exclude secrets and are sorted by name, then ID.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /databases (the `ListDatabases` operationId).
 	ListDatabasesWithResponse(ctx context.Context, params *ListDatabasesParams, reqEditors ...RequestEditorFn) (*ListDatabasesResponse, error)
 
-	// CreateDatabaseWithBodyWithResponse Create a database in a workspace
+	// CreateDatabaseWithBodyWithResponse Add a database
 	//
-	// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher in the workspace. The type in `settings` is fixed once the database exists. The backend connects first and saves what the server reports, such as its version. Settings the type refuses get 400 `invalid_request` with the field in `errors`; a server that cannot be reached or refuses the connection gets 400 `database_connection_failed` with the server's reason in `detail`. A physical PostgreSQL source without a slot WAL limit (`max_slot_wal_keep_size`) gets 400 `slot_wal_limit_missing`, and nothing is created. Every notifier must belong to the workspace.
+	// Requires `WORKSPACE_MEMBER` or higher. Databasus tests the connection before saving. You cannot change the database type later.
+	//
+	// On `database_connection_failed`, check `detail`. For physical PostgreSQL, set `max_slot_wal_keep_size` if you get `slot_wal_limit_missing`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /databases (the `CreateDatabase` operationId).
 	CreateDatabaseWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateDatabaseResponse, error)
 
-	// CreateDatabaseWithResponse Create a database in a workspace
+	// CreateDatabaseWithResponse Add a database
 	//
-	// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher in the workspace. The type in `settings` is fixed once the database exists. The backend connects first and saves what the server reports, such as its version. Settings the type refuses get 400 `invalid_request` with the field in `errors`; a server that cannot be reached or refuses the connection gets 400 `database_connection_failed` with the server's reason in `detail`. A physical PostgreSQL source without a slot WAL limit (`max_slot_wal_keep_size`) gets 400 `slot_wal_limit_missing`, and nothing is created. Every notifier must belong to the workspace.
+	// Requires `WORKSPACE_MEMBER` or higher. Databasus tests the connection before saving. You cannot change the database type later.
+	//
+	// On `database_connection_failed`, check `detail`. For physical PostgreSQL, set `max_slot_wal_keep_size` if you get `slot_wal_limit_missing`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /databases (the `CreateDatabase` operationId).
 	CreateDatabaseWithResponse(ctx context.Context, body CreateDatabaseJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateDatabaseResponse, error)
 
-	// DeleteDatabaseWithResponse Delete a database with its backups
+	// DeleteDatabaseWithResponse Remove a database and its backups
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher. The database, its settings, its notifier attachments, its backup configs and the records of its backups and WAL go in one step, and the files of those backups are handed to the deletion worker. While a logical backup of the database is in progress, the answer is 409 `in_use`, and nothing is deleted. A running physical backup is cancelled, the WAL stream stopped and the replication slots dropped only after the deletion has succeeded.
+	// **Deletes backup history and WAL and schedules file deletion.** Requires `WORKSPACE_MEMBER` or higher.
+	//
+	// A running logical backup blocks removal (`409 in_use`). After removal, Databasus stops physical backups and WAL streaming and drops the replication slots.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with DELETE /databases/{databaseId} (the `DeleteDatabase` operationId).
 	DeleteDatabaseWithResponse(ctx context.Context, databaseId DatabaseId, reqEditors ...RequestEditorFn) (*DeleteDatabaseResponse, error)
 
-	// GetDatabaseWithResponse Get a database without its secrets
+	// GetDatabaseWithResponse Get database settings
 	//
-	// A user who is not a member of the database's workspace gets 404 `not_found`, as for a database that does not exist.
+	// Returns the saved configuration without credentials.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /databases/{databaseId} (the `GetDatabase` operationId).
 	GetDatabaseWithResponse(ctx context.Context, databaseId DatabaseId, reqEditors ...RequestEditorFn) (*GetDatabaseResponse, error)
 
-	// UpdateDatabaseWithBodyWithResponse Replace the name, the settings and the notifiers of a database
+	// UpdateDatabaseWithBodyWithResponse Update a database
 	//
-	// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher. A secret the request leaves out keeps its stored value while the address it is used at stays the stored one. The password and the PostgreSQL client key follow the database's resource address: its host, its port, the address of its SSH tunnel and, for MongoDB, the SRV flag. The SSH secrets follow the tunnel's resource address: whether it is enabled, and its host and port while it is. The SSH secrets of a SQLite database follow its SSH host and port; its user name and file path are not part of that address. The SSH secrets of a Files database follow its SSH host and port too; its user name, paths and exclusion patterns are not part of that address. At another address, a secret the settings use must be sent again or the answer is 400 `invalid_request` with a field error, and a secret they no longer use is removed. Settings of another type than the database's get 400 `invalid_request`. The backend connects with the resulting settings first; when that fails, the answer is 400 `database_connection_failed`, and the database keeps its stored settings. A physical PostgreSQL source without a slot WAL limit gets 400 `slot_wal_limit_missing` instead, even for a rename.
+	// Requires `WORKSPACE_MEMBER` or higher. Omit secrets to keep them at the same address. Changing an address removes unused secrets.
+	//
+	// - Resend the password and any PostgreSQL client key when changing the host, port, MongoDB SRV flag or SSH tunnel address or enabled state.
+	// - Resend SSH credentials when enabling the tunnel or changing its host or port. For SQLite and Files, only the SSH host and port matter.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PUT /databases/{databaseId} (the `UpdateDatabase` operationId).
 	UpdateDatabaseWithBodyWithResponse(ctx context.Context, databaseId DatabaseId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateDatabaseResponse, error)
 
-	// UpdateDatabaseWithResponse Replace the name, the settings and the notifiers of a database
+	// UpdateDatabaseWithResponse Update a database
 	//
-	// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher. A secret the request leaves out keeps its stored value while the address it is used at stays the stored one. The password and the PostgreSQL client key follow the database's resource address: its host, its port, the address of its SSH tunnel and, for MongoDB, the SRV flag. The SSH secrets follow the tunnel's resource address: whether it is enabled, and its host and port while it is. The SSH secrets of a SQLite database follow its SSH host and port; its user name and file path are not part of that address. The SSH secrets of a Files database follow its SSH host and port too; its user name, paths and exclusion patterns are not part of that address. At another address, a secret the settings use must be sent again or the answer is 400 `invalid_request` with a field error, and a secret they no longer use is removed. Settings of another type than the database's get 400 `invalid_request`. The backend connects with the resulting settings first; when that fails, the answer is 400 `database_connection_failed`, and the database keeps its stored settings. A physical PostgreSQL source without a slot WAL limit gets 400 `slot_wal_limit_missing` instead, even for a rename.
+	// Requires `WORKSPACE_MEMBER` or higher. Omit secrets to keep them at the same address. Changing an address removes unused secrets.
+	//
+	// - Resend the password and any PostgreSQL client key when changing the host, port, MongoDB SRV flag or SSH tunnel address or enabled state.
+	// - Resend SSH credentials when enabling the tunnel or changing its host or port. For SQLite and Files, only the SSH host and port matter.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PUT /databases/{databaseId} (the `UpdateDatabase` operationId).
 	UpdateDatabaseWithResponse(ctx context.Context, databaseId DatabaseId, body UpdateDatabaseJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateDatabaseResponse, error)
 
-	// CopyDatabaseWithResponse Copy a database within its workspace
+	// CopyDatabaseWithResponse Copy a database configuration
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher. The copy is named after the original with ` (Copy)` appended and has the same type, settings, secrets and notifiers, no backup history and, for physical PostgreSQL, a replication slot of its own. The copy does not connect.
+	// Requires `WORKSPACE_MEMBER` or higher. Copies settings, credentials and notifiers within this workspace. The copy starts without backup history. Physical PostgreSQL copies get a separate replication slot.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /databases/{databaseId}/copy (the `CopyDatabase` operationId).
 	CopyDatabaseWithResponse(ctx context.Context, databaseId DatabaseId, reqEditors ...RequestEditorFn) (*CopyDatabaseResponse, error)
 
-	// TestDatabaseWithResponse Test the connection of a saved database
+	// TestDatabaseWithResponse Test a saved database connection
 	//
-	// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Any member of the workspace may test, a viewer included. A connection the server refuses is still a 200 that reports the reason. The test changes nothing in the database, its last backup error included.
+	// Viewers can test the connection without changing settings or the last backup error.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -19442,7 +20211,12 @@ type ClientWithResponsesInterface interface {
 
 	// TransferDatabaseWithBodyWithResponse Move a database to another workspace
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces, because the move gives the target workspace's members the database's stored secrets. The database either takes every storage of its list along or replaces the list with one storage of the target workspace; a database whose config was never saved then gets the default config of its method with that storage. Moving a storage gets 409 `in_use` while another database lists it or it holds a copy of another database's backup or physical backup artifact. The move happens completely or not at all. SWITCH_TO_STORAGE commits removal of the copies in the previous storages and of the backups and physical backup artifacts left without a stored copy, and queues file cleanup in the background; for a physical config it gets 409 `in_use` and moves nothing while a restore set of the database is being downloaded. MOVE_WITH_DATABASE preserves history. Both options return 204 after commit.
+	// Requires `WORKSPACE_MEMBER` or higher in both workspaces. Destination members can use saved credentials.
+	//
+	// - `MOVE_WITH_DATABASE` preserves history. Shared storage or another database's copies block the move.
+	// - `SWITCH_TO_STORAGE` **deletes old copies and backups left without a copy**. A physical restore download blocks the switch.
+	//
+	// Blocked moves return `409 in_use` and change nothing.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -19451,61 +20225,66 @@ type ClientWithResponsesInterface interface {
 
 	// TransferDatabaseWithResponse Move a database to another workspace
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces, because the move gives the target workspace's members the database's stored secrets. The database either takes every storage of its list along or replaces the list with one storage of the target workspace; a database whose config was never saved then gets the default config of its method with that storage. Moving a storage gets 409 `in_use` while another database lists it or it holds a copy of another database's backup or physical backup artifact. The move happens completely or not at all. SWITCH_TO_STORAGE commits removal of the copies in the previous storages and of the backups and physical backup artifacts left without a stored copy, and queues file cleanup in the background; for a physical config it gets 409 `in_use` and moves nothing while a restore set of the database is being downloaded. MOVE_WITH_DATABASE preserves history. Both options return 204 after commit.
+	// Requires `WORKSPACE_MEMBER` or higher in both workspaces. Destination members can use saved credentials.
+	//
+	// - `MOVE_WITH_DATABASE` preserves history. Shared storage or another database's copies block the move.
+	// - `SWITCH_TO_STORAGE` **deletes old copies and backups left without a copy**. A physical restore download blocks the switch.
+	//
+	// Blocked moves return `409 in_use` and change nothing.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /databases/{databaseId}/transfer (the `TransferDatabase` operationId).
 	TransferDatabaseWithResponse(ctx context.Context, databaseId DatabaseId, body TransferDatabaseJSONRequestBody, reqEditors ...RequestEditorFn) (*TransferDatabaseResponse, error)
 
-	// CreateDownloadTokenWithBodyWithResponse Issue a single-use token to download a backup file
+	// CreateDownloadTokenWithBodyWithResponse Get a logical backup download token
 	//
-	// Needs the role `WORKSPACE_VIEWER` or higher. The token downloads the backup once and expires after five minutes. While another download or restore stream of the user runs, the request gets 409 `already_running` and no token is issued.
+	// Requires `WORKSPACE_VIEWER` or higher. On `409 already_running`, wait for your download or restore to finish.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /download-tokens (the `CreateDownloadToken` operationId).
 	CreateDownloadTokenWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateDownloadTokenResponse, error)
 
-	// CreateDownloadTokenWithResponse Issue a single-use token to download a backup file
+	// CreateDownloadTokenWithResponse Get a logical backup download token
 	//
-	// Needs the role `WORKSPACE_VIEWER` or higher. The token downloads the backup once and expires after five minutes. While another download or restore stream of the user runs, the request gets 409 `already_running` and no token is issued.
+	// Requires `WORKSPACE_VIEWER` or higher. On `409 already_running`, wait for your download or restore to finish.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /download-tokens (the `CreateDownloadToken` operationId).
 	CreateDownloadTokenWithResponse(ctx context.Context, body CreateDownloadTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateDownloadTokenResponse, error)
 
-	// StartFileScanWithBodyWithResponse Start a file scan of Files settings that are not saved
+	// StartFileScanWithBodyWithResponse Scan files over SSH
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in the workspace and refuses the same requests as `testDatabaseSettings`, including a secret left out at another resource address, which gets 400 `invalid_request`; settings of a type that offers no scan get 400 `invalid_request` too. A refused start creates no scan and connects nowhere. Otherwise the answer comes at once with the scan in `RUNNING`, and `getFileScan` follows it. A user runs at most one scan: starting another cancels the previous one. A scan ends `FAILED` after 30 minutes.
+	// Starting a scan cancels your previous scan. Scans time out after 30 minutes. Requires `WORKSPACE_MEMBER` or higher.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /file-scans (the `StartFileScan` operationId).
 	StartFileScanWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartFileScanResponse, error)
 
-	// StartFileScanWithResponse Start a file scan of Files settings that are not saved
+	// StartFileScanWithResponse Scan files over SSH
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in the workspace and refuses the same requests as `testDatabaseSettings`, including a secret left out at another resource address, which gets 400 `invalid_request`; settings of a type that offers no scan get 400 `invalid_request` too. A refused start creates no scan and connects nowhere. Otherwise the answer comes at once with the scan in `RUNNING`, and `getFileScan` follows it. A user runs at most one scan: starting another cancels the previous one. A scan ends `FAILED` after 30 minutes.
+	// Starting a scan cancels your previous scan. Scans time out after 30 minutes. Requires `WORKSPACE_MEMBER` or higher.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /file-scans (the `StartFileScan` operationId).
 	StartFileScanWithResponse(ctx context.Context, body StartFileScanJSONRequestBody, reqEditors ...RequestEditorFn) (*StartFileScanResponse, error)
 
-	// GetFileScanWithResponse Read the progress or the result of a file scan
+	// GetFileScanWithResponse Check file scan progress
 	//
-	// Only the user who started the scan reads it; anyone else gets 404 `not_found`. Its workspace is then authorized as for `testDatabaseSettings`, so a starter who left the workspace gets 404 `not_found`. A scan that ended more than 10 minutes ago, or one started before Databasus restarted, gets 404 `not_found`.
+	// Only the caller who started the scan can read it while they retain workspace access. Results expire ten minutes after completion or when Databasus restarts.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /file-scans/{fileScanId} (the `GetFileScan` operationId).
 	GetFileScanWithResponse(ctx context.Context, fileScanId FileScanId, reqEditors ...RequestEditorFn) (*GetFileScanResponse, error)
 
-	// CancelFileScanWithResponse Cancel a running file scan
+	// CancelFileScanWithResponse Cancel a file scan
 	//
-	// Finds and authorizes the scan as `getFileScan` does. Ends a running scan as `CANCELED` and closes its SSH connection before it answers. A scan that has already ended is returned unchanged.
+	// Cancels your scan and closes the SSH connection. Finished scans keep their final status.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -19514,7 +20293,9 @@ type ClientWithResponsesInterface interface {
 
 	// SignInWithGitHubWithBodyWithResponse Sign in with GitHub
 	//
-	// Public, because it creates the session the caller does not have yet. The code from GitHub's authorization page signs in the user linked to the GitHub account, or the user with the same email address, linking the account and finishing the sign-up of an invited user. An unknown address creates a user under the same rules as sign-up. The second factor does not apply, because GitHub verified the user. A deactivated user gets 403 `user_deactivated`, an instance without the GitHub client gets 409 `oauth_not_configured`, and a code GitHub refuses or an account without an email address gets 400 `oauth_failed`.
+	// Exchange a GitHub code for a session. Databasus links matching email addresses or applies normal registration rules for new users. No additional second factor is required.
+	//
+	// Check GitHub configuration on `409 oauth_not_configured`. An invalid code or missing email returns `400 oauth_failed`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -19523,7 +20304,9 @@ type ClientWithResponsesInterface interface {
 
 	// SignInWithGitHubWithResponse Sign in with GitHub
 	//
-	// Public, because it creates the session the caller does not have yet. The code from GitHub's authorization page signs in the user linked to the GitHub account, or the user with the same email address, linking the account and finishing the sign-up of an invited user. An unknown address creates a user under the same rules as sign-up. The second factor does not apply, because GitHub verified the user. A deactivated user gets 403 `user_deactivated`, an instance without the GitHub client gets 409 `oauth_not_configured`, and a code GitHub refuses or an account without an email address gets 400 `oauth_failed`.
+	// Exchange a GitHub code for a session. Databasus links matching email addresses or applies normal registration rules for new users. No additional second factor is required.
+	//
+	// Check GitHub configuration on `409 oauth_not_configured`. An invalid code or missing email returns `400 oauth_failed`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -19532,7 +20315,9 @@ type ClientWithResponsesInterface interface {
 
 	// SignInWithGoogleWithBodyWithResponse Sign in with Google
 	//
-	// Public, because it creates the session the caller does not have yet. The code from Google's authorization page signs in the user linked to the Google account, or the user with the same email address, linking the account and finishing the sign-up of an invited user. An unknown address creates a user under the same rules as sign-up. The second factor does not apply, because Google verified the user. A deactivated user gets 403 `user_deactivated`, an instance without the Google client gets 409 `oauth_not_configured`, and a code Google refuses or an account without an email address gets 400 `oauth_failed`.
+	// Exchange a Google code for a session. Databasus links matching email addresses or applies normal registration rules for new users. No additional second factor is required.
+	//
+	// Check Google configuration on `409 oauth_not_configured`. An invalid code or missing email returns `400 oauth_failed`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -19541,289 +20326,317 @@ type ClientWithResponsesInterface interface {
 
 	// SignInWithGoogleWithResponse Sign in with Google
 	//
-	// Public, because it creates the session the caller does not have yet. The code from Google's authorization page signs in the user linked to the Google account, or the user with the same email address, linking the account and finishing the sign-up of an invited user. An unknown address creates a user under the same rules as sign-up. The second factor does not apply, because Google verified the user. A deactivated user gets 403 `user_deactivated`, an instance without the Google client gets 409 `oauth_not_configured`, and a code Google refuses or an account without an email address gets 400 `oauth_failed`.
+	// Exchange a Google code for a session. Databasus links matching email addresses or applies normal registration rules for new users. No additional second factor is required.
+	//
+	// Check Google configuration on `409 oauth_not_configured`. An invalid code or missing email returns `400 oauth_failed`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /google-sessions (the `SignInWithGoogle` operationId).
 	SignInWithGoogleWithResponse(ctx context.Context, body SignInWithGoogleJSONRequestBody, reqEditors ...RequestEditorFn) (*SignInWithGoogleResponse, error)
 
-	// ListHealthcheckAttemptsWithResponse List the availability checks of a database
+	// ListHealthcheckAttemptsWithResponse List availability checks
 	//
-	// Returns attempts at or after since, newest first by (createdAt, id). The chart needs every attempt in its period. The default and maximum page size of 1440 cover one day at the default interval, so a week takes seven pages.
+	// Returns attempts at or after `since`, newest first by creation time and ID. At the default interval, 1,440 attempts cover one day.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /healthcheck-attempts (the `ListHealthcheckAttempts` operationId).
 	ListHealthcheckAttemptsWithResponse(ctx context.Context, params *ListHealthcheckAttemptsParams, reqEditors ...RequestEditorFn) (*ListHealthcheckAttemptsResponse, error)
 
-	// GetHealthcheckConfigWithResponse Read the healthcheck settings of a database
+	// GetHealthcheckConfigWithResponse Get availability check settings
+	//
+	// Returns the check interval, failure threshold, notification settings and history retention.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /healthcheck-configs/{databaseId} (the `GetHealthcheckConfig` operationId).
 	GetHealthcheckConfigWithResponse(ctx context.Context, databaseId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetHealthcheckConfigResponse, error)
 
-	// UpdateHealthcheckConfigWithBodyWithResponse Replace the healthcheck settings of a database
+	// UpdateHealthcheckConfigWithBodyWithResponse Update availability checks
+	//
+	// Set how many consecutive failures mark the database unavailable.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PUT /healthcheck-configs/{databaseId} (the `UpdateHealthcheckConfig` operationId).
 	UpdateHealthcheckConfigWithBodyWithResponse(ctx context.Context, databaseId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateHealthcheckConfigResponse, error)
 
-	// UpdateHealthcheckConfigWithResponse Replace the healthcheck settings of a database
+	// UpdateHealthcheckConfigWithResponse Update availability checks
+	//
+	// Set how many consecutive failures mark the database unavailable.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PUT /healthcheck-configs/{databaseId} (the `UpdateHealthcheckConfig` operationId).
 	UpdateHealthcheckConfigWithResponse(ctx context.Context, databaseId openapi_types.UUID, body UpdateHealthcheckConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateHealthcheckConfigResponse, error)
 
-	// ListInstanceBackupDestinationsWithResponse List the storages root admin can select or exclude as destinations
+	// ListInstanceBackupDestinationsWithResponse List instance backup destinations
 	//
-	// Only root admin lists them. Every storage of every workspace is a choice, ordered by workspace name, then storage name, then storage ID. `query` keeps the storages whose name or workspace name contains it, ignoring case. No provider settings or secrets are returned.
+	// Root admin only. Search all workspaces by storage or workspace name with `query` (case insensitive). Sorted by workspace name, storage name and storage ID.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /instance-backup-destinations (the `ListInstanceBackupDestinations` operationId).
 	ListInstanceBackupDestinationsWithResponse(ctx context.Context, params *ListInstanceBackupDestinationsParams, reqEditors ...RequestEditorFn) (*ListInstanceBackupDestinationsResponse, error)
 
-	// DownloadInstanceBackupWithResponse Download the encrypted file of a Databasus backup copy
+	// DownloadInstanceBackupWithResponse Download an encrypted instance backup
 	//
-	// Public, because a browser link cannot carry the session: the single-use `token` from `createInstanceBackupDownloadToken` is the credential. The file stays encrypted with the master key and needs no separate metadata to be recovered. An expired, used, unknown or wrong-purpose token gets 401 `unauthenticated`. Streams the file without HTTP gzip, even when the client accepts gzip.
+	// Pass the single-use token from `createInstanceBackupDownloadToken`. No session is required. Invalid or expired tokens return `401 unauthenticated`.
+	//
+	// Keep the source master key. You need it to recover the instance.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /instance-backup-downloads (the `DownloadInstanceBackup` operationId).
 	DownloadInstanceBackupWithResponse(ctx context.Context, params *DownloadInstanceBackupParams, reqEditors ...RequestEditorFn) (*DownloadInstanceBackupResponse, error)
 
-	// GetInstanceBackupSettingsWithResponse Get the Databasus backup settings
+	// GetInstanceBackupSettingsWithResponse Get instance backup settings
 	//
-	// Only root admin reads them; another instance admin gets 403 `permission_denied`. A new installation backs up to every storage with no exclusions, an hourly schedule and 30-day retention.
+	// Root admin only. New installations back up hourly to all storages and keep copies for 30 days.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /instance-backup-settings (the `GetInstanceBackupSettings` operationId).
 	GetInstanceBackupSettingsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetInstanceBackupSettingsResponse, error)
 
-	// UpdateInstanceBackupSettingsWithBodyWithResponse Replace the Databasus backup settings
+	// UpdateInstanceBackupSettingsWithBodyWithResponse Update instance backup settings
 	//
-	// Only root admin may change them. With `shouldBackUpEveryStorage` every storage of every workspace except `excludedStorageIds` is a destination; otherwise `selectedStorageIds` are. Both lists are kept whichever mode is on. They are live references to existing storages; their provider settings are not copied, and workspace editors keep editing them under the ordinary rules. An unknown or repeated storage ID in either list gets 400 `invalid_request` and nothing changes. Adding destinations requests a backup at once. Leaving no destination reports stopped protection at once.
+	// Root admin only. Adding destinations starts a backup request. **Removing all destinations stops protection.** Workspace editors can still change the underlying storage settings.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PUT /instance-backup-settings (the `UpdateInstanceBackupSettings` operationId).
 	UpdateInstanceBackupSettingsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateInstanceBackupSettingsResponse, error)
 
-	// UpdateInstanceBackupSettingsWithResponse Replace the Databasus backup settings
+	// UpdateInstanceBackupSettingsWithResponse Update instance backup settings
 	//
-	// Only root admin may change them. With `shouldBackUpEveryStorage` every storage of every workspace except `excludedStorageIds` is a destination; otherwise `selectedStorageIds` are. Both lists are kept whichever mode is on. They are live references to existing storages; their provider settings are not copied, and workspace editors keep editing them under the ordinary rules. An unknown or repeated storage ID in either list gets 400 `invalid_request` and nothing changes. Adding destinations requests a backup at once. Leaving no destination reports stopped protection at once.
+	// Root admin only. Adding destinations starts a backup request. **Removing all destinations stops protection.** Workspace editors can still change the underlying storage settings.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PUT /instance-backup-settings (the `UpdateInstanceBackupSettings` operationId).
 	UpdateInstanceBackupSettingsWithResponse(ctx context.Context, body UpdateInstanceBackupSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateInstanceBackupSettingsResponse, error)
 
-	// GetInstanceBackupStatusWithResponse Get the protection state of the instance
+	// GetInstanceBackupStatusWithResponse Check instance backup health
 	//
-	// Only root admin reads it. It combines Databasus backup health per destination, the open incident and its mail delivery, whether the system mail server and root admin's address can carry incident mail, the onboarding steps root admin has not completed yet, the setup reminder and the latest recovery.
+	// Root admin only. Review destination health, incident notifications, pending setup steps and the latest recovery.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /instance-backup-statuses (the `GetInstanceBackupStatus` operationId).
 	GetInstanceBackupStatusWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetInstanceBackupStatusResponse, error)
 
-	// ListInstanceBackupsWithResponse List the Databasus backups
+	// ListInstanceBackupsWithResponse List instance backups
 	//
-	// Only root admin lists them. The newest snapshot comes first, then the higher ID; a backup whose dump has not finished sorts by its start time.
+	// Root admin only. Newest snapshot first, then highest ID. Backups still running use their start time.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /instance-backups (the `ListInstanceBackups` operationId).
 	ListInstanceBackupsWithResponse(ctx context.Context, params *ListInstanceBackupsParams, reqEditors ...RequestEditorFn) (*ListInstanceBackupsResponse, error)
 
-	// StartInstanceBackupWithResponse Start a Databasus backup now
+	// StartInstanceBackupWithResponse Start an instance backup
 	//
-	// Only root admin starts one. Answers at once with the backup in progress. Without a selected destination the answer is 400 `invalid_request`; while another Databasus backup is being produced it is 409 `already_running`.
+	// Root admin only. Select at least one destination first (`400 invalid_request`). If another backup is running, wait for it to finish (`409 already_running`).
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /instance-backups (the `StartInstanceBackup` operationId).
 	StartInstanceBackupWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*StartInstanceBackupResponse, error)
 
-	// GetInstanceBackupWithResponse Get a Databasus backup with the outcome of each copy
+	// GetInstanceBackupWithResponse Check an instance backup
 	//
-	// Only root admin reads it.
+	// Root admin only. Check each copy to see which destinations received the backup.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /instance-backups/{instanceBackupId} (the `GetInstanceBackup` operationId).
 	GetInstanceBackupWithResponse(ctx context.Context, instanceBackupId InstanceBackupId, reqEditors ...RequestEditorFn) (*GetInstanceBackupResponse, error)
 
-	// CreateInstanceBackupDownloadTokenWithBodyWithResponse Issue a single-use token to download a stored copy
+	// CreateInstanceBackupDownloadTokenWithBodyWithResponse Get an instance backup download token
 	//
-	// Only root admin gets one. The copy must have been stored successfully and its storage must still exist; otherwise the answer is 409 `storage_unavailable` or 404 `not_found` for an unknown copy. The token downloads the encrypted file once and expires after five minutes.
+	// Root admin only. Select a successfully stored copy. An unknown copy returns `404 not_found`. An unavailable copy or storage returns `409 storage_unavailable`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /instance-backups/{instanceBackupId}/download-tokens (the `CreateInstanceBackupDownloadToken` operationId).
 	CreateInstanceBackupDownloadTokenWithBodyWithResponse(ctx context.Context, instanceBackupId InstanceBackupId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateInstanceBackupDownloadTokenResponse, error)
 
-	// CreateInstanceBackupDownloadTokenWithResponse Issue a single-use token to download a stored copy
+	// CreateInstanceBackupDownloadTokenWithResponse Get an instance backup download token
 	//
-	// Only root admin gets one. The copy must have been stored successfully and its storage must still exist; otherwise the answer is 409 `storage_unavailable` or 404 `not_found` for an unknown copy. The token downloads the encrypted file once and expires after five minutes.
+	// Root admin only. Select a successfully stored copy. An unknown copy returns `404 not_found`. An unavailable copy or storage returns `409 storage_unavailable`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /instance-backups/{instanceBackupId}/download-tokens (the `CreateInstanceBackupDownloadToken` operationId).
 	CreateInstanceBackupDownloadTokenWithResponse(ctx context.Context, instanceBackupId InstanceBackupId, body CreateInstanceBackupDownloadTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateInstanceBackupDownloadTokenResponse, error)
 
-	// CreateInstanceRecoveryWithBodyWithResponse Upload a Databasus backup file and its master key to prepare a replacement
+	// CreateInstanceRecoveryWithBodyWithResponse Prepare an instance recovery
 	//
-	// Only root admin of this installation uploads; another administrator gets 403 `permission_denied` before any byte is staged. The multipart body carries the encrypted `archive` file and the source installation's master key as the text field `masterKey`, whose exact UTF-8 bytes are kept without trimming. Neither a matching history entry, a destination nor this installation's own key is needed. The archive is streamed into private staging and refused with 413 `archive_too_large` beyond the configured limit, 10 GiB by default, even without a declared length; the key is limited to 64 KiB. Missing disk space gets 409 `insufficient_disk_space`, another pending recovery gets 409 `already_running`. The answer is 202 with the recovery validating; the active installation stays usable until an explicit apply. A prepared recovery expires after one hour.
+	// Root admin only. Upload the encrypted backup and the **source** master key. Your installation stays active until you call `applyInstanceRecovery`.
+	//
+	// Check available space on `409 insufficient_disk_space`. Resolve any pending recovery first (`409 already_running`).
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /instance-recoveries (the `CreateInstanceRecovery` operationId).
 	CreateInstanceRecoveryWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateInstanceRecoveryResponse, error)
 
-	// GetInstanceRecoveryWithResponse Get a recovery from the local recovery journal
+	// GetInstanceRecoveryWithResponse Check recovery progress
 	//
-	// Only the current root admin reads it, including root admin restored by this recovery. It exposes the authenticated snapshot time and source release, the archive fingerprint and a safe failure reason, never the key or the decrypted dump.
+	// Only the current root admin can check the snapshot time, source version, archive fingerprint and any failure reason. After recovery, use the restored root account.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /instance-recoveries/{instanceRecoveryId} (the `GetInstanceRecovery` operationId).
 	GetInstanceRecoveryWithResponse(ctx context.Context, instanceRecoveryId InstanceRecoveryId, reqEditors ...RequestEditorFn) (*GetInstanceRecoveryResponse, error)
 
-	// ApplyInstanceRecoveryWithBodyWithResponse Replace this installation with the prepared recovery
+	// ApplyInstanceRecoveryWithBodyWithResponse Replace the current instance
 	//
-	// Only root admin applies, with `isReplacementConfirmed`. While the instance requires two-factor sign-in the apply also needs the code emailed for this recovery in this session, or a current app code or an unused recovery code when root admin has a connected authenticator app; a missing or wrong code, a master-key export code or a code for another recovery gets 400 `identity_proof_invalid`. A recovery that is not ready gets 409 `recovery_not_ready`. The answer is 202 once the apply is recorded durably, before the service stops. Publication then drains all work, replaces the database and the master key, and serves the recovered installation in the same process with its schedules running; every session ends, and sign-in uses the accounts of the snapshot. Repeating apply for an accepted recovery returns its current state without a second publication.
+	// **Replaces the database and master key.** Root admin only. Wait for `READY` (`409 recovery_not_ready`).
+	//
+	// - Sign in again with an account from the snapshot. All sessions end.
+	// - Personal tokens revert to the snapshot. Deleted tokens may work again. Newer tokens disappear.
+	// - Temporary credentials and verification agent tokens are cleared. Restored schedules resume.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /instance-recoveries/{instanceRecoveryId}/apply (the `ApplyInstanceRecovery` operationId).
 	ApplyInstanceRecoveryWithBodyWithResponse(ctx context.Context, instanceRecoveryId InstanceRecoveryId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ApplyInstanceRecoveryResponse, error)
 
-	// ApplyInstanceRecoveryWithResponse Replace this installation with the prepared recovery
+	// ApplyInstanceRecoveryWithResponse Replace the current instance
 	//
-	// Only root admin applies, with `isReplacementConfirmed`. While the instance requires two-factor sign-in the apply also needs the code emailed for this recovery in this session, or a current app code or an unused recovery code when root admin has a connected authenticator app; a missing or wrong code, a master-key export code or a code for another recovery gets 400 `identity_proof_invalid`. A recovery that is not ready gets 409 `recovery_not_ready`. The answer is 202 once the apply is recorded durably, before the service stops. Publication then drains all work, replaces the database and the master key, and serves the recovered installation in the same process with its schedules running; every session ends, and sign-in uses the accounts of the snapshot. Repeating apply for an accepted recovery returns its current state without a second publication.
+	// **Replaces the database and master key.** Root admin only. Wait for `READY` (`409 recovery_not_ready`).
+	//
+	// - Sign in again with an account from the snapshot. All sessions end.
+	// - Personal tokens revert to the snapshot. Deleted tokens may work again. Newer tokens disappear.
+	// - Temporary credentials and verification agent tokens are cleared. Restored schedules resume.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /instance-recoveries/{instanceRecoveryId}/apply (the `ApplyInstanceRecovery` operationId).
 	ApplyInstanceRecoveryWithResponse(ctx context.Context, instanceRecoveryId InstanceRecoveryId, body ApplyInstanceRecoveryJSONRequestBody, reqEditors ...RequestEditorFn) (*ApplyInstanceRecoveryResponse, error)
 
-	// CancelInstanceRecoveryWithResponse Cancel a recovery that was not applied
+	// CancelInstanceRecoveryWithResponse Cancel a pending recovery
 	//
-	// Only root admin cancels. The answer comes after the staged archive, key and staging database are released, with the recovery `CANCELLED`; cancelling it again returns the same answer. Once apply was accepted, or for a recovery that already failed or completed, the answer is 409 `recovery_not_ready`.
+	// Root admin only. Removes the staged archive, key and temporary database. Repeating cancellation is safe. You cannot cancel after failure or once Databasus accepts `applyInstanceRecovery` (`409 recovery_not_ready`).
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /instance-recoveries/{instanceRecoveryId}/cancel (the `CancelInstanceRecovery` operationId).
 	CancelInstanceRecoveryWithResponse(ctx context.Context, instanceRecoveryId InstanceRecoveryId, reqEditors ...RequestEditorFn) (*CancelInstanceRecoveryResponse, error)
 
-	// RequestInstanceRecoveryConfirmationWithResponse Ask root admin's second factor to confirm applying this recovery
+	// RequestInstanceRecoveryConfirmationWithResponse Request a recovery confirmation code
 	//
-	// Only root admin requests one. While the instance does not require two-factor sign-in the answer is 409 `identity_proof_unavailable`. When root admin has a connected authenticator app, no mail is sent and the answer names the `AUTHENTICATOR_APP` method: apply then takes a current app code or an unused recovery code. Otherwise an emailed code expires after five minutes and confirms only this recovery with its archive fingerprint, for the current session; without a system mail server or a usable address the answer is 409 `identity_proof_unavailable`. A recovery that is not ready gets 409 `recovery_not_ready`. One code a minute.
+	// Root admin only. Skip this step unless two-factor sign-in is required. Wait for `READY` (`409 recovery_not_ready`). A connected app takes priority over email.
+	//
+	// Email codes work only for this recovery and the requesting session or token. They expire in five minutes. Limit: one per minute. On `409 identity_proof_unavailable`, check email settings and the two-factor policy.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /instance-recoveries/{instanceRecoveryId}/confirmations (the `RequestInstanceRecoveryConfirmation` operationId).
 	RequestInstanceRecoveryConfirmationWithResponse(ctx context.Context, instanceRecoveryId InstanceRecoveryId, reqEditors ...RequestEditorFn) (*RequestInstanceRecoveryConfirmationResponse, error)
 
-	// GetInstanceSettingsWithResponse Get the instance settings
+	// GetInstanceSettingsWithResponse Get instance settings
 	//
-	// Every signed-in user reads them, because the interface offers registration, invitations and new workspaces by them. `isEmailConfigured` is the instance's own judgement about its mail server.
+	// Any signed-in user can check registration, invitation and workspace policies. `isEmailConfigured` reports whether a mail server is configured.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /instance-settings (the `GetInstanceSettings` operationId).
 	GetInstanceSettingsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetInstanceSettingsResponse, error)
 
-	// UpdateInstanceSettingsWithBodyWithResponse Replace the instance settings
+	// UpdateInstanceSettingsWithBodyWithResponse Update instance settings
 	//
-	// Turning the second factor on is refused with 409 `email_not_configured` when the instance has no mail server, and with 409 `admin_email_missing` naming the administrator when an active administrator has no valid email address. Turning it off is never refused.
+	// Instance admins only. Before enabling two-factor authentication, configure email (`409 email_not_configured`) and check that all active admins have valid email addresses (`409 admin_email_missing`).
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PUT /instance-settings (the `UpdateInstanceSettings` operationId).
 	UpdateInstanceSettingsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateInstanceSettingsResponse, error)
 
-	// UpdateInstanceSettingsWithResponse Replace the instance settings
+	// UpdateInstanceSettingsWithResponse Update instance settings
 	//
-	// Turning the second factor on is refused with 409 `email_not_configured` when the instance has no mail server, and with 409 `admin_email_missing` naming the administrator when an active administrator has no valid email address. Turning it off is never refused.
+	// Instance admins only. Before enabling two-factor authentication, configure email (`409 email_not_configured`) and check that all active admins have valid email addresses (`409 admin_email_missing`).
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PUT /instance-settings (the `UpdateInstanceSettings` operationId).
 	UpdateInstanceSettingsWithResponse(ctx context.Context, body UpdateInstanceSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateInstanceSettingsResponse, error)
 
-	// CheckLimitedUserWithBodyWithResponse Check whether the connecting user may do more than a backup needs
+	// CheckLimitedUserWithBodyWithResponse Check database user privileges
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in the workspace, for the reason `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at another resource address, which gets 400 `invalid_request`. For physical PostgreSQL the check is about a replication-only user, for the other types about a read-only user. A SQLite or Files database has no users, so its check connects nowhere and answers that a limited user is not advisable, with no privileges. A server that cannot be reached gets 400 `database_connection_failed`.
+	// Checks for permissions beyond those needed for backups. Physical PostgreSQL needs replication access. Other engines use read-only access. SQLite and Files skip this check.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /limited-user-checks (the `CheckLimitedUser` operationId).
 	CheckLimitedUserWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CheckLimitedUserResponse, error)
 
-	// CheckLimitedUserWithResponse Check whether the connecting user may do more than a backup needs
+	// CheckLimitedUserWithResponse Check database user privileges
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in the workspace, for the reason `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at another resource address, which gets 400 `invalid_request`. For physical PostgreSQL the check is about a replication-only user, for the other types about a read-only user. A SQLite or Files database has no users, so its check connects nowhere and answers that a limited user is not advisable, with no privileges. A server that cannot be reached gets 400 `database_connection_failed`.
+	// Checks for permissions beyond those needed for backups. Physical PostgreSQL needs replication access. Other engines use read-only access. SQLite and Files skip this check.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /limited-user-checks (the `CheckLimitedUser` operationId).
 	CheckLimitedUserWithResponse(ctx context.Context, body CheckLimitedUserJSONRequestBody, reqEditors ...RequestEditorFn) (*CheckLimitedUserResponse, error)
 
-	// CreateLimitedUserWithBodyWithResponse Create a limited user on the database's server
+	// CreateLimitedUserWithBodyWithResponse Create a backup user
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in the workspace, for the reason `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at another resource address, which gets 400 `invalid_request`. Creates a read-only user, or for physical PostgreSQL a replication-only user, with a generated name and password. The password is returned only in this answer; the database itself is not changed. A SQLite or Files database has no users and gets 400 `invalid_request` without a connection.
+	// Creates a replication-only user on physical PostgreSQL or a read-only user on other supported servers. SQLite and Files have no database users. Saved connection settings stay unchanged.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /limited-users (the `CreateLimitedUser` operationId).
 	CreateLimitedUserWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateLimitedUserResponse, error)
 
-	// CreateLimitedUserWithResponse Create a limited user on the database's server
+	// CreateLimitedUserWithResponse Create a backup user
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in the workspace, for the reason `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at another resource address, which gets 400 `invalid_request`. Creates a read-only user, or for physical PostgreSQL a replication-only user, with a generated name and password. The password is returned only in this answer; the database itself is not changed. A SQLite or Files database has no users and gets 400 `invalid_request` without a connection.
+	// Creates a replication-only user on physical PostgreSQL or a read-only user on other supported servers. SQLite and Files have no database users. Saved connection settings stay unchanged.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /limited-users (the `CreateLimitedUser` operationId).
 	CreateLimitedUserWithResponse(ctx context.Context, body CreateLimitedUserJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateLimitedUserResponse, error)
 
-	// ListLogicalBackupsWithResponse List the logical backups of a database
+	// ListLogicalBackupsWithResponse List logical backups
 	//
-	// Ordered newest first by creation time, then by ID. `status` and `createdBefore` filter the list. A user who is not a member of the database's workspace gets 404 `not_found`. A cursor this list did not issue gets 400 `invalid_request`. `totalUsageMb` sums the recorded stored sizes of every retained completed backup of the database independently of filters and pages, without contacting its source or storage provider.
+	// Newest first by creation time and ID. `totalUsageMb` includes all retained completed backups, regardless of filters or pagination.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /logical-backups (the `ListLogicalBackups` operationId).
 	ListLogicalBackupsWithResponse(ctx context.Context, params *ListLogicalBackupsParams, reqEditors ...RequestEditorFn) (*ListLogicalBackupsResponse, error)
 
-	// StartLogicalBackupWithBodyWithResponse Start a backup of a database
+	// StartLogicalBackupWithBodyWithResponse Start a logical backup
 	//
-	// Needs the role `WORKSPACE_VIEWER` or higher. Answers at once with the backup in `IN_PROGRESS`; `getLogicalBackup` follows it. A backup of the database that is already running gets 409 `already_running`. A database whose config names no storage, or a physical PostgreSQL database, gets 400 `invalid_request`.
+	// Manual backups work even when scheduling is off. Requires `WORKSPACE_VIEWER` or higher and at least one storage. A running backup blocks another start (`409 already_running`).
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /logical-backups (the `StartLogicalBackup` operationId).
 	StartLogicalBackupWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartLogicalBackupResponse, error)
 
-	// StartLogicalBackupWithResponse Start a backup of a database
+	// StartLogicalBackupWithResponse Start a logical backup
 	//
-	// Needs the role `WORKSPACE_VIEWER` or higher. Answers at once with the backup in `IN_PROGRESS`; `getLogicalBackup` follows it. A backup of the database that is already running gets 409 `already_running`. A database whose config names no storage, or a physical PostgreSQL database, gets 400 `invalid_request`.
+	// Manual backups work even when scheduling is off. Requires `WORKSPACE_VIEWER` or higher and at least one storage. A running backup blocks another start (`409 already_running`).
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /logical-backups (the `StartLogicalBackup` operationId).
 	StartLogicalBackupWithResponse(ctx context.Context, body StartLogicalBackupJSONRequestBody, reqEditors ...RequestEditorFn) (*StartLogicalBackupResponse, error)
 
-	// DeleteLogicalBackupWithResponse Delete a logical backup and its file
+	// DeleteLogicalBackupWithResponse Delete a logical backup and all copies
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher. Removes the backup and requests the deletion of the file of each of its copies in one step, and stops a copy that is being written. A running backup gets 409 `already_running`, and a backup a running restore reads gets 409 `in_use`. If S3 protection prevents deletion or cannot be checked, returns 409 `backup_deletion_blocked`. Each refusal leaves the backup intact.
+	// Stops copying and schedules file deletion. Requires `WORKSPACE_MEMBER` or higher.
+	//
+	// `409` leaves the backup intact:
+	//
+	// - `already_running`: the backup is still running.
+	// - `in_use`: a restore is reading it.
+	// - `backup_deletion_blocked`: S3 protection blocks deletion or cannot be checked.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -19832,106 +20645,118 @@ type ClientWithResponsesInterface interface {
 
 	// GetLogicalBackupWithResponse Get a logical backup
 	//
-	// A user who is not a member of the database's workspace gets 404 `not_found`.
+	// Check `status` for progress and `copies` for each destination.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /logical-backups/{backupId} (the `GetLogicalBackup` operationId).
 	GetLogicalBackupWithResponse(ctx context.Context, backupId BackupId, reqEditors ...RequestEditorFn) (*GetLogicalBackupResponse, error)
 
-	// CancelLogicalBackupWithResponse Cancel a running logical backup
+	// CancelLogicalBackupWithResponse Cancel a logical backup
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher. Stops the dump tool and every process it started; the backup then shows `CANCELED`. A backup that is no longer running gets 409 `not_running` and stays as it is.
+	// Requires `WORKSPACE_MEMBER` or higher. Finished backups return `409 not_running`.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /logical-backups/{backupId}/cancel (the `CancelLogicalBackup` operationId).
 	CancelLogicalBackupWithResponse(ctx context.Context, backupId BackupId, reqEditors ...RequestEditorFn) (*CancelLogicalBackupResponse, error)
 
-	// DownloadLogicalBackupWithResponse Download the file of a logical backup
+	// DownloadLogicalBackupWithResponse Download a logical backup
 	//
-	// Public, because a browser link cannot carry the session: the single-use `token` from `createDownloadToken` is the credential. Returns the decrypted file. An expired, used, unknown or mismatched token gets 401 `unauthenticated`. While another download or restore stream of the token's user runs, the request gets 409 `already_running` and the token stays usable. Streams the file without HTTP gzip, even when the client accepts gzip, and includes Content-Length equal to the decrypted file's exact byte count in its existing compression format. Encryption overhead in storage is not included in that length. A SQLite backup is also decompressed and downloads as the `.db` file, with Content-Length equal to the size of the database. A Files backup downloads as the `.tar.gz` archive it is stored as. A file its storage no longer holds gets 404 `not_found`.
+	// Pass the single-use token from `POST /download-tokens`. No session is required.
+	//
+	// - `401 unauthenticated`: request a new token for this backup.
+	// - `404 not_found`: the file is missing from storage.
+	// - `409 already_running`: wait for your transfer to finish. The token stays valid until expiry.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /logical-backups/{backupId}/file (the `DownloadLogicalBackup` operationId).
 	DownloadLogicalBackupWithResponse(ctx context.Context, backupId BackupId, params *DownloadLogicalBackupParams, reqEditors ...RequestEditorFn) (*DownloadLogicalBackupResponse, error)
 
-	// RequestMasterKeyConfirmationWithResponse Ask root admin's second factor to confirm a master-key export
+	// RequestMasterKeyConfirmationWithResponse Request a master key export code
 	//
-	// Only root admin requests one, and only an instance that requires two-factor sign-in needs it; without the requirement the answer is 409 `identity_proof_unavailable`. When root admin has a connected authenticator app, no mail is sent and the answer names the `AUTHENTICATOR_APP` method: the export then takes a current app code or an unused recovery code. Otherwise a code is emailed: without a system mail server or a usable address on root admin's account the answer is 409 `identity_proof_unavailable`, and the interface explains how to copy the key from the host. The emailed code is bound to the requesting session, expires after five minutes and confirms only a master-key export. One code a minute.
+	// Root admin only. Skip this step if two-factor sign-in is optional. A connected app takes priority over email.
+	//
+	// Email codes expire in five minutes. Use the same session or token for export. Limit: one code per minute. On `409 identity_proof_unavailable`, check the two-factor policy and email settings.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /master-key-confirmations (the `RequestMasterKeyConfirmation` operationId).
 	RequestMasterKeyConfirmationWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*RequestMasterKeyConfirmationResponse, error)
 
-	// DownloadMasterKeyWithResponse Download the master key once
+	// DownloadMasterKeyWithResponse Download the master key
 	//
-	// Public, because a browser link cannot carry the session: the single-use `token` from `createMasterKeyExport` is the credential. Returns exactly the bytes of the existing master key as an attachment with `Cache-Control: no-store`. An expired, used, unknown or wrong-purpose token gets 401 `unauthenticated`. The download records no acknowledgment; completing the `MASTER_KEY` step with `completeOnboardingStep` does. Returns the key without HTTP gzip, even when the client accepts gzip.
+	// Pass the single-use token from `createMasterKeyExport`. No session is required. Invalid or expired tokens return `401 unauthenticated`.
+	//
+	// After saving the key securely, call `completeOnboardingStep` with `MASTER_KEY`. Downloading alone leaves the step pending.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /master-key-downloads (the `DownloadMasterKey` operationId).
 	DownloadMasterKeyWithResponse(ctx context.Context, params *DownloadMasterKeyParams, reqEditors ...RequestEditorFn) (*DownloadMasterKeyResponse, error)
 
-	// CreateMasterKeyExportWithBodyWithResponse Get a single-use token that downloads the master key
+	// CreateMasterKeyExportWithBodyWithResponse Get a master key download token
 	//
-	// Only root admin exports the key. When the instance does not require two-factor sign-in, root admin's session is enough and `code` is ignored. When it does, the request carries the emailed `code` from `requestMasterKeyConfirmation`, or a current app code or an unused recovery code when root admin has a connected authenticator app; a missing, wrong, expired, used or wrong-purpose code gets 400 `identity_proof_invalid`, and wrong app or recovery codes count toward the limit of ten an hour, beyond which the answer is 429 `too_many_wrong_codes`. The token is returned only here, downloads the key once and expires after 60 seconds. This is the one operation chain that lets a stored secret leave the server: `downloadMasterKey` returns exactly the existing master key as an attachment, and no JSON response ever carries it. The audit log records the export without the code, the token or the key.
+	// Root admin only. Use `downloadMasterKey` within 60 seconds. Only the download returns the key itself.
+	//
+	// A bad code returns `400 identity_proof_invalid`. Ten wrong app or recovery codes in an hour trigger `429 too_many_wrong_codes`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /master-key-exports (the `CreateMasterKeyExport` operationId).
 	CreateMasterKeyExportWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateMasterKeyExportResponse, error)
 
-	// CreateMasterKeyExportWithResponse Get a single-use token that downloads the master key
+	// CreateMasterKeyExportWithResponse Get a master key download token
 	//
-	// Only root admin exports the key. When the instance does not require two-factor sign-in, root admin's session is enough and `code` is ignored. When it does, the request carries the emailed `code` from `requestMasterKeyConfirmation`, or a current app code or an unused recovery code when root admin has a connected authenticator app; a missing, wrong, expired, used or wrong-purpose code gets 400 `identity_proof_invalid`, and wrong app or recovery codes count toward the limit of ten an hour, beyond which the answer is 429 `too_many_wrong_codes`. The token is returned only here, downloads the key once and expires after 60 seconds. This is the one operation chain that lets a stored secret leave the server: `downloadMasterKey` returns exactly the existing master key as an attachment, and no JSON response ever carries it. The audit log records the export without the code, the token or the key.
+	// Root admin only. Use `downloadMasterKey` within 60 seconds. Only the download returns the key itself.
+	//
+	// A bad code returns `400 identity_proof_invalid`. Ten wrong app or recovery codes in an hour trigger `429 too_many_wrong_codes`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /master-key-exports (the `CreateMasterKeyExport` operationId).
 	CreateMasterKeyExportWithResponse(ctx context.Context, body CreateMasterKeyExportJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateMasterKeyExportResponse, error)
 
-	// TestNotifierSettingsWithBodyWithResponse Send a test message with settings that are not saved
+	// TestNotifierSettingsWithBodyWithResponse Test unsaved notifier settings
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in the workspace, because a test sends to wherever the request points. With `notifierId`, a secret the request leaves out is taken from that notifier, which must belong to the same workspace, or the answer is 404 `not_found`. With another resource address than the notifier's, a secret the settings use must be sent again or the answer is 400 `invalid_request`, as in `updateNotifier`. Nothing leaves the backend on a refusal. Nothing is saved, the notifier's `lastSendError` included.
+	// Sends a real message without saving settings or updating `lastSendError`. Requires `WORKSPACE_MEMBER` or higher.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /notifier-tests (the `TestNotifierSettings` operationId).
 	TestNotifierSettingsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TestNotifierSettingsResponse, error)
 
-	// TestNotifierSettingsWithResponse Send a test message with settings that are not saved
+	// TestNotifierSettingsWithResponse Test unsaved notifier settings
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in the workspace, because a test sends to wherever the request points. With `notifierId`, a secret the request leaves out is taken from that notifier, which must belong to the same workspace, or the answer is 404 `not_found`. With another resource address than the notifier's, a secret the settings use must be sent again or the answer is 400 `invalid_request`, as in `updateNotifier`. Nothing leaves the backend on a refusal. Nothing is saved, the notifier's `lastSendError` included.
+	// Sends a real message without saving settings or updating `lastSendError`. Requires `WORKSPACE_MEMBER` or higher.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /notifier-tests (the `TestNotifierSettings` operationId).
 	TestNotifierSettingsWithResponse(ctx context.Context, body TestNotifierSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*TestNotifierSettingsResponse, error)
 
-	// ListNotifiersWithResponse List the notifiers of a workspace
+	// ListNotifiersWithResponse List workspace notifiers
 	//
-	// Ordered by name, then by ID. A user who is not a member of the workspace gets 404 `not_found`. Secrets are never returned.
+	// Sorted by name, then ID. Responses omit secrets.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /notifiers (the `ListNotifiers` operationId).
 	ListNotifiersWithResponse(ctx context.Context, params *ListNotifiersParams, reqEditors ...RequestEditorFn) (*ListNotifiersResponse, error)
 
-	// CreateNotifierWithBodyWithResponse Create a notifier in a workspace
+	// CreateNotifierWithBodyWithResponse Create a notifier
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in the workspace. The type in `settings` is fixed once the notifier exists. Settings the provider refuses get 400 `invalid_request` with the field in `errors`.
+	// Requires `WORKSPACE_MEMBER` or higher. Choose `settings.type` carefully. You cannot change it later.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /notifiers (the `CreateNotifier` operationId).
 	CreateNotifierWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateNotifierResponse, error)
 
-	// CreateNotifierWithResponse Create a notifier in a workspace
+	// CreateNotifierWithResponse Create a notifier
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in the workspace. The type in `settings` is fixed once the notifier exists. Settings the provider refuses get 400 `invalid_request` with the field in `errors`.
+	// Requires `WORKSPACE_MEMBER` or higher. Choose `settings.type` carefully. You cannot change it later.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -19940,214 +20765,238 @@ type ClientWithResponsesInterface interface {
 
 	// DeleteNotifierWithResponse Delete a notifier
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher. A notifier that a database uses gets 409 `in_use`, and nothing is deleted.
+	// Requires `WORKSPACE_MEMBER` or higher. On `409 in_use`, detach the notifier from all databases first.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with DELETE /notifiers/{notifierId} (the `DeleteNotifier` operationId).
 	DeleteNotifierWithResponse(ctx context.Context, notifierId NotifierId, reqEditors ...RequestEditorFn) (*DeleteNotifierResponse, error)
 
-	// GetNotifierWithResponse Get a notifier without its secrets
+	// GetNotifierWithResponse Get notifier settings
 	//
-	// A user who is not a member of the notifier's workspace gets 404 `not_found`, as for a notifier that does not exist.
+	// Returns the saved configuration without secrets. For delivery failures, check `lastSendError`.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /notifiers/{notifierId} (the `GetNotifier` operationId).
 	GetNotifierWithResponse(ctx context.Context, notifierId NotifierId, reqEditors ...RequestEditorFn) (*GetNotifierResponse, error)
 
-	// UpdateNotifierWithBodyWithResponse Replace the name and the settings of a notifier
+	// UpdateNotifierWithBodyWithResponse Update a notifier
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher. A secret the request leaves out keeps its stored value, and a webhook header sent without a value keeps the stored value of the header with the same name, while the notifier's resource address stays the stored one: the SMTP host and port, the Telegram Bot API URL and proxy, the Mattermost server URL or the webhook URL. With another resource address, a secret the settings use must be sent again or the answer is 400 `invalid_request` with a field error, and a secret they no longer use is removed. Settings of another type than the notifier's get 400 `invalid_request`, because the type is fixed when the notifier is created.
+	// Requires `WORKSPACE_MEMBER` or higher. Keep the same type. Omit secrets to reuse them at the same address.
+	//
+	// Resend credentials when changing the SMTP host or port, Mattermost server URL or webhook URL. Changing the address removes unused secrets. See `TelegramNotifierSettings` for proxy changes.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PUT /notifiers/{notifierId} (the `UpdateNotifier` operationId).
 	UpdateNotifierWithBodyWithResponse(ctx context.Context, notifierId NotifierId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateNotifierResponse, error)
 
-	// UpdateNotifierWithResponse Replace the name and the settings of a notifier
+	// UpdateNotifierWithResponse Update a notifier
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher. A secret the request leaves out keeps its stored value, and a webhook header sent without a value keeps the stored value of the header with the same name, while the notifier's resource address stays the stored one: the SMTP host and port, the Telegram Bot API URL and proxy, the Mattermost server URL or the webhook URL. With another resource address, a secret the settings use must be sent again or the answer is 400 `invalid_request` with a field error, and a secret they no longer use is removed. Settings of another type than the notifier's get 400 `invalid_request`, because the type is fixed when the notifier is created.
+	// Requires `WORKSPACE_MEMBER` or higher. Keep the same type. Omit secrets to reuse them at the same address.
+	//
+	// Resend credentials when changing the SMTP host or port, Mattermost server URL or webhook URL. Changing the address removes unused secrets. See `TelegramNotifierSettings` for proxy changes.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PUT /notifiers/{notifierId} (the `UpdateNotifier` operationId).
 	UpdateNotifierWithResponse(ctx context.Context, notifierId NotifierId, body UpdateNotifierJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateNotifierResponse, error)
 
-	// TestNotifierWithResponse Send a test message through a saved notifier
+	// TestNotifierWithResponse Test a saved notifier
 	//
-	// Any member of the workspace may test, a viewer included. A message the channel refuses is still a 200 that reports the channel's error, and the outcome becomes the notifier's `lastSendError`.
+	// Viewers can send a test message. The result updates `lastSendError`.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /notifiers/{notifierId}/test (the `TestNotifier` operationId).
 	TestNotifierWithResponse(ctx context.Context, notifierId NotifierId, reqEditors ...RequestEditorFn) (*TestNotifierResponse, error)
 
-	// TransferNotifierWithBodyWithResponse Move a notifier to another workspace
+	// TransferNotifierWithBodyWithResponse Move a notifier
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces. While a database outside the target workspace uses the notifier, the answer is 409 `in_use`, and the notifier stays.
+	// Requires `WORKSPACE_MEMBER` or higher in both workspaces. On `409 in_use`, detach the notifier from databases outside the destination workspace.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /notifiers/{notifierId}/transfer (the `TransferNotifier` operationId).
 	TransferNotifierWithBodyWithResponse(ctx context.Context, notifierId NotifierId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TransferNotifierResponse, error)
 
-	// TransferNotifierWithResponse Move a notifier to another workspace
+	// TransferNotifierWithResponse Move a notifier
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces. While a database outside the target workspace uses the notifier, the answer is 409 `in_use`, and the notifier stays.
+	// Requires `WORKSPACE_MEMBER` or higher in both workspaces. On `409 in_use`, detach the notifier from databases outside the destination workspace.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /notifiers/{notifierId}/transfer (the `TransferNotifier` operationId).
 	TransferNotifierWithResponse(ctx context.Context, notifierId NotifierId, body TransferNotifierJSONRequestBody, reqEditors ...RequestEditorFn) (*TransferNotifierResponse, error)
 
-	// CompleteOnboardingStepWithBodyWithResponse Record that root admin completed an onboarding step
+	// CompleteOnboardingStepWithBodyWithResponse Complete an onboarding step
 	//
-	// Only root admin completes steps, and only in the order `pendingOnboardingSteps` of the backup status lists them: a step with an earlier step still pending gets 409 `onboarding_step_out_of_order` and changes nothing. Completing a completed step succeeds without a change. Completing `MASTER_KEY` records the current master key as saved outside the server, so it stays completed only while that key is current. Every other step stays completed for the installation. Exporting or downloading the key alone never completes `MASTER_KEY`.
+	// Root admin only. Follow `pendingOnboardingSteps` in order (`409 onboarding_step_out_of_order`). Repeating a completed step is safe.
+	//
+	// Complete `MASTER_KEY` only after saving the current key outside the server. A new key requires a new acknowledgment.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PUT /onboarding-steps/{onboardingStep} (the `CompleteOnboardingStep` operationId).
 	CompleteOnboardingStepWithBodyWithResponse(ctx context.Context, onboardingStep OnboardingStep, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CompleteOnboardingStepResponse, error)
 
-	// CompleteOnboardingStepWithResponse Record that root admin completed an onboarding step
+	// CompleteOnboardingStepWithResponse Complete an onboarding step
 	//
-	// Only root admin completes steps, and only in the order `pendingOnboardingSteps` of the backup status lists them: a step with an earlier step still pending gets 409 `onboarding_step_out_of_order` and changes nothing. Completing a completed step succeeds without a change. Completing `MASTER_KEY` records the current master key as saved outside the server, so it stays completed only while that key is current. Every other step stays completed for the installation. Exporting or downloading the key alone never completes `MASTER_KEY`.
+	// Root admin only. Follow `pendingOnboardingSteps` in order (`409 onboarding_step_out_of_order`). Repeating a completed step is safe.
+	//
+	// Complete `MASTER_KEY` only after saving the current key outside the server. A new key requires a new acknowledgment.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PUT /onboarding-steps/{onboardingStep} (the `CompleteOnboardingStep` operationId).
 	CompleteOnboardingStepWithResponse(ctx context.Context, onboardingStep OnboardingStep, body CompleteOnboardingStepJSONRequestBody, reqEditors ...RequestEditorFn) (*CompleteOnboardingStepResponse, error)
 
-	// CompletePasswordResetWithBodyWithResponse Replace the password with a mailed reset code
+	// CompletePasswordResetWithBodyWithResponse Reset your password
 	//
-	// Public, because the caller cannot sign in. Only the newest code of a user works, and it accepts five attempts. A wrong, used, expired, exhausted or older code and an address without an active user all get 400 `invalid_reset_code`. Every session issued before the reset stops working.
+	// Use the latest emailed code. You have five attempts. Invalid or expired codes return `400 invalid_reset_code`. A successful reset ends all existing sessions.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /password-reset-completions (the `CompletePasswordReset` operationId).
 	CompletePasswordResetWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CompletePasswordResetResponse, error)
 
-	// CompletePasswordResetWithResponse Replace the password with a mailed reset code
+	// CompletePasswordResetWithResponse Reset your password
 	//
-	// Public, because the caller cannot sign in. Only the newest code of a user works, and it accepts five attempts. A wrong, used, expired, exhausted or older code and an address without an active user all get 400 `invalid_reset_code`. Every session issued before the reset stops working.
+	// Use the latest emailed code. You have five attempts. Invalid or expired codes return `400 invalid_reset_code`. A successful reset ends all existing sessions.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /password-reset-completions (the `CompletePasswordReset` operationId).
 	CompletePasswordResetWithResponse(ctx context.Context, body CompletePasswordResetJSONRequestBody, reqEditors ...RequestEditorFn) (*CompletePasswordResetResponse, error)
 
-	// RequestPasswordResetWithBodyWithResponse Mail a password reset code
+	// RequestPasswordResetWithBodyWithResponse Request a password reset code
 	//
-	// Public, because the caller cannot sign in. The answer is the same for an active user, a user who is not active and an address without a user; only an active user gets a code, valid for an hour. Three requests an hour per address, whether a user holds it or not.
+	// Only active accounts receive email. The response is the same for every address. Codes expire in one hour. Limit: three requests per address per hour.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /password-resets (the `RequestPasswordReset` operationId).
 	RequestPasswordResetWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RequestPasswordResetResponse, error)
 
-	// RequestPasswordResetWithResponse Mail a password reset code
+	// RequestPasswordResetWithResponse Request a password reset code
 	//
-	// Public, because the caller cannot sign in. The answer is the same for an active user, a user who is not active and an address without a user; only an active user gets a code, valid for an hour. Three requests an hour per address, whether a user holds it or not.
+	// Only active accounts receive email. The response is the same for every address. Codes expire in one hour. Limit: three requests per address per hour.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /password-resets (the `RequestPasswordReset` operationId).
 	RequestPasswordResetWithResponse(ctx context.Context, body RequestPasswordResetJSONRequestBody, reqEditors ...RequestEditorFn) (*RequestPasswordResetResponse, error)
 
-	// ConfirmSignInAuthenticatorAppSetupWithBodyWithResponse Complete a pending sign-in by connecting the required authenticator app
+	// ConfirmSignInAuthenticatorAppSetupWithBodyWithResponse Finish sign-in with a new authenticator app
 	//
-	// Public, because it creates the session the caller does not have yet. A code the setup secret generated connects the app, and the answer carries the session and ten recovery codes, returned only here. A wrong code gets 400 `sign_in_code_incorrect` and counts only toward the pending sign-in's five. A pending sign-in that expired thirty minutes after the password step, was destroyed by wrong codes, was replaced by a later password step or waits for something else answers 410 `pending_sign_in_not_usable`. Ten attempts a minute per pending sign-in.
+	// Send a code from the new app within 30 minutes. Five wrong codes or a new password sign-in invalidate setup. On `410 pending_sign_in_not_usable`, start again. Limit: ten attempts per minute.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /pending-sign-ins/{pendingSignInId}/confirm-authenticator-app-setup (the `ConfirmSignInAuthenticatorAppSetup` operationId).
 	ConfirmSignInAuthenticatorAppSetupWithBodyWithResponse(ctx context.Context, pendingSignInId PendingSignInId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ConfirmSignInAuthenticatorAppSetupResponse, error)
 
-	// ConfirmSignInAuthenticatorAppSetupWithResponse Complete a pending sign-in by connecting the required authenticator app
+	// ConfirmSignInAuthenticatorAppSetupWithResponse Finish sign-in with a new authenticator app
 	//
-	// Public, because it creates the session the caller does not have yet. A code the setup secret generated connects the app, and the answer carries the session and ten recovery codes, returned only here. A wrong code gets 400 `sign_in_code_incorrect` and counts only toward the pending sign-in's five. A pending sign-in that expired thirty minutes after the password step, was destroyed by wrong codes, was replaced by a later password step or waits for something else answers 410 `pending_sign_in_not_usable`. Ten attempts a minute per pending sign-in.
+	// Send a code from the new app within 30 minutes. Five wrong codes or a new password sign-in invalidate setup. On `410 pending_sign_in_not_usable`, start again. Limit: ten attempts per minute.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /pending-sign-ins/{pendingSignInId}/confirm-authenticator-app-setup (the `ConfirmSignInAuthenticatorAppSetup` operationId).
 	ConfirmSignInAuthenticatorAppSetupWithResponse(ctx context.Context, pendingSignInId PendingSignInId, body ConfirmSignInAuthenticatorAppSetupJSONRequestBody, reqEditors ...RequestEditorFn) (*ConfirmSignInAuthenticatorAppSetupResponse, error)
 
-	// ResendSignInCodeWithBodyWithResponse Send a new code that replaces the pending sign-in
+	// ResendSignInCodeWithBodyWithResponse Resend the sign-in email
 	//
-	// Public, because the caller is still signing in. The answer names the new pending sign-in, and the previous code stops working. One resend a minute and five codes an hour per user. A pending sign-in that waits for an authenticator app sends no mail and answers 409 `pending_sign_in_not_resendable`.
+	// Use the new pending sign-in ID and code. The previous code expires.
+	//
+	// - `429 sign_in_code_resent_too_soon`: wait one minute between requests.
+	// - `429 too_many_sign_in_codes`: five codes per hour per user.
+	// - `409 pending_sign_in_not_resendable`: use your authenticator app.
+	// - `503 sign_in_code_not_sent`: email delivery failed.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /pending-sign-ins/{pendingSignInId}/resend (the `ResendSignInCode` operationId).
 	ResendSignInCodeWithBodyWithResponse(ctx context.Context, pendingSignInId PendingSignInId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ResendSignInCodeResponse, error)
 
-	// ResendSignInCodeWithResponse Send a new code that replaces the pending sign-in
+	// ResendSignInCodeWithResponse Resend the sign-in email
 	//
-	// Public, because the caller is still signing in. The answer names the new pending sign-in, and the previous code stops working. One resend a minute and five codes an hour per user. A pending sign-in that waits for an authenticator app sends no mail and answers 409 `pending_sign_in_not_resendable`.
+	// Use the new pending sign-in ID and code. The previous code expires.
+	//
+	// - `429 sign_in_code_resent_too_soon`: wait one minute between requests.
+	// - `429 too_many_sign_in_codes`: five codes per hour per user.
+	// - `409 pending_sign_in_not_resendable`: use your authenticator app.
+	// - `503 sign_in_code_not_sent`: email delivery failed.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /pending-sign-ins/{pendingSignInId}/resend (the `ResendSignInCode` operationId).
 	ResendSignInCodeWithResponse(ctx context.Context, pendingSignInId PendingSignInId, body ResendSignInCodeJSONRequestBody, reqEditors ...RequestEditorFn) (*ResendSignInCodeResponse, error)
 
-	// VerifySignInCodeWithBodyWithResponse Complete a pending sign-in with the emailed code or the authenticator app code
+	// VerifySignInCodeWithBodyWithResponse Verify a sign-in code
 	//
-	// Public, because it creates the session the caller does not have yet. A pending sign-in expires ten minutes after it was created and is destroyed by the fifth wrong code; then it answers 410 `pending_sign_in_not_usable`. Ten attempts a minute per pending sign-in. A pending sign-in that waits for an app code also accepts an unused recovery code; wrong ones count toward the user's limit of ten wrong codes an hour, beyond which the answer is 429 `too_many_wrong_codes` without checking. A pending sign-in that waits for an app setup is completed by `confirmSignInAuthenticatorAppSetup` instead.
+	// Submit the emailed code, app code or an unused recovery code for the pending sign-in. For a new app, call `confirmSignInAuthenticatorAppSetup` instead.
+	//
+	// After ten minutes or five wrong codes, sign in again (`410 pending_sign_in_not_usable`). Limit: ten attempts per minute.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /pending-sign-ins/{pendingSignInId}/verify (the `VerifySignInCode` operationId).
 	VerifySignInCodeWithBodyWithResponse(ctx context.Context, pendingSignInId PendingSignInId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*VerifySignInCodeResponse, error)
 
-	// VerifySignInCodeWithResponse Complete a pending sign-in with the emailed code or the authenticator app code
+	// VerifySignInCodeWithResponse Verify a sign-in code
 	//
-	// Public, because it creates the session the caller does not have yet. A pending sign-in expires ten minutes after it was created and is destroyed by the fifth wrong code; then it answers 410 `pending_sign_in_not_usable`. Ten attempts a minute per pending sign-in. A pending sign-in that waits for an app code also accepts an unused recovery code; wrong ones count toward the user's limit of ten wrong codes an hour, beyond which the answer is 429 `too_many_wrong_codes` without checking. A pending sign-in that waits for an app setup is completed by `confirmSignInAuthenticatorAppSetup` instead.
+	// Submit the emailed code, app code or an unused recovery code for the pending sign-in. For a new app, call `confirmSignInAuthenticatorAppSetup` instead.
+	//
+	// After ten minutes or five wrong codes, sign in again (`410 pending_sign_in_not_usable`). Limit: ten attempts per minute.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /pending-sign-ins/{pendingSignInId}/verify (the `VerifySignInCode` operationId).
 	VerifySignInCodeWithResponse(ctx context.Context, pendingSignInId PendingSignInId, body VerifySignInCodeJSONRequestBody, reqEditors ...RequestEditorFn) (*VerifySignInCodeResponse, error)
 
-	// ListPhysicalBackupsWithResponse List the physical backups of a database
+	// ListPhysicalBackupsWithResponse List physical backups and WAL ranges
 	//
-	// Needs WORKSPACE_VIEWER. Ordered newest first by creation time and ID. Includes full backups, incremental backups and WAL ranges. totalUsageMb covers every backup of the database, independently of the page and filters. An outsider gets 404 not_found; a nonphysical database, invalid limit or malformed cursor gets 400 invalid_request.
+	// Newest first by creation time and ID. Requires `WORKSPACE_VIEWER` or higher on a physical PostgreSQL database.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /physical-backups (the `ListPhysicalBackups` operationId).
 	ListPhysicalBackupsWithResponse(ctx context.Context, params *ListPhysicalBackupsParams, reqEditors ...RequestEditorFn) (*ListPhysicalBackupsResponse, error)
 
-	// StartPhysicalBackupWithBodyWithResponse Request a physical backup
+	// StartPhysicalBackupWithBodyWithResponse Queue a physical backup
 	//
-	// Needs WORKSPACE_MEMBER. Records the request and answers with no body, because the scheduler creates the backup on its next pass, once an earlier backup of the database has ended; the backup then appears in listPhysicalBackups. AUTO chooses an incremental when the backup type supports it and a chain can be extended, otherwise a full backup. An incremental without an extendable chain gets 409 no_extendable_chain. A nonphysical database, a database with backups turned off or a database whose config names no storage gets 400 invalid_request, and nothing is recorded.
+	// Requires `WORKSPACE_MEMBER` or higher. If a backup is running, the new one waits.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /physical-backups (the `StartPhysicalBackup` operationId).
 	StartPhysicalBackupWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartPhysicalBackupResponse, error)
 
-	// StartPhysicalBackupWithResponse Request a physical backup
+	// StartPhysicalBackupWithResponse Queue a physical backup
 	//
-	// Needs WORKSPACE_MEMBER. Records the request and answers with no body, because the scheduler creates the backup on its next pass, once an earlier backup of the database has ended; the backup then appears in listPhysicalBackups. AUTO chooses an incremental when the backup type supports it and a chain can be extended, otherwise a full backup. An incremental without an extendable chain gets 409 no_extendable_chain. A nonphysical database, a database with backups turned off or a database whose config names no storage gets 400 invalid_request, and nothing is recorded.
+	// Requires `WORKSPACE_MEMBER` or higher. If a backup is running, the new one waits.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /physical-backups (the `StartPhysicalBackup` operationId).
 	StartPhysicalBackupWithResponse(ctx context.Context, body StartPhysicalBackupJSONRequestBody, reqEditors ...RequestEditorFn) (*StartPhysicalBackupResponse, error)
 
-	// DeletePhysicalBackupWithResponse Delete a physical backup and its descendants
+	// DeletePhysicalBackupWithResponse Delete a physical backup and dependent incrementals
 	//
-	// Needs WORKSPACE_MEMBER. Stops a running backup after removal. Returns 409 backup_deletion_blocked if S3 protection prevents deletion or cannot be checked. A full backup removes its incremental chain; an incremental removes its descendants. A WAL segment ID gets 404 not_found and deletes nothing.
+	// **Deletes all dependent incrementals.** Removing a full backup deletes its entire chain. A running backup stops after removal.
+	//
+	// Requires `WORKSPACE_MEMBER` or higher. WAL segment IDs return `404 not_found`. If S3 protection blocks deletion or cannot be checked, you get `409 backup_deletion_blocked`.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with DELETE /physical-backups/{backupId} (the `DeletePhysicalBackup` operationId).
 	DeletePhysicalBackupWithResponse(ctx context.Context, backupId PhysicalBackupId, reqEditors ...RequestEditorFn) (*DeletePhysicalBackupResponse, error)
 
-	// CancelPhysicalBackupWithResponse Cancel a running physical backup
+	// CancelPhysicalBackupWithResponse Cancel a physical backup
 	//
-	// Needs WORKSPACE_MEMBER. Records the backup as CANCELED and answers with it in that final status, as listPhysicalBackups shows it; its process stops afterwards. A finished backup gets 409 not_running.
+	// Requires `WORKSPACE_MEMBER` or higher. Finished backups return `409 not_running`.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -20156,7 +21005,7 @@ type ClientWithResponsesInterface interface {
 
 	// GetRecoveryScriptWithResponse Get the physical recovery script
 	//
-	// Public because this static script contains no instance address or credentials. Takes a restore set URL or path and an output directory as arguments.
+	// Public script. Pass a restore set URL or file path followed by an output directory.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -20165,70 +21014,92 @@ type ClientWithResponsesInterface interface {
 
 	// DownloadPhysicalRestoreSetWithResponse Download a physical restore set
 	//
-	// Public because the single-use restore token is the credential; a browser link cannot carry a session. Consumes the token before acquiring the user stream. Unknown, expired and used tokens get 401 unauthenticated. A running user stream gets 409 already_running and spends the token. The restore set and its required timeline history are checked again before streaming. A restore set that can no longer be built gets the same problem as at token issue. Streams the archive without HTTP gzip, even when the client accepts gzip. The complete archive length is not required in advance; Content-Length may be absent.
+	// Pass the token from `POST /physical-restore-tokens`. No session is required. Invalid, expired or used tokens return `401 unauthenticated`.
+	//
+	// **Even `409 already_running` spends the token.** Wait for the other transfer to finish, then request a new token.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /physical-restore-sets (the `DownloadPhysicalRestoreSet` operationId).
 	DownloadPhysicalRestoreSetWithResponse(ctx context.Context, params *DownloadPhysicalRestoreSetParams, reqEditors ...RequestEditorFn) (*DownloadPhysicalRestoreSetResponse, error)
 
-	// CreatePhysicalRestoreTokenWithBodyWithResponse Issue a token for one physical restore set
+	// CreatePhysicalRestoreTokenWithBodyWithResponse Get a physical restore token
 	//
-	// Needs WORKSPACE_VIEWER. The token expires in 15 minutes. A database without a completed full backup or an unrestorable backup gets 409 no_restorable_backup. An unreachable target time gets 409 target_time_unreachable, with the latest restorable LSN in the detail for a WAL gap. Archive WAL replay on a timeline above 1 requires its published history in the selected storage. Without that history, latest recovery stops at the newest included completed backup and later target times get 409 target_time_unreachable. Explicit backup recovery does not require separate history. A running download or restore stream gets 409 already_running. A nonphysical database gets 400 invalid_request.
+	// Requires `WORKSPACE_VIEWER` or higher on a physical PostgreSQL database.
+	//
+	// For `409`, check `code`:
+	//
+	// - `no_restorable_backup`: choose another backup or wait for a full backup.
+	// - `target_time_unreachable`: choose an earlier time. For a WAL gap, `detail` gives the last reachable LSN.
+	// - `already_running`: wait for your download or restore to finish.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /physical-restore-tokens (the `CreatePhysicalRestoreToken` operationId).
 	CreatePhysicalRestoreTokenWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePhysicalRestoreTokenResponse, error)
 
-	// CreatePhysicalRestoreTokenWithResponse Issue a token for one physical restore set
+	// CreatePhysicalRestoreTokenWithResponse Get a physical restore token
 	//
-	// Needs WORKSPACE_VIEWER. The token expires in 15 minutes. A database without a completed full backup or an unrestorable backup gets 409 no_restorable_backup. An unreachable target time gets 409 target_time_unreachable, with the latest restorable LSN in the detail for a WAL gap. Archive WAL replay on a timeline above 1 requires its published history in the selected storage. Without that history, latest recovery stops at the newest included completed backup and later target times get 409 target_time_unreachable. Explicit backup recovery does not require separate history. A running download or restore stream gets 409 already_running. A nonphysical database gets 400 invalid_request.
+	// Requires `WORKSPACE_VIEWER` or higher on a physical PostgreSQL database.
+	//
+	// For `409`, check `code`:
+	//
+	// - `no_restorable_backup`: choose another backup or wait for a full backup.
+	// - `target_time_unreachable`: choose an earlier time. For a WAL gap, `detail` gives the last reachable LSN.
+	// - `already_running`: wait for your download or restore to finish.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /physical-restore-tokens (the `CreatePhysicalRestoreToken` operationId).
 	CreatePhysicalRestoreTokenWithResponse(ctx context.Context, body CreatePhysicalRestoreTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePhysicalRestoreTokenResponse, error)
 
-	// ListRestoresWithResponse List the restores of a logical backup
+	// ListRestoresWithResponse List restores for a logical backup
 	//
-	// Ordered newest first by creation time, then by ID. A user who is not a member of the backup's workspace gets 404 `not_found`.
+	// Newest first by creation time and ID.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /restores (the `ListRestores` operationId).
 	ListRestoresWithResponse(ctx context.Context, params *ListRestoresParams, reqEditors ...RequestEditorFn) (*ListRestoresResponse, error)
 
-	// StartRestoreWithBodyWithResponse Restore a logical backup into a target database
+	// StartRestoreWithBodyWithResponse Restore a logical backup
 	//
-	// Needs the role `WORKSPACE_VIEWER` or higher. Connects to the target and detects its version before it answers, then answers at once with the restore in `IN_PROGRESS`; `getRestore` follows it. A backup that is not completed, a backup of a SQLite or Files database, a target of another engine or a target whose version cannot take the backup gets 400 `invalid_request`; a SQLite or Files backup is refused before any connection, because it is restored by downloading it. A target that cannot be reached or refuses the credentials gets 400 `database_connection_failed`. A restore into the same database that is already running gets 409 `already_running`. A PostgreSQL restore that needs the archive as a file and lacks disk space gets 409 `insufficient_disk_space`, whose `detail` names the bytes needed and free. The target's secrets are used only by the running restore and are never stored.
+	// Requires `WORKSPACE_VIEWER` or higher. For SQLite or Files, download the backup instead.
+	//
+	// - `400 database_connection_failed`: check the target address and credentials.
+	// - `409 already_running`: another restore is using the target.
+	// - `409 insufficient_disk_space`: check `detail` for required and available bytes on PostgreSQL.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /restores (the `StartRestore` operationId).
 	StartRestoreWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartRestoreResponse, error)
 
-	// StartRestoreWithResponse Restore a logical backup into a target database
+	// StartRestoreWithResponse Restore a logical backup
 	//
-	// Needs the role `WORKSPACE_VIEWER` or higher. Connects to the target and detects its version before it answers, then answers at once with the restore in `IN_PROGRESS`; `getRestore` follows it. A backup that is not completed, a backup of a SQLite or Files database, a target of another engine or a target whose version cannot take the backup gets 400 `invalid_request`; a SQLite or Files backup is refused before any connection, because it is restored by downloading it. A target that cannot be reached or refuses the credentials gets 400 `database_connection_failed`. A restore into the same database that is already running gets 409 `already_running`. A PostgreSQL restore that needs the archive as a file and lacks disk space gets 409 `insufficient_disk_space`, whose `detail` names the bytes needed and free. The target's secrets are used only by the running restore and are never stored.
+	// Requires `WORKSPACE_VIEWER` or higher. For SQLite or Files, download the backup instead.
+	//
+	// - `400 database_connection_failed`: check the target address and credentials.
+	// - `409 already_running`: another restore is using the target.
+	// - `409 insufficient_disk_space`: check `detail` for required and available bytes on PostgreSQL.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /restores (the `StartRestore` operationId).
 	StartRestoreWithResponse(ctx context.Context, body StartRestoreJSONRequestBody, reqEditors ...RequestEditorFn) (*StartRestoreResponse, error)
 
-	// GetRestoreWithResponse Get a restore
+	// GetRestoreWithResponse Check restore progress
 	//
-	// Holds no field of the target. A user who is not a member of the backup's workspace gets 404 `not_found`.
+	// Poll while `status` is `IN_PROGRESS`. Target connection settings stay private.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /restores/{restoreId} (the `GetRestore` operationId).
 	GetRestoreWithResponse(ctx context.Context, restoreId RestoreId, reqEditors ...RequestEditorFn) (*GetRestoreResponse, error)
 
-	// CancelRestoreWithResponse Cancel a running restore
+	// CancelRestoreWithResponse Cancel a restore
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher. Stops the restore tool and every process it started, also while the backup is still read from storage; the restore then shows `CANCELED`. A restore that is no longer running gets 409 `not_running` and stays as it is.
+	// Requires `WORKSPACE_MEMBER` or higher. You can cancel during download. Finished restores return `409 not_running`.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -20237,133 +21108,151 @@ type ClientWithResponsesInterface interface {
 
 	// SignOutEverywhereWithResponse Sign out on all devices
 	//
-	// Ends every session of the signed-in user, the one that sends the request included. Other users' sessions keep working.
+	// Ends all your browser sessions, including the current one. Personal API tokens keep working.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with DELETE /sessions (the `SignOutEverywhere` operationId).
 	SignOutEverywhereWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*SignOutEverywhereResponse, error)
 
-	// ListSessionsWithResponse List the active sessions of the signed-in user
+	// ListSessionsWithResponse List your active sessions
 	//
-	// Only the caller's own sessions that have not ended, the most recently used first. `isCurrent` marks the session that sent the request.
+	// Most recently used first. `isCurrent` identifies the calling session. With a Bearer token it is false for every device.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /sessions (the `ListSessions` operationId).
 	ListSessionsWithResponse(ctx context.Context, params *ListSessionsParams, reqEditors ...RequestEditorFn) (*ListSessionsResponse, error)
 
-	// SignInWithBodyWithResponse Sign in with an email address and a password
+	// SignInWithBodyWithResponse Sign in with a password
 	//
-	// Public, because it creates the session the caller does not have yet. Refusals answer 401 with `email_not_found`, `password_incorrect` or `password_not_set`. Accounts without a password recommend linked, configured providers through `password_not_set_google`, `password_not_set_github` or `password_not_set_google_github`. A deactivated user gets 403 `user_deactivated` only after the correct password; otherwise its refusal matches an equivalent active account. Human verification and the per-address rate limit run before these refusals. After a correct password the answer names the second factor that follows: a user with a connected authenticator app gets `AUTHENTICATOR_CODE_REQUIRED` and no mail; otherwise the emailed code method mails a code and answers `CODE_REQUIRED`, the authenticator app method starts a new app setup and answers `AUTHENTICATOR_SETUP_REQUIRED` with its secret, returned only here, and without a requirement the session is issued. A refused step sends no code, creates no new pending sign-in and leaves existing pending sign-ins unchanged.
+	// Check `outcome` to decide what to do next:
+	//
+	// - `COMPLETED`: use the session cookie.
+	// - `CODE_REQUIRED`: submit the emailed code to `verifySignInCode`.
+	// - `AUTHENTICATOR_CODE_REQUIRED`: use an app or recovery code instead.
+	// - `AUTHENTICATOR_SETUP_REQUIRED`: save the one-time setup secret and call `confirmSignInAuthenticatorAppSetup`.
+	//
+	// Disabled accounts return `403 user_deactivated` after a correct password.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /sessions (the `SignIn` operationId).
 	SignInWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SignInResponse, error)
 
-	// SignInWithResponse Sign in with an email address and a password
+	// SignInWithResponse Sign in with a password
 	//
-	// Public, because it creates the session the caller does not have yet. Refusals answer 401 with `email_not_found`, `password_incorrect` or `password_not_set`. Accounts without a password recommend linked, configured providers through `password_not_set_google`, `password_not_set_github` or `password_not_set_google_github`. A deactivated user gets 403 `user_deactivated` only after the correct password; otherwise its refusal matches an equivalent active account. Human verification and the per-address rate limit run before these refusals. After a correct password the answer names the second factor that follows: a user with a connected authenticator app gets `AUTHENTICATOR_CODE_REQUIRED` and no mail; otherwise the emailed code method mails a code and answers `CODE_REQUIRED`, the authenticator app method starts a new app setup and answers `AUTHENTICATOR_SETUP_REQUIRED` with its secret, returned only here, and without a requirement the session is issued. A refused step sends no code, creates no new pending sign-in and leaves existing pending sign-ins unchanged.
+	// Check `outcome` to decide what to do next:
+	//
+	// - `COMPLETED`: use the session cookie.
+	// - `CODE_REQUIRED`: submit the emailed code to `verifySignInCode`.
+	// - `AUTHENTICATOR_CODE_REQUIRED`: use an app or recovery code instead.
+	// - `AUTHENTICATOR_SETUP_REQUIRED`: save the one-time setup secret and call `confirmSignInAuthenticatorAppSetup`.
+	//
+	// Disabled accounts return `403 user_deactivated` after a correct password.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /sessions (the `SignIn` operationId).
 	SignInWithResponse(ctx context.Context, body SignInJSONRequestBody, reqEditors ...RequestEditorFn) (*SignInResponse, error)
 
-	// GetSignInOptionsWithResponse Get what the sign-in page offers
+	// GetSignInOptionsWithResponse Get sign-in options
 	//
-	// Public, because the sign-in page reads it before anyone signs in. It tells whether the instance has a user yet, so the page offers the registration that claims the instance.
+	// Check available sign-in methods before authentication. If no users exist, the first account becomes root admin.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /sign-in-options (the `GetSignInOptions` operationId).
 	GetSignInOptionsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetSignInOptionsResponse, error)
 
-	// SignOutWithResponse Sign out of the current session
+	// SignOutWithResponse Sign out of this session
 	//
-	// Ends the session that sends the request. The user's other sessions keep working.
+	// Send the session cookie. A Bearer token alone returns `401 unauthenticated`. Other sessions stay active.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /sign-outs (the `SignOut` operationId).
 	SignOutWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*SignOutResponse, error)
 
-	// CheckSlotWalLimitWithBodyWithResponse Check the slot WAL limit of a physical PostgreSQL source
+	// CheckSlotWalLimitWithBodyWithResponse Check the PostgreSQL slot WAL limit
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in the workspace, for the reason `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at another resource address, which gets 400 `invalid_request`. Reads `max_slot_wal_keep_size`, the limit Databasus proposes and whether the connecting user may set it, and changes nothing on the source. Only physical PostgreSQL has the limit; another type gets 400 `invalid_request` without a connection. A server that cannot be reached gets 400 `database_connection_failed`.
+	// Reads `max_slot_wal_keep_size` without changing the source. Requires `WORKSPACE_MEMBER` or higher.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /slot-wal-limit-checks (the `CheckSlotWalLimit` operationId).
 	CheckSlotWalLimitWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CheckSlotWalLimitResponse, error)
 
-	// CheckSlotWalLimitWithResponse Check the slot WAL limit of a physical PostgreSQL source
+	// CheckSlotWalLimitWithResponse Check the PostgreSQL slot WAL limit
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in the workspace, for the reason `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at another resource address, which gets 400 `invalid_request`. Reads `max_slot_wal_keep_size`, the limit Databasus proposes and whether the connecting user may set it, and changes nothing on the source. Only physical PostgreSQL has the limit; another type gets 400 `invalid_request` without a connection. A server that cannot be reached gets 400 `database_connection_failed`.
+	// Reads `max_slot_wal_keep_size` without changing the source. Requires `WORKSPACE_MEMBER` or higher.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /slot-wal-limit-checks (the `CheckSlotWalLimit` operationId).
 	CheckSlotWalLimitWithResponse(ctx context.Context, body CheckSlotWalLimitJSONRequestBody, reqEditors ...RequestEditorFn) (*CheckSlotWalLimitResponse, error)
 
-	// SetSlotWalLimitWithBodyWithResponse Set the proposed slot WAL limit on a physical PostgreSQL source
+	// SetSlotWalLimitWithBodyWithResponse Set the PostgreSQL slot WAL limit
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in the workspace and refuses the same requests as `checkSlotWalLimit`. A source that already has a limit keeps it, and the answer carries that limit. Otherwise Databasus sets `max_slot_wal_keep_size` to the proposed limit with the connecting user's rights and reloads the configuration without a restart, and records an audit event. A user who may not set it, a source in recovery, another replication slot that holds more WAL than the proposed limit, or a source that refuses `ALTER SYSTEM` gets 409 `slot_wal_limit_not_settable`, and nothing changes.
+	// Keeps an existing limit. Otherwise applies the proposed `max_slot_wal_keep_size` and reloads PostgreSQL without restarting it.
+	//
+	// On `409 slot_wal_limit_not_settable`, check `ALTER SYSTEM` permissions, recovery mode and WAL retained by other slots.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /slot-wal-limits (the `SetSlotWalLimit` operationId).
 	SetSlotWalLimitWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetSlotWalLimitResponse, error)
 
-	// SetSlotWalLimitWithResponse Set the proposed slot WAL limit on a physical PostgreSQL source
+	// SetSlotWalLimitWithResponse Set the PostgreSQL slot WAL limit
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in the workspace and refuses the same requests as `checkSlotWalLimit`. A source that already has a limit keeps it, and the answer carries that limit. Otherwise Databasus sets `max_slot_wal_keep_size` to the proposed limit with the connecting user's rights and reloads the configuration without a restart, and records an audit event. A user who may not set it, a source in recovery, another replication slot that holds more WAL than the proposed limit, or a source that refuses `ALTER SYSTEM` gets 409 `slot_wal_limit_not_settable`, and nothing changes.
+	// Keeps an existing limit. Otherwise applies the proposed `max_slot_wal_keep_size` and reloads PostgreSQL without restarting it.
+	//
+	// On `409 slot_wal_limit_not_settable`, check `ALTER SYSTEM` permissions, recovery mode and WAL retained by other slots.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /slot-wal-limits (the `SetSlotWalLimit` operationId).
 	SetSlotWalLimitWithResponse(ctx context.Context, body SetSlotWalLimitJSONRequestBody, reqEditors ...RequestEditorFn) (*SetSlotWalLimitResponse, error)
 
-	// TestStorageSettingsWithBodyWithResponse Test the connection with settings that are not saved
+	// TestStorageSettingsWithBodyWithResponse Test unsaved storage settings
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in the workspace, because a test connects wherever the request points. With `storageId`, a secret the request leaves out is taken from that storage, which must belong to the same workspace, or the answer is 404 `not_found`; settings of another type or another prefix than that storage's get 400 `invalid_request`. With another resource address than the storage's, a secret the settings use must be sent again or the answer is 400 `invalid_request`, as in `updateStorage`. Nothing leaves the backend on a refusal, and nothing is saved. SFTP uses only credentials selected by `authMethods`, with the same retained-secret fallback and validation as saving.
+	// Requires `WORKSPACE_MEMBER` or higher. Nothing is saved. To reuse credentials, supply `storageId` from this workspace and keep the type, prefix and address unchanged.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /storage-tests (the `TestStorageSettings` operationId).
 	TestStorageSettingsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TestStorageSettingsResponse, error)
 
-	// TestStorageSettingsWithResponse Test the connection with settings that are not saved
+	// TestStorageSettingsWithResponse Test unsaved storage settings
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in the workspace, because a test connects wherever the request points. With `storageId`, a secret the request leaves out is taken from that storage, which must belong to the same workspace, or the answer is 404 `not_found`; settings of another type or another prefix than that storage's get 400 `invalid_request`. With another resource address than the storage's, a secret the settings use must be sent again or the answer is 400 `invalid_request`, as in `updateStorage`. Nothing leaves the backend on a refusal, and nothing is saved. SFTP uses only credentials selected by `authMethods`, with the same retained-secret fallback and validation as saving.
+	// Requires `WORKSPACE_MEMBER` or higher. Nothing is saved. To reuse credentials, supply `storageId` from this workspace and keep the type, prefix and address unchanged.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /storage-tests (the `TestStorageSettings` operationId).
 	TestStorageSettingsWithResponse(ctx context.Context, body TestStorageSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*TestStorageSettingsResponse, error)
 
-	// ListStoragesWithResponse List the storages of a workspace
+	// ListStoragesWithResponse List workspace storages
 	//
-	// Ordered by name, then by ID. A user who is not a member of the workspace gets 404 `not_found`. Secrets are never returned.
+	// Sorted by name, then ID. Responses omit secrets.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /storages (the `ListStorages` operationId).
 	ListStoragesWithResponse(ctx context.Context, params *ListStoragesParams, reqEditors ...RequestEditorFn) (*ListStoragesResponse, error)
 
-	// CreateStorageWithBodyWithResponse Create a storage in a workspace
+	// CreateStorageWithBodyWithResponse Add a storage destination
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in the workspace. The type in `settings` is fixed once the storage exists. Settings the provider refuses get 400 `invalid_request` with the field in `errors`.
+	// Requires `WORKSPACE_MEMBER` or higher. The provider type and any S3 or Azure Blob prefix are permanent.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /storages (the `CreateStorage` operationId).
 	CreateStorageWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateStorageResponse, error)
 
-	// CreateStorageWithResponse Create a storage in a workspace
+	// CreateStorageWithResponse Add a storage destination
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in the workspace. The type in `settings` is fixed once the storage exists. Settings the provider refuses get 400 `invalid_request` with the field in `errors`.
+	// Requires `WORKSPACE_MEMBER` or higher. The provider type and any S3 or Azure Blob prefix are permanent.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -20372,79 +21261,97 @@ type ClientWithResponsesInterface interface {
 
 	// DeleteStorageWithResponse Delete a storage
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher. Deleting the last Databasus backup destination gets 409 `databasus_backup_in_use`, even when database backups also use it; one of several destinations is deleted like any other storage and leaves the Databasus backup selection and exclusions. Otherwise a storage that a backup config uses or that still holds backups gets 409 `in_use`, even with explicit abandonment. Otherwise pending file cleanup returns 409 `cleanup_pending` unless shouldAbandonCleanup is true. Explicit abandonment atomically removes the storage and its queue, recording a bounded audit snapshot. This request never contacts the provider or deletes its bucket or directory. Outsiders get 404 `not_found`, viewers get 403 `permission_denied`; instance admins retain workspace access.
+	// Requires `WORKSPACE_MEMBER` or higher. The bucket or directory stays on the provider.
+	//
+	// If deletion returns `409`:
+	//
+	// - `databasus_backup_in_use`: add another instance backup destination.
+	// - `in_use`: move backups and remove storage references first.
+	// - `cleanup_pending`: wait for cleanup or set `shouldAbandonCleanup=true` and **delete leftover files yourself**.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with DELETE /storages/{storageId} (the `DeleteStorage` operationId).
 	DeleteStorageWithResponse(ctx context.Context, storageId StorageId, params *DeleteStorageParams, reqEditors ...RequestEditorFn) (*DeleteStorageResponse, error)
 
-	// GetStorageWithResponse Get a storage without its secrets
+	// GetStorageWithResponse Get storage settings
 	//
-	// A user who is not a member of the storage's workspace gets 404 `not_found`, as for a storage that does not exist.
+	// Returns settings without secrets. For S3, use `probeRevision` to test this exact configuration.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /storages/{storageId} (the `GetStorage` operationId).
 	GetStorageWithResponse(ctx context.Context, storageId StorageId, reqEditors ...RequestEditorFn) (*GetStorageResponse, error)
 
-	// UpdateStorageWithBodyWithResponse Replace the name and the settings of a storage
+	// UpdateStorageWithBodyWithResponse Update storage settings
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher. A secret the request leaves out keeps its stored value while the storage's resource address stays the stored one: the S3 endpoint, the Azure Blob endpoint and account name, or the host and port of FTP, NAS and SFTP. With another resource address, a secret the settings use must be sent again or the answer is 400 `invalid_request` with a field error, and a secret they no longer use is removed. SFTP retains only secrets selected by `authMethods` and removes excluded credentials. Settings of another type than the storage's, or an S3 or Azure Blob prefix other than the stored one, get 400 `invalid_request`, because both are fixed when the storage is created.
+	// Requires `WORKSPACE_MEMBER` or higher. To rename a storage, omit secrets and keep the settings. Keep the provider type and S3 or Azure Blob prefix unchanged.
+	//
+	// Resend credentials when changing:
+	//
+	// - S3: endpoint.
+	// - Azure Blob: endpoint or account name.
+	// - FTP, NAS or SFTP: host or port.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PUT /storages/{storageId} (the `UpdateStorage` operationId).
 	UpdateStorageWithBodyWithResponse(ctx context.Context, storageId StorageId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateStorageResponse, error)
 
-	// UpdateStorageWithResponse Replace the name and the settings of a storage
+	// UpdateStorageWithResponse Update storage settings
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher. A secret the request leaves out keeps its stored value while the storage's resource address stays the stored one: the S3 endpoint, the Azure Blob endpoint and account name, or the host and port of FTP, NAS and SFTP. With another resource address, a secret the settings use must be sent again or the answer is 400 `invalid_request` with a field error, and a secret they no longer use is removed. SFTP retains only secrets selected by `authMethods` and removes excluded credentials. Settings of another type than the storage's, or an S3 or Azure Blob prefix other than the stored one, get 400 `invalid_request`, because both are fixed when the storage is created.
+	// Requires `WORKSPACE_MEMBER` or higher. To rename a storage, omit secrets and keep the settings. Keep the provider type and S3 or Azure Blob prefix unchanged.
+	//
+	// Resend credentials when changing:
+	//
+	// - S3: endpoint.
+	// - Azure Blob: endpoint or account name.
+	// - FTP, NAS or SFTP: host or port.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PUT /storages/{storageId} (the `UpdateStorage` operationId).
 	UpdateStorageWithResponse(ctx context.Context, storageId StorageId, body UpdateStorageJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateStorageResponse, error)
 
-	// GetStorageBackupUsageWithResponse Get the recorded backup usage of a storage
+	// GetStorageBackupUsageWithResponse Get backup storage usage
 	//
-	// Needs WORKSPACE_VIEWER. Sums retained completed logical and physical backup stored sizes and committed archived WAL sizes recorded for this storage, counting each WAL segment once. This is catalog usage, not actual provider consumption; unfinished uploads and pending file deletions are excluded. No provider or source database is contacted. An outsider or missing storage gets 404 not_found; insufficient viewing permission gets 403 permission_denied. Existing administrator workspace privileges apply.
+	// Requires `WORKSPACE_VIEWER` or higher. Counts completed backups and archived WAL once per segment. Excludes unfinished uploads and files awaiting deletion.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /storages/{storageId}/backup-usage (the `GetStorageBackupUsage` operationId).
 	GetStorageBackupUsageWithResponse(ctx context.Context, storageId StorageId, reqEditors ...RequestEditorFn) (*GetStorageBackupUsageResponse, error)
 
-	// TestStorageWithResponse Test the connection of a saved storage
+	// TestStorageWithResponse Test a saved storage
 	//
-	// Any member of the workspace may test, a viewer included. A connection the storage refuses is still a 200 that reports the storage's error. The test changes nothing in the storage.
+	// Viewers can test saved settings. For S3, pass `probeRevision` from `getStorage`. On `409 storage_test_changed`, reload and review the settings before retrying.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /storages/{storageId}/test (the `TestStorage` operationId).
 	TestStorageWithResponse(ctx context.Context, storageId StorageId, params *TestStorageParams, reqEditors ...RequestEditorFn) (*TestStorageResponse, error)
 
-	// TransferStorageWithBodyWithResponse Move a storage to another workspace
+	// TransferStorageWithBodyWithResponse Move a storage destination
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces. While the backup config of a database outside the target workspace uses the storage, the answer is 409 `in_use`, and the storage stays.
+	// Requires `WORKSPACE_MEMBER` or higher in both workspaces. A backup configuration outside the destination workspace still using this storage blocks the move (`409 in_use`).
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /storages/{storageId}/transfer (the `TransferStorage` operationId).
 	TransferStorageWithBodyWithResponse(ctx context.Context, storageId StorageId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TransferStorageResponse, error)
 
-	// TransferStorageWithResponse Move a storage to another workspace
+	// TransferStorageWithResponse Move a storage destination
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces. While the backup config of a database outside the target workspace uses the storage, the answer is 409 `in_use`, and the storage stays.
+	// Requires `WORKSPACE_MEMBER` or higher in both workspaces. A backup configuration outside the destination workspace still using this storage blocks the move (`409 in_use`).
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /storages/{storageId}/transfer (the `TransferStorage` operationId).
 	TransferStorageWithResponse(ctx context.Context, storageId StorageId, body TransferStorageJSONRequestBody, reqEditors ...RequestEditorFn) (*TransferStorageResponse, error)
 
-	// GetDiskUsageWithResponse Get data-volume disk usage
+	// GetDiskUsageWithResponse Check disk usage
 	//
-	// Available to every signed-in user.
+	// Any signed-in user can check the space available on the data volume.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -20453,7 +21360,7 @@ type ClientWithResponsesInterface interface {
 
 	// GetInstanceHealthWithResponse Get instance health diagnostics
 	//
-	// Public monitoring of local dependencies and periodic jobs, with wildcard CORS on both statuses.
+	// Public health check with wildcard CORS. On `503 instance_unhealthy`, inspect `checks` and `jobs` for failures.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -20462,52 +21369,56 @@ type ClientWithResponsesInterface interface {
 
 	// DownloadVerificationAgentWithResponse Download the verification agent
 	//
-	// Public self-update download for installed agents, independent of heartbeat acceptance. Streams the binary without HTTP gzip, even when the client accepts gzip, and includes Content-Length equal to the binary's exact byte count.
+	// Installed agents can download updates without signing in. `Content-Length` is the exact binary size. HTTP gzip is disabled.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /system/verification-agent (the `DownloadVerificationAgent` operationId).
 	DownloadVerificationAgentWithResponse(ctx context.Context, params *DownloadVerificationAgentParams, reqEditors ...RequestEditorFn) (*DownloadVerificationAgentResponse, error)
 
-	// GetVersionWithResponse Get the version of the running instance
+	// GetVersionWithResponse Get the installed version
 	//
-	// Public, because installed verification agents call it without a token to decide whether to update themselves. Its path and its body never change.
+	// Public endpoint used by verification agents to check for updates.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /system/version (the `GetVersion` operationId).
 	GetVersionWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetVersionResponse, error)
 
-	// SendTestEmailWithResponse Send a test email to the signed-in administrator
+	// SendTestEmailWithResponse Test email delivery
 	//
-	// Refused with 409 `email_not_configured` without a mail server and with 409 `admin_email_missing` when the administrator has no valid email address. A message the mail server refuses is still a test that ran: the answer says it was not delivered and carries the mail server's response. Five per administrator in ten minutes.
+	// Sends to your admin address. Requires a mail server and a valid admin email. Limit: five tests per admin every ten minutes.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /test-emails (the `SendTestEmail` operationId).
 	SendTestEmailWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*SendTestEmailResponse, error)
 
-	// ListUsersWithResponse List the users of the instance
+	// ListUsersWithResponse List users
 	//
-	// The newest users come first. `query` keeps the users whose email address or name contains it, ignoring case.
+	// Instance admins can search by name or email with `query`. Matches ignore case. Newest first.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /users (the `ListUsers` operationId).
 	ListUsersWithResponse(ctx context.Context, params *ListUsersParams, reqEditors ...RequestEditorFn) (*ListUsersResponse, error)
 
-	// SignUpWithBodyWithResponse Sign up and sign in as the new user
+	// SignUpWithBodyWithResponse Create an account and sign in
 	//
-	// Public, because it creates the user and the session the caller does not have yet. The first user of an instance administers it, even when registration is closed. Anyone else needs open registration, which answers 403 `registration_closed` otherwise, or an `invitationToken`. A request with a token is decided only by its invitation: a live one makes the user a member of its workspace with its role, whatever the registration setting, and any other gets 404 `invitation_not_found`.
+	// The first account becomes root admin, even when registration is closed.
+	//
+	// After that, closed registration requires `invitationToken` (`403 registration_closed`). A valid invitation grants its workspace role. An invalid token returns `404 invitation_not_found` even during open registration.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /users (the `SignUp` operationId).
 	SignUpWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SignUpResponse, error)
 
-	// SignUpWithResponse Sign up and sign in as the new user
+	// SignUpWithResponse Create an account and sign in
 	//
-	// Public, because it creates the user and the session the caller does not have yet. The first user of an instance administers it, even when registration is closed. Anyone else needs open registration, which answers 403 `registration_closed` otherwise, or an `invitationToken`. A request with a token is decided only by its invitation: a live one makes the user a member of its workspace with its role, whatever the registration setting, and any other gets 404 `invitation_not_found`.
+	// The first account becomes root admin, even when registration is closed.
+	//
+	// After that, closed registration requires `invitationToken` (`403 registration_closed`). A valid invitation grants its workspace role. An invalid token returns `404 invitation_not_found` even during open registration.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -20516,25 +21427,25 @@ type ClientWithResponsesInterface interface {
 
 	// GetUserWithResponse Get a user
 	//
-	// A user reads their own user; an instance admin reads any user. Anyone else gets 403 `permission_denied`.
+	// Use your own ID. Only instance admins can read other accounts.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /users/{userId} (the `GetUser` operationId).
 	GetUserWithResponse(ctx context.Context, userId UserId, reqEditors ...RequestEditorFn) (*GetUserResponse, error)
 
-	// UpdateUserWithBodyWithResponse Replace the name and the email address of the signed-in user
+	// UpdateUserWithBodyWithResponse Update your name and email
 	//
-	// Only the user's own ID is accepted; any other gets 403 `permission_denied`. A new address must be a valid email address that no other user holds, or the answer is 400 `invalid_request` or 409 `email_taken`. The current session survives the change, and the next sign-in uses the new address.
+	// Use your own ID. Your session stays active. Sign in with the new email next time. An address already in use returns `409 email_taken`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PUT /users/{userId} (the `UpdateUser` operationId).
 	UpdateUserWithBodyWithResponse(ctx context.Context, userId UserId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateUserResponse, error)
 
-	// UpdateUserWithResponse Replace the name and the email address of the signed-in user
+	// UpdateUserWithResponse Update your name and email
 	//
-	// Only the user's own ID is accepted; any other gets 403 `permission_denied`. A new address must be a valid email address that no other user holds, or the answer is 400 `invalid_request` or 409 `email_taken`. The current session survives the change, and the next sign-in uses the new address.
+	// Use your own ID. Your session stays active. Sign in with the new email next time. An address already in use returns `409 email_taken`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -20543,43 +21454,47 @@ type ClientWithResponsesInterface interface {
 
 	// ActivateUserWithResponse Activate a user
 	//
-	// The user signs in again. Only the bootstrap administrator activates an instance admin; anyone else gets 403 `permission_denied`.
+	// Instance admins only. The user can sign in again. Existing tokens regain access with current permissions. Only root admin can reactivate an instance admin.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /users/{userId}/activate (the `ActivateUser` operationId).
 	ActivateUserWithResponse(ctx context.Context, userId UserId, reqEditors ...RequestEditorFn) (*ActivateUserResponse, error)
 
-	// StartAuthenticatorAppSetupWithBodyWithResponse Start connecting an authenticator app to the signed-in user
+	// StartAuthenticatorAppSetupWithBodyWithResponse Set up an authenticator app
 	//
-	// Only the user's own ID is accepted; any other gets 403 `permission_denied`. The answer carries a new secret and its `otpauth://` address, returned only here; no later answer returns them. The setup replaces the user's earlier unconfirmed setup and stops being confirmable thirty minutes later or after five wrong codes. A user who already has an app replaces it this way and sends a current app code or an unused recovery code in `code`; a wrong or missing one gets 400 `second_factor_invalid` and counts toward the limit of ten wrong codes an hour, beyond which the answer is 429 `too_many_wrong_codes`. The connected app keeps working until the new one is confirmed.
+	// Use your own ID. Starting over invalidates the previous setup. Your current app works until you confirm the replacement.
+	//
+	// Confirm within 30 minutes and five attempts.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /users/{userId}/authenticator-app-setups (the `StartAuthenticatorAppSetup` operationId).
 	StartAuthenticatorAppSetupWithBodyWithResponse(ctx context.Context, userId UserId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartAuthenticatorAppSetupResponse, error)
 
-	// StartAuthenticatorAppSetupWithResponse Start connecting an authenticator app to the signed-in user
+	// StartAuthenticatorAppSetupWithResponse Set up an authenticator app
 	//
-	// Only the user's own ID is accepted; any other gets 403 `permission_denied`. The answer carries a new secret and its `otpauth://` address, returned only here; no later answer returns them. The setup replaces the user's earlier unconfirmed setup and stops being confirmable thirty minutes later or after five wrong codes. A user who already has an app replaces it this way and sends a current app code or an unused recovery code in `code`; a wrong or missing one gets 400 `second_factor_invalid` and counts toward the limit of ten wrong codes an hour, beyond which the answer is 429 `too_many_wrong_codes`. The connected app keeps working until the new one is confirmed.
+	// Use your own ID. Starting over invalidates the previous setup. Your current app works until you confirm the replacement.
+	//
+	// Confirm within 30 minutes and five attempts.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /users/{userId}/authenticator-app-setups (the `StartAuthenticatorAppSetup` operationId).
 	StartAuthenticatorAppSetupWithResponse(ctx context.Context, userId UserId, body StartAuthenticatorAppSetupJSONRequestBody, reqEditors ...RequestEditorFn) (*StartAuthenticatorAppSetupResponse, error)
 
-	// ConfirmAuthenticatorAppSetupWithBodyWithResponse Connect the authenticator app with a code it generated
+	// ConfirmAuthenticatorAppSetupWithBodyWithResponse Confirm your authenticator app
 	//
-	// Only the user's own ID is accepted; any other gets 403 `permission_denied`. A code the setup secret generated connects the app, replaces any app connected before together with its recovery codes, and answers ten new recovery codes, returned only here. A wrong code gets 400 `second_factor_invalid` and counts only toward the setup's five. A setup that expired, was replaced or was destroyed by wrong codes gets 410 `authenticator_setup_not_usable`.
+	// This replaces your previous app and recovery codes. A wrong code returns `400 second_factor_invalid`. Restart setup on `410 authenticator_setup_not_usable`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /users/{userId}/authenticator-app-setups/{authenticatorAppSetupId}/confirm (the `ConfirmAuthenticatorAppSetup` operationId).
 	ConfirmAuthenticatorAppSetupWithBodyWithResponse(ctx context.Context, userId UserId, authenticatorAppSetupId AuthenticatorAppSetupId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ConfirmAuthenticatorAppSetupResponse, error)
 
-	// ConfirmAuthenticatorAppSetupWithResponse Connect the authenticator app with a code it generated
+	// ConfirmAuthenticatorAppSetupWithResponse Confirm your authenticator app
 	//
-	// Only the user's own ID is accepted; any other gets 403 `permission_denied`. A code the setup secret generated connects the app, replaces any app connected before together with its recovery codes, and answers ten new recovery codes, returned only here. A wrong code gets 400 `second_factor_invalid` and counts only toward the setup's five. A setup that expired, was replaced or was destroyed by wrong codes gets 410 `authenticator_setup_not_usable`.
+	// This replaces your previous app and recovery codes. A wrong code returns `400 second_factor_invalid`. Restart setup on `410 authenticator_setup_not_usable`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -20588,97 +21503,101 @@ type ClientWithResponsesInterface interface {
 
 	// DeactivateUserWithResponse Deactivate a user
 	//
-	// Every session of the user stops working, and sign-in answers `user_deactivated`. Deactivating yourself or the bootstrap administrator gets 403 `permission_denied`, and so does deactivating an instance admin for anyone but the bootstrap administrator.
+	// Instance admins only. Ends the user's sessions and disables sign-in and personal tokens until reactivation.
+	//
+	// You cannot deactivate yourself or root admin. Only root admin can deactivate other admins.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /users/{userId}/deactivate (the `DeactivateUser` operationId).
 	DeactivateUserWithResponse(ctx context.Context, userId UserId, reqEditors ...RequestEditorFn) (*DeactivateUserResponse, error)
 
-	// DisconnectAuthenticatorAppWithBodyWithResponse Disconnect the signed-in user's authenticator app
+	// DisconnectAuthenticatorAppWithBodyWithResponse Disconnect your authenticator app
 	//
-	// Only the user's own ID is accepted; any other gets 403 `permission_denied`. The request carries a current app code or an unused recovery code; a wrong or missing one gets 400 `second_factor_invalid` and counts toward the limit of ten wrong codes an hour, beyond which the answer is 429 `too_many_wrong_codes`. While the instance requires the authenticator app method the answer is 409 `authenticator_app_required`. The app and its recovery codes are removed, and pending sign-ins that wait for its code stop working.
+	// Removes your app and recovery codes and cancels pending app challenges. If the app is mandatory, you get `409 authenticator_app_required`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /users/{userId}/disconnect-authenticator-app (the `DisconnectAuthenticatorApp` operationId).
 	DisconnectAuthenticatorAppWithBodyWithResponse(ctx context.Context, userId UserId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*DisconnectAuthenticatorAppResponse, error)
 
-	// DisconnectAuthenticatorAppWithResponse Disconnect the signed-in user's authenticator app
+	// DisconnectAuthenticatorAppWithResponse Disconnect your authenticator app
 	//
-	// Only the user's own ID is accepted; any other gets 403 `permission_denied`. The request carries a current app code or an unused recovery code; a wrong or missing one gets 400 `second_factor_invalid` and counts toward the limit of ten wrong codes an hour, beyond which the answer is 429 `too_many_wrong_codes`. While the instance requires the authenticator app method the answer is 409 `authenticator_app_required`. The app and its recovery codes are removed, and pending sign-ins that wait for its code stop working.
+	// Removes your app and recovery codes and cancels pending app challenges. If the app is mandatory, you get `409 authenticator_app_required`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /users/{userId}/disconnect-authenticator-app (the `DisconnectAuthenticatorApp` operationId).
 	DisconnectAuthenticatorAppWithResponse(ctx context.Context, userId UserId, body DisconnectAuthenticatorAppJSONRequestBody, reqEditors ...RequestEditorFn) (*DisconnectAuthenticatorAppResponse, error)
 
-	// ChangeUserPasswordWithBodyWithResponse Replace the password of the signed-in user
+	// ChangeUserPasswordWithBodyWithResponse Change your password
 	//
-	// Only the user's own ID is accepted; any other gets 403 `permission_denied`. Every session of the user ends, the caller's own included, so the client signs in again with the new password.
+	// Use your own ID. This ends **all your sessions**, including the current one. Sign in again with the new password.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PUT /users/{userId}/password (the `ChangeUserPassword` operationId).
 	ChangeUserPasswordWithBodyWithResponse(ctx context.Context, userId UserId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ChangeUserPasswordResponse, error)
 
-	// ChangeUserPasswordWithResponse Replace the password of the signed-in user
+	// ChangeUserPasswordWithResponse Change your password
 	//
-	// Only the user's own ID is accepted; any other gets 403 `permission_denied`. Every session of the user ends, the caller's own included, so the client signs in again with the new password.
+	// Use your own ID. This ends **all your sessions**, including the current one. Sign in again with the new password.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PUT /users/{userId}/password (the `ChangeUserPassword` operationId).
 	ChangeUserPasswordWithResponse(ctx context.Context, userId UserId, body ChangeUserPasswordJSONRequestBody, reqEditors ...RequestEditorFn) (*ChangeUserPasswordResponse, error)
 
-	// RegenerateRecoveryCodesWithBodyWithResponse Replace the signed-in user's recovery codes with a new set
+	// RegenerateRecoveryCodesWithBodyWithResponse Replace your recovery codes
 	//
-	// Only the user's own ID is accepted; any other gets 403 `permission_denied`. The request carries a current app code or an unused recovery code; a wrong or missing one, or a user without an app, gets 400 `second_factor_invalid`, and wrong codes count toward the limit of ten an hour, beyond which the answer is 429 `too_many_wrong_codes`. Every earlier recovery code stops working, and the ten new codes are returned only here.
+	// All previous recovery codes stop working immediately.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /users/{userId}/recovery-codes (the `RegenerateRecoveryCodes` operationId).
 	RegenerateRecoveryCodesWithBodyWithResponse(ctx context.Context, userId UserId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RegenerateRecoveryCodesResponse, error)
 
-	// RegenerateRecoveryCodesWithResponse Replace the signed-in user's recovery codes with a new set
+	// RegenerateRecoveryCodesWithResponse Replace your recovery codes
 	//
-	// Only the user's own ID is accepted; any other gets 403 `permission_denied`. The request carries a current app code or an unused recovery code; a wrong or missing one, or a user without an app, gets 400 `second_factor_invalid`, and wrong codes count toward the limit of ten an hour, beyond which the answer is 429 `too_many_wrong_codes`. Every earlier recovery code stops working, and the ten new codes are returned only here.
+	// All previous recovery codes stop working immediately.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /users/{userId}/recovery-codes (the `RegenerateRecoveryCodes` operationId).
 	RegenerateRecoveryCodesWithResponse(ctx context.Context, userId UserId, body RegenerateRecoveryCodesJSONRequestBody, reqEditors ...RequestEditorFn) (*RegenerateRecoveryCodesResponse, error)
 
-	// ResetAuthenticatorAppWithResponse Remove a user's authenticator app and recovery codes
+	// ResetAuthenticatorAppWithResponse Reset another user's authenticator
 	//
-	// For a user who lost the app. The same rules as deactivation decide who may reset whom: resetting yourself or the bootstrap administrator gets 403 `permission_denied`, and so does resetting an instance admin for anyone but the bootstrap administrator. Pending sign-ins that wait for the app's code stop working; sessions survive. A user without an app is answered unchanged.
+	// Instance admins only. Removing the app invalidates recovery codes, cancels pending app challenges and **ends all the user's sessions**. If no app is connected, nothing changes.
+	//
+	// You cannot reset yourself or root admin. Only root admin can reset other admins.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /users/{userId}/reset-authenticator-app (the `ResetAuthenticatorApp` operationId).
 	ResetAuthenticatorAppWithResponse(ctx context.Context, userId UserId, reqEditors ...RequestEditorFn) (*ResetAuthenticatorAppResponse, error)
 
-	// ChangeUserRoleWithBodyWithResponse Replace the global role of a user
+	// ChangeUserRoleWithBodyWithResponse Change an instance role
 	//
-	// Only the bootstrap administrator grants or revokes the admin role; anyone else gets 403 `permission_denied`. Nobody changes their own role or the role of the bootstrap administrator.
+	// Only root admin can grant or revoke admin access. You cannot change your own role or root admin's role.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PUT /users/{userId}/role (the `ChangeUserRole` operationId).
 	ChangeUserRoleWithBodyWithResponse(ctx context.Context, userId UserId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ChangeUserRoleResponse, error)
 
-	// ChangeUserRoleWithResponse Replace the global role of a user
+	// ChangeUserRoleWithResponse Change an instance role
 	//
-	// Only the bootstrap administrator grants or revokes the admin role; anyone else gets 403 `permission_denied`. Nobody changes their own role or the role of the bootstrap administrator.
+	// Only root admin can grant or revoke admin access. You cannot change your own role or root admin's role.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PUT /users/{userId}/role (the `ChangeUserRole` operationId).
 	ChangeUserRoleWithResponse(ctx context.Context, userId UserId, body ChangeUserRoleJSONRequestBody, reqEditors ...RequestEditorFn) (*ChangeUserRoleResponse, error)
 
-	// GetVerificationAgentCountWithResponse Read the number of verification agents
+	// GetVerificationAgentCountWithResponse Count verification agents
 	//
-	// Counts agents that have not been deleted, without exposing their details.
+	// Includes all registered agents except those deleted.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -20687,25 +21606,25 @@ type ClientWithResponsesInterface interface {
 
 	// ListVerificationAgentsWithResponse List verification agents
 	//
-	// The newest entries come first, ordered by createdAt and id.
+	// Instance admins only. Newest first by creation time and ID.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /verification-agents (the `ListVerificationAgents` operationId).
 	ListVerificationAgentsWithResponse(ctx context.Context, params *ListVerificationAgentsParams, reqEditors ...RequestEditorFn) (*ListVerificationAgentsResponse, error)
 
-	// CreateVerificationAgentWithBodyWithResponse Create a verification agent
+	// CreateVerificationAgentWithBodyWithResponse Register a verification agent
 	//
-	// Issues a token returned only in this response.
+	// Instance admins can register an agent. Use the returned token to connect it.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /verification-agents (the `CreateVerificationAgent` operationId).
 	CreateVerificationAgentWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateVerificationAgentResponse, error)
 
-	// CreateVerificationAgentWithResponse Create a verification agent
+	// CreateVerificationAgentWithResponse Register a verification agent
 	//
-	// Issues a token returned only in this response.
+	// Instance admins can register an agent. Use the returned token to connect it.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -20714,6 +21633,8 @@ type ClientWithResponsesInterface interface {
 
 	// DeleteVerificationAgentWithResponse Delete a verification agent
 	//
+	// Instance admins only. Revokes access. Another agent may take over unfinished checks.
+	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with DELETE /verification-agents/{agentId} (the `DeleteVerificationAgent` operationId).
@@ -20721,233 +21642,250 @@ type ClientWithResponsesInterface interface {
 
 	// RotateVerificationAgentTokenWithResponse Rotate a verification agent token
 	//
+	// Instance admins only. The old token stops working immediately. Update the agent with the replacement.
+	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /verification-agents/{agentId}/rotate-token (the `RotateVerificationAgentToken` operationId).
 	RotateVerificationAgentTokenWithResponse(ctx context.Context, agentId openapi_types.UUID, reqEditors ...RequestEditorFn) (*RotateVerificationAgentTokenResponse, error)
 
-	// GetVerificationConfigWithResponse Read the verification config
+	// GetVerificationConfigWithResponse Get verification settings
+	//
+	// Check when automatic restore tests run and which outcomes trigger notifications.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /verification-configs/{databaseId} (the `GetVerificationConfig` operationId).
 	GetVerificationConfigWithResponse(ctx context.Context, databaseId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetVerificationConfigResponse, error)
 
-	// UpdateVerificationConfigWithBodyWithResponse Save the verification config
+	// UpdateVerificationConfigWithBodyWithResponse Update verification settings
 	//
-	// Replaces the automatic verification settings and notification outcomes.
+	// Replaces the automatic verification schedule and notification triggers.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PUT /verification-configs/{databaseId} (the `UpdateVerificationConfig` operationId).
 	UpdateVerificationConfigWithBodyWithResponse(ctx context.Context, databaseId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateVerificationConfigResponse, error)
 
-	// UpdateVerificationConfigWithResponse Save the verification config
+	// UpdateVerificationConfigWithResponse Update verification settings
 	//
-	// Replaces the automatic verification settings and notification outcomes.
+	// Replaces the automatic verification schedule and notification triggers.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PUT /verification-configs/{databaseId} (the `UpdateVerificationConfig` operationId).
 	UpdateVerificationConfigWithResponse(ctx context.Context, databaseId openapi_types.UUID, body UpdateVerificationConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateVerificationConfigResponse, error)
 
-	// ListVerificationsWithResponse List the verifications of a database
+	// ListVerificationsWithResponse List restore checks
 	//
-	// The newest entries come first, ordered by createdAt and id.
+	// Newest first by creation time and ID.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /verifications (the `ListVerifications` operationId).
 	ListVerificationsWithResponse(ctx context.Context, params *ListVerificationsParams, reqEditors ...RequestEditorFn) (*ListVerificationsResponse, error)
 
-	// StartVerificationWithBodyWithResponse Start a manual backup verification
+	// StartVerificationWithBodyWithResponse Queue a restore check
 	//
-	// Queues a verification of a completed logical backup for an agent to claim. A backup that is not completed gets 409 `backup_not_completed`, and a database that already has a pending or running manual verification gets 409 `already_running`.
+	// An incomplete backup returns `409 backup_not_completed`. A manual check already queued or running for this database returns `409 already_running`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /verifications (the `StartVerification` operationId).
 	StartVerificationWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartVerificationResponse, error)
 
-	// StartVerificationWithResponse Start a manual backup verification
+	// StartVerificationWithResponse Queue a restore check
 	//
-	// Queues a verification of a completed logical backup for an agent to claim. A backup that is not completed gets 409 `backup_not_completed`, and a database that already has a pending or running manual verification gets 409 `already_running`.
+	// An incomplete backup returns `409 backup_not_completed`. A manual check already queued or running for this database returns `409 already_running`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /verifications (the `StartVerification` operationId).
 	StartVerificationWithResponse(ctx context.Context, body StartVerificationJSONRequestBody, reqEditors ...RequestEditorFn) (*StartVerificationResponse, error)
 
-	// GetVerificationWithResponse Read a verification with table counts
+	// GetVerificationWithResponse Get a restore check result
+	//
+	// `COMPLETED` confirms a successful restore check. For `FAILED`, look for `failMessage`.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /verifications/{verificationId} (the `GetVerification` operationId).
 	GetVerificationWithResponse(ctx context.Context, verificationId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetVerificationResponse, error)
 
-	// CancelVerificationWithResponse Cancel a pending or running verification
+	// CancelVerificationWithResponse Cancel a restore check
+	//
+	// Only pending or running checks can be canceled. Finished checks return `409 not_running`.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /verifications/{verificationId}/cancel (the `CancelVerification` operationId).
 	CancelVerificationWithResponse(ctx context.Context, verificationId openapi_types.UUID, reqEditors ...RequestEditorFn) (*CancelVerificationResponse, error)
 
-	// GetWalStreamWithResponse Read the current values of a WAL stream
+	// GetWalStreamWithResponse Check WAL streaming
 	//
-	// Needs WORKSPACE_VIEWER. An outsider or missing database gets 404 not_found. A nonphysical database gets 400 invalid_request. Source-side values come from the streamer probes and open no connection to the source.
+	// Shows receiver activity and WAL awaiting storage. Requires `WORKSPACE_VIEWER` or higher on a physical PostgreSQL database.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /wal-streams/{databaseId} (the `GetWalStream` operationId).
 	GetWalStreamWithResponse(ctx context.Context, databaseId DatabaseId, reqEditors ...RequestEditorFn) (*GetWalStreamResponse, error)
 
-	// GetWalStreamStatisticsWithResponse Read the statistics of a WAL stream
+	// GetWalStreamStatisticsWithResponse Get WAL statistics and recovery ranges
 	//
-	// Needs WORKSPACE_VIEWER. An outsider or missing database gets 404 not_found. A nonphysical database gets 400 invalid_request. Source-side values come from the streamer probes and open no connection to the source.
+	// Choose a recovery time from `restorableRanges`. Compare destinations with `storageRestorability`. Requires `WORKSPACE_VIEWER` or higher on a physical PostgreSQL database.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /wal-streams/{databaseId}/statistics (the `GetWalStreamStatistics` operationId).
 	GetWalStreamStatisticsWithResponse(ctx context.Context, databaseId DatabaseId, params *GetWalStreamStatisticsParams, reqEditors ...RequestEditorFn) (*GetWalStreamStatisticsResponse, error)
 
-	// CheckWorkspaceInvitationWithBodyWithResponse Check an invitation link before signing up through it
+	// CheckWorkspaceInvitationWithBodyWithResponse Check an invitation
 	//
-	// Public, because the invited person has no account yet. The token goes in the body, so it stays out of the logs of proxies. An invitation that expired, was used or revoked, belongs to a deleted workspace or never existed gets the same 404 `invitation_not_found`.
+	// No sign-in required. Invalid, expired, used or revoked links return `404 invitation_not_found`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /workspace-invitation-checks (the `CheckWorkspaceInvitation` operationId).
 	CheckWorkspaceInvitationWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CheckWorkspaceInvitationResponse, error)
 
-	// CheckWorkspaceInvitationWithResponse Check an invitation link before signing up through it
+	// CheckWorkspaceInvitationWithResponse Check an invitation
 	//
-	// Public, because the invited person has no account yet. The token goes in the body, so it stays out of the logs of proxies. An invitation that expired, was used or revoked, belongs to a deleted workspace or never existed gets the same 404 `invitation_not_found`.
+	// No sign-in required. Invalid, expired, used or revoked links return `404 invitation_not_found`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /workspace-invitation-checks (the `CheckWorkspaceInvitation` operationId).
 	CheckWorkspaceInvitationWithResponse(ctx context.Context, body CheckWorkspaceInvitationJSONRequestBody, reqEditors ...RequestEditorFn) (*CheckWorkspaceInvitationResponse, error)
 
-	// ListWorkspaceInvitationsWithResponse List the live invitations of a workspace
+	// ListWorkspaceInvitationsWithResponse List active invitations
 	//
-	// Ordered by `createdAt`, the oldest first, then by ID. An expired invitation is never listed. Needs the role `WORKSPACE_ADMIN`; another member gets 403 `permission_denied`, and a user who is not a member gets 404 `not_found`. No invitation carries its link.
+	// Requires `WORKSPACE_ADMIN` or higher. Ordered by creation time, oldest first, then ID. Invitation links are only available at creation.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /workspace-invitations (the `ListWorkspaceInvitations` operationId).
 	ListWorkspaceInvitationsWithResponse(ctx context.Context, params *ListWorkspaceInvitationsParams, reqEditors ...RequestEditorFn) (*ListWorkspaceInvitationsResponse, error)
 
-	// CreateWorkspaceInvitationWithBodyWithResponse Create a one-time invitation link into a workspace
+	// CreateWorkspaceInvitationWithBodyWithResponse Create a one-time invitation
 	//
-	// The invitation lives three days. Inviting an admin needs the role `WORKSPACE_OWNER`, inviting anyone else `WORKSPACE_ADMIN`, and a user who is not an instance admin also needs the instance settings to allow member invitations; otherwise the answer is 403 `permission_denied`. The response carries the token of the link once; the link is `<origin>/invite#<token>`. With `email`, the instance emails the link after the invitation is recorded and reports the delivery in `emailDelivery`; the address does not bind the sign-up. A request with `email` gets 409 `email_not_configured` without a mail server and 409 `public_url_not_configured` without DATABASUS_URL, and creates nothing.
+	// Workspace admins can invite members. Only the owner can invite admins. If invitations are disabled, only instance admins can send them.
+	//
+	// The link expires in three days. Anyone with the link can sign up, even with a different email.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /workspace-invitations (the `CreateWorkspaceInvitation` operationId).
 	CreateWorkspaceInvitationWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateWorkspaceInvitationResponse, error)
 
-	// CreateWorkspaceInvitationWithResponse Create a one-time invitation link into a workspace
+	// CreateWorkspaceInvitationWithResponse Create a one-time invitation
 	//
-	// The invitation lives three days. Inviting an admin needs the role `WORKSPACE_OWNER`, inviting anyone else `WORKSPACE_ADMIN`, and a user who is not an instance admin also needs the instance settings to allow member invitations; otherwise the answer is 403 `permission_denied`. The response carries the token of the link once; the link is `<origin>/invite#<token>`. With `email`, the instance emails the link after the invitation is recorded and reports the delivery in `emailDelivery`; the address does not bind the sign-up. A request with `email` gets 409 `email_not_configured` without a mail server and 409 `public_url_not_configured` without DATABASUS_URL, and creates nothing.
+	// Workspace admins can invite members. Only the owner can invite admins. If invitations are disabled, only instance admins can send them.
+	//
+	// The link expires in three days. Anyone with the link can sign up, even with a different email.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /workspace-invitations (the `CreateWorkspaceInvitation` operationId).
 	CreateWorkspaceInvitationWithResponse(ctx context.Context, body CreateWorkspaceInvitationJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateWorkspaceInvitationResponse, error)
 
-	// RevokeWorkspaceInvitationWithResponse Revoke an invitation, so its link stops working
+	// RevokeWorkspaceInvitationWithResponse Revoke an invitation
 	//
-	// Revoking an invitation for an admin needs the role `WORKSPACE_OWNER`, any other `WORKSPACE_ADMIN`. An invitation that does not exist, expired, was used or was already revoked gets 404 `not_found`.
+	// Invalidates the link immediately. Admins can revoke member invitations. Only the owner can revoke admin invitations. Inactive links return `404 not_found`.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with DELETE /workspace-invitations/{workspaceInvitationId} (the `RevokeWorkspaceInvitation` operationId).
 	RevokeWorkspaceInvitationWithResponse(ctx context.Context, workspaceInvitationId WorkspaceInvitationId, reqEditors ...RequestEditorFn) (*RevokeWorkspaceInvitationResponse, error)
 
-	// ListWorkspaceMembersWithResponse List the members of a workspace
+	// ListWorkspaceMembersWithResponse List workspace members
 	//
-	// Ordered by the time a member joined, the oldest first, then by ID. A user who is not a member of the workspace gets 404 `not_found`.
+	// Ordered by join date, oldest first, then by ID.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /workspace-members (the `ListWorkspaceMembers` operationId).
 	ListWorkspaceMembersWithResponse(ctx context.Context, params *ListWorkspaceMembersParams, reqEditors ...RequestEditorFn) (*ListWorkspaceMembersResponse, error)
 
-	// AddWorkspaceMemberWithBodyWithResponse Add a user to a workspace by email address
+	// AddWorkspaceMemberWithBodyWithResponse Add a workspace member
 	//
-	// Adds an existing user. Adding an admin needs the role `WORKSPACE_OWNER`, adding anyone else `WORKSPACE_ADMIN`; without it the answer is 403 `permission_denied` for any address. An address without a user gets 404 `user_not_found`, and a user who is already a member gets 409 `already_member`. A person without an account joins through a workspace invitation.
+	// Admins can add existing users by email. Only the owner can add another admin. On `404 user_not_found`, send an invitation instead. `409 already_member` means the user already belongs to this workspace.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /workspace-members (the `AddWorkspaceMember` operationId).
 	AddWorkspaceMemberWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddWorkspaceMemberResponse, error)
 
-	// AddWorkspaceMemberWithResponse Add a user to a workspace by email address
+	// AddWorkspaceMemberWithResponse Add a workspace member
 	//
-	// Adds an existing user. Adding an admin needs the role `WORKSPACE_OWNER`, adding anyone else `WORKSPACE_ADMIN`; without it the answer is 403 `permission_denied` for any address. An address without a user gets 404 `user_not_found`, and a user who is already a member gets 409 `already_member`. A person without an account joins through a workspace invitation.
+	// Admins can add existing users by email. Only the owner can add another admin. On `404 user_not_found`, send an invitation instead. `409 already_member` means the user already belongs to this workspace.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /workspace-members (the `AddWorkspaceMember` operationId).
 	AddWorkspaceMemberWithResponse(ctx context.Context, body AddWorkspaceMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*AddWorkspaceMemberResponse, error)
 
-	// RemoveWorkspaceMemberWithResponse Remove a member from a workspace
+	// RemoveWorkspaceMemberWithResponse Remove a workspace member
 	//
-	// Removing an admin needs the role `WORKSPACE_OWNER`, removing anyone else `WORKSPACE_ADMIN`. Removing the owner gets 409 `owner_requires_transfer`. The user keeps their account.
+	// Admins can remove members without deleting their accounts. Only the owner can remove admins. Transfer ownership before removing the owner (`409 owner_requires_transfer`).
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with DELETE /workspace-members/{memberId} (the `RemoveWorkspaceMember` operationId).
 	RemoveWorkspaceMemberWithResponse(ctx context.Context, memberId MemberId, reqEditors ...RequestEditorFn) (*RemoveWorkspaceMemberResponse, error)
 
-	// ChangeWorkspaceMemberRoleWithBodyWithResponse Replace the role of a member
+	// ChangeWorkspaceMemberRoleWithBodyWithResponse Change a workspace role
 	//
-	// Changing an admin or making a member an admin needs the role `WORKSPACE_OWNER`, changing anyone else `WORKSPACE_ADMIN`. Changing your own role gets 409 `cannot_change_own_role`, and changing the owner's role 409 `owner_requires_transfer`.
+	// Admins can change member roles. Only the owner can grant or remove admin access. You cannot change your own role (`cannot_change_own_role`). Transfer ownership before changing the owner's role (`owner_requires_transfer`).
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PUT /workspace-members/{memberId} (the `ChangeWorkspaceMemberRole` operationId).
 	ChangeWorkspaceMemberRoleWithBodyWithResponse(ctx context.Context, memberId MemberId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ChangeWorkspaceMemberRoleResponse, error)
 
-	// ChangeWorkspaceMemberRoleWithResponse Replace the role of a member
+	// ChangeWorkspaceMemberRoleWithResponse Change a workspace role
 	//
-	// Changing an admin or making a member an admin needs the role `WORKSPACE_OWNER`, changing anyone else `WORKSPACE_ADMIN`. Changing your own role gets 409 `cannot_change_own_role`, and changing the owner's role 409 `owner_requires_transfer`.
+	// Admins can change member roles. Only the owner can grant or remove admin access. You cannot change your own role (`cannot_change_own_role`). Transfer ownership before changing the owner's role (`owner_requires_transfer`).
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PUT /workspace-members/{memberId} (the `ChangeWorkspaceMemberRole` operationId).
 	ChangeWorkspaceMemberRoleWithResponse(ctx context.Context, memberId MemberId, body ChangeWorkspaceMemberRoleJSONRequestBody, reqEditors ...RequestEditorFn) (*ChangeWorkspaceMemberRoleResponse, error)
 
-	// ListWorkspacesWithResponse List the workspaces of the signed-in user
+	// ListWorkspacesWithResponse List workspaces
 	//
-	// Ordered by name, then by ID. A user sees the workspaces they are a member of; an instance admin sees every workspace, with no `currentUserRole` in the ones they are not a member of.
+	// Returns your workspaces by name, then ID. Instance admins see all workspaces. `currentUserRole` is absent where they are not members.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /workspaces (the `ListWorkspaces` operationId).
 	ListWorkspacesWithResponse(ctx context.Context, params *ListWorkspacesParams, reqEditors ...RequestEditorFn) (*ListWorkspacesResponse, error)
 
-	// CreateWorkspaceWithBodyWithResponse Create a workspace owned by the signed-in user
+	// CreateWorkspaceWithBodyWithResponse Create a workspace
 	//
-	// An instance admin may always create one. Anyone else may only while the instance settings let members create workspaces, and otherwise gets 403 `permission_denied`.
+	// You become the owner. Non-admins can create workspaces only when instance settings allow it.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /workspaces (the `CreateWorkspace` operationId).
 	CreateWorkspaceWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateWorkspaceResponse, error)
 
-	// CreateWorkspaceWithResponse Create a workspace owned by the signed-in user
+	// CreateWorkspaceWithResponse Create a workspace
 	//
-	// An instance admin may always create one. Anyone else may only while the instance settings let members create workspaces, and otherwise gets 403 `permission_denied`.
+	// You become the owner. Non-admins can create workspaces only when instance settings allow it.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /workspaces (the `CreateWorkspace` operationId).
 	CreateWorkspaceWithResponse(ctx context.Context, body CreateWorkspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateWorkspaceResponse, error)
 
-	// DeleteWorkspaceWithResponse Delete a workspace with its notifiers, storages and members
+	// DeleteWorkspaceWithResponse Delete a workspace
 	//
-	// Needs the role `WORKSPACE_OWNER`. A workspace that still has databases gets 409 `workspace_not_empty`. Next, a deletion that would remove the last Databasus backup destination, because the workspace's storages hold every current destination, gets 409 `databasus_backup_in_use`. Its storages leave the Databasus backup selection and exclusions when the deletion succeeds. Retained storage references take priority over cleanup and get 409 `in_use`. Otherwise outstanding file cleanup on any affected storage gets 409 `cleanup_pending`; wait for cleanup or explicitly delete those storages individually. No bulk abandonment is available. Outsiders get 404 `not_found`, insufficient roles get 403 `permission_denied`. Instance admins retain workspace access. The deletion happens completely or not at all.
+	// Requires `WORKSPACE_OWNER`. Removes memberships, notifiers and storages. A `409` leaves the workspace intact:
+	//
+	// - `workspace_not_empty`: move or delete the databases first.
+	// - `databasus_backup_in_use`: add another instance backup destination.
+	// - `in_use`: a storage is still referenced.
+	// - `cleanup_pending`: wait for file cleanup or delete affected storages individually.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -20956,48 +21894,275 @@ type ClientWithResponsesInterface interface {
 
 	// GetWorkspaceWithResponse Get a workspace
 	//
-	// A user who is not a member of the workspace gets 404 `not_found`, as for a workspace that does not exist.
+	// Returns `404 not_found` if the workspace is missing or inaccessible.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /workspaces/{workspaceId} (the `GetWorkspace` operationId).
 	GetWorkspaceWithResponse(ctx context.Context, workspaceId WorkspaceId, reqEditors ...RequestEditorFn) (*GetWorkspaceResponse, error)
 
-	// UpdateWorkspaceWithBodyWithResponse Replace the name of a workspace
+	// UpdateWorkspaceWithBodyWithResponse Rename a workspace
 	//
-	// Needs the role `WORKSPACE_ADMIN` or `WORKSPACE_OWNER`; a viewer or a member gets 403 `permission_denied`.
+	// Requires `WORKSPACE_ADMIN` or `WORKSPACE_OWNER`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PUT /workspaces/{workspaceId} (the `UpdateWorkspace` operationId).
 	UpdateWorkspaceWithBodyWithResponse(ctx context.Context, workspaceId WorkspaceId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateWorkspaceResponse, error)
 
-	// UpdateWorkspaceWithResponse Replace the name of a workspace
+	// UpdateWorkspaceWithResponse Rename a workspace
 	//
-	// Needs the role `WORKSPACE_ADMIN` or `WORKSPACE_OWNER`; a viewer or a member gets 403 `permission_denied`.
+	// Requires `WORKSPACE_ADMIN` or `WORKSPACE_OWNER`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PUT /workspaces/{workspaceId} (the `UpdateWorkspace` operationId).
 	UpdateWorkspaceWithResponse(ctx context.Context, workspaceId WorkspaceId, body UpdateWorkspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateWorkspaceResponse, error)
 
-	// TransferWorkspaceOwnershipWithBodyWithResponse Make another member the owner of a workspace
+	// TransferWorkspaceOwnershipWithBodyWithResponse Transfer workspace ownership
 	//
-	// Needs the role `WORKSPACE_OWNER`. The previous owner becomes `WORKSPACE_ADMIN`. A member of another workspace gets 404 `not_found`, and naming the current owner changes nothing.
+	// Only the owner can transfer ownership to another member. The previous owner becomes `WORKSPACE_ADMIN`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /workspaces/{workspaceId}/transfer-ownership (the `TransferWorkspaceOwnership` operationId).
 	TransferWorkspaceOwnershipWithBodyWithResponse(ctx context.Context, workspaceId WorkspaceId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TransferWorkspaceOwnershipResponse, error)
 
-	// TransferWorkspaceOwnershipWithResponse Make another member the owner of a workspace
+	// TransferWorkspaceOwnershipWithResponse Transfer workspace ownership
 	//
-	// Needs the role `WORKSPACE_OWNER`. The previous owner becomes `WORKSPACE_ADMIN`. A member of another workspace gets 404 `not_found`, and naming the current owner changes nothing.
+	// Only the owner can transfer ownership to another member. The previous owner becomes `WORKSPACE_ADMIN`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /workspaces/{workspaceId}/transfer-ownership (the `TransferWorkspaceOwnership` operationId).
 	TransferWorkspaceOwnershipWithResponse(ctx context.Context, workspaceId WorkspaceId, body TransferWorkspaceOwnershipJSONRequestBody, reqEditors ...RequestEditorFn) (*TransferWorkspaceOwnershipResponse, error)
+}
+
+type ListApiTokensResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Items []ApiToken `json:"items"`
+
+		// NextCursor Absent on the last page
+		NextCursor *string `json:"nextCursor,omitempty"`
+	}
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListApiTokensResponse) GetJSON200() *struct {
+	Items []ApiToken `json:"items"`
+
+	// NextCursor Absent on the last page
+	NextCursor *string `json:"nextCursor,omitempty"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListApiTokensResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListApiTokensResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListApiTokensResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListApiTokensResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListApiTokensResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListApiTokensResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListApiTokensResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// CreateApiTokenResponse201Headers the declared response headers of an HTTP 201 response for CreateApiToken
+type CreateApiTokenResponse201Headers struct {
+	CacheControl *string
+}
+
+type CreateApiTokenResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *struct {
+		// CreatedAt When the token was created
+		CreatedAt time.Time `json:"createdAt"`
+
+		// Id Public identifier for deletion
+		Id openapi_types.UUID `json:"id"`
+
+		// Name The name chosen by the owner
+		Name string `json:"name"`
+
+		// Token Send this secret as a Bearer token
+		Token string `json:"token"`
+	}
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers201 the parsed response headers for an HTTP 201 response
+	Headers201 *CreateApiTokenResponse201Headers
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateApiTokenResponse) GetJSON201() *struct {
+	// CreatedAt When the token was created
+	CreatedAt time.Time `json:"createdAt"`
+
+	// Id Public identifier for deletion
+	Id openapi_types.UUID `json:"id"`
+
+	// Name The name chosen by the owner
+	Name string `json:"name"`
+
+	// Token Send this secret as a Bearer token
+	Token string `json:"token"`
+} {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateApiTokenResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r CreateApiTokenResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateApiTokenResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateApiTokenResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateApiTokenResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateApiTokenResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateApiTokenResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteApiTokenResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r DeleteApiTokenResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r DeleteApiTokenResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteApiTokenResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteApiTokenResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteApiTokenResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteApiTokenResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteApiTokenResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteApiTokenResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
 }
 
 type ListAuditEventsResponse struct {
@@ -30947,9 +32112,77 @@ func (r TransferWorkspaceOwnershipResponse) ContentType() string {
 	return ""
 }
 
+// ListApiTokensWithResponse List your personal API tokens
+//
+// Returns your tokens without their secrets, newest first by creation time and ID. Use the ID to revoke a token.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api-tokens (the `ListApiTokens` operationId).
+func (c *ClientWithResponses) ListApiTokensWithResponse(ctx context.Context, params *ListApiTokensParams, reqEditors ...RequestEditorFn) (*ListApiTokensResponse, error) {
+	rsp, err := c.ListApiTokens(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListApiTokensResponse(rsp)
+}
+
+// CreateApiTokenWithBodyWithResponse Create a personal API token
+//
+// Use a session or an existing token. The new token never expires and follows your current permissions, including admin access.
+//
+// Even a Viewer can start and download logical backups, restore them with target credentials and request physical restore tokens. An agent still needs your one-time code when an operation requires confirmation.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api-tokens (the `CreateApiToken` operationId).
+func (c *ClientWithResponses) CreateApiTokenWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateApiTokenResponse, error) {
+	rsp, err := c.CreateApiTokenWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateApiTokenResponse(rsp)
+}
+
+// CreateApiTokenWithResponse Create a personal API token
+//
+// Use a session or an existing token. The new token never expires and follows your current permissions, including admin access.
+//
+// Even a Viewer can start and download logical backups, restore them with target credentials and request physical restore tokens. An agent still needs your one-time code when an operation requires confirmation.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api-tokens (the `CreateApiToken` operationId).
+func (c *ClientWithResponses) CreateApiTokenWithResponse(ctx context.Context, body CreateApiTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateApiTokenResponse, error) {
+	rsp, err := c.CreateApiToken(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateApiTokenResponse(rsp)
+}
+
+// DeleteApiTokenWithResponse Revoke a personal API token
+//
+// Use one of your token IDs. The next protected request with that token returns `401`. Other tokens and sessions stay active.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /api-tokens/{apiTokenId} (the `DeleteApiToken` operationId).
+func (c *ClientWithResponses) DeleteApiTokenWithResponse(ctx context.Context, apiTokenId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteApiTokenResponse, error) {
+	rsp, err := c.DeleteApiToken(ctx, apiTokenId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteApiTokenResponse(rsp)
+}
+
 // ListAuditEventsWithResponse List audit events
 //
-// Ordered by `createdAt`, the newest first, then by ID. The filters choose the view and its readers. With `workspaceId`, the events of that workspace, readable by its members of every role and by instance admins; a user who is not a member gets 404 `not_found`. With only `authorUserId`, the events that user authored, readable by that user and by instance admins. Without a filter, the events of the whole instance, readable only by instance admins. Any other reader gets 403 `permission_denied`. Both filters together list the events of one author in the workspace.
+// Newest first by creation time and ID.
+//
+// - `workspaceId`: workspace members and instance admins can read these events. Add `authorUserId` to filter by author.
+// - `authorUserId` alone: only that user and instance admins have access.
+// - No filters: instance admins only.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -30962,9 +32195,9 @@ func (c *ClientWithResponses) ListAuditEventsWithResponse(ctx context.Context, p
 	return ParseListAuditEventsResponse(rsp)
 }
 
-// ListBackupConfigsWithResponse List the saved backup configs of a workspace or of a storage
+// ListBackupConfigsWithResponse List saved backup configurations
 //
-// Takes exactly one of `workspaceId` and `storageId`; both or neither get 400 `invalid_request`. Ordered by database ID. A database whose config was never saved is not listed. A user who is not a member of the workspace, or of the storage's workspace, gets 404 `not_found`. Cleanup summaries also require view access to each database's current workspace; storage ownership alone does not grant that access.
+// Pass exactly one of `workspaceId` and `storageId`. Results are sorted by database ID. Cleanup counts require access to the database's current workspace.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -30977,9 +32210,9 @@ func (c *ClientWithResponses) ListBackupConfigsWithResponse(ctx context.Context,
 	return ParseListBackupConfigsResponse(rsp)
 }
 
-// GetBackupConfigWithResponse Get the backup config of a database
+// GetBackupConfigWithResponse Get backup settings
 //
-// A config that was never saved reads as the default of the database's method, and the read stores nothing. A user who is not a member of the database's workspace gets 404 `not_found`.
+// Returns defaults if no settings are saved. Check `storages[].sync` for copy progress.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -30992,9 +32225,15 @@ func (c *ClientWithResponses) GetBackupConfigWithResponse(ctx context.Context, d
 	return ParseGetBackupConfigResponse(rsp)
 }
 
-// UpdateBackupConfigWithBodyWithResponse Save the backup config of a database
+// UpdateBackupConfigWithBodyWithResponse Save backup settings
 //
-// Needs the role `WORKSPACE_MEMBER` or higher. The settings must be of the database's method, and a physical config must fit the database's physical backup type; otherwise the answer is 400 `invalid_request` with the field in `errors`. A storage that is not in the database's workspace or the same storage listed twice gets 400 `invalid_request`. A list that drops a storage deletes the copies in that storage and, in the same step, what is left without a stored copy: for a logical config the completed backups, for a physical config the full and incremental backups with every incremental backup built on them, the WAL segments and the timeline history files. A logical config gets 409 `in_use` while a running backup writes into the dropped storage or a restore of the database runs. A physical config gets 409 `in_use` while a restore set of the database is being downloaded; a physical backup or WAL stream writing into the dropped storage stops after the save instead. A storage added to the list gets a copy of every completed backup and, for a physical config, of every WAL segment and timeline history file. The first storage of the list is the primary storage, the one the dump, the physical backup, the WAL and the timeline history are written to. Every successful save returns 200 with the saved config, its sync summaries and computed current cleanup counts. File cleanup and copying run independently in the background.
+// **Switching storage destinations can delete the only copy.** To move from A to B:
+//
+// 1. Save A and B together.
+// 2. Poll `getBackupConfig` until B has no pending or failing copies. Counts exclude WAL and timeline history.
+// 3. Check `getBackupConfigStorageRemovalImpact` for A before removing it.
+//
+// Clearing `storages` keeps existing copies until you save a nonempty list that omits their destinations.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -31007,9 +32246,15 @@ func (c *ClientWithResponses) UpdateBackupConfigWithBodyWithResponse(ctx context
 	return ParseUpdateBackupConfigResponse(rsp)
 }
 
-// UpdateBackupConfigWithResponse Save the backup config of a database
+// UpdateBackupConfigWithResponse Save backup settings
 //
-// Needs the role `WORKSPACE_MEMBER` or higher. The settings must be of the database's method, and a physical config must fit the database's physical backup type; otherwise the answer is 400 `invalid_request` with the field in `errors`. A storage that is not in the database's workspace or the same storage listed twice gets 400 `invalid_request`. A list that drops a storage deletes the copies in that storage and, in the same step, what is left without a stored copy: for a logical config the completed backups, for a physical config the full and incremental backups with every incremental backup built on them, the WAL segments and the timeline history files. A logical config gets 409 `in_use` while a running backup writes into the dropped storage or a restore of the database runs. A physical config gets 409 `in_use` while a restore set of the database is being downloaded; a physical backup or WAL stream writing into the dropped storage stops after the save instead. A storage added to the list gets a copy of every completed backup and, for a physical config, of every WAL segment and timeline history file. The first storage of the list is the primary storage, the one the dump, the physical backup, the WAL and the timeline history are written to. Every successful save returns 200 with the saved config, its sync summaries and computed current cleanup counts. File cleanup and copying run independently in the background.
+// **Switching storage destinations can delete the only copy.** To move from A to B:
+//
+// 1. Save A and B together.
+// 2. Poll `getBackupConfig` until B has no pending or failing copies. Counts exclude WAL and timeline history.
+// 3. Check `getBackupConfigStorageRemovalImpact` for A before removing it.
+//
+// Clearing `storages` keeps existing copies until you save a nonempty list that omits their destinations.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -31022,9 +32267,9 @@ func (c *ClientWithResponses) UpdateBackupConfigWithResponse(ctx context.Context
 	return ParseUpdateBackupConfigResponse(rsp)
 }
 
-// GetBackupConfigStorageRemovalImpactWithResponse Count the backups that removing storages from a config's list would delete
+// GetBackupConfigStorageRemovalImpactWithResponse Preview backup and WAL loss
 //
-// Needs the role `WORKSPACE_VIEWER` or higher. Counts what a save that drops all the named storages from the list deletes. For a logical config these are the completed backups whose every stored copy lies in the named storages. For a physical config these are the full and incremental backups without a stored copy in the remaining storages, together with every incremental backup built on them, and the WAL segments without such a copy. The read changes nothing. A user who is not a member of the database's workspace gets 404 `not_found`.
+// Counts backups, dependent incrementals and WAL segments at risk if you remove these destinations but keep at least one. Clearing the entire list preserves copies. Requires `WORKSPACE_VIEWER` or higher.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -31037,9 +32282,9 @@ func (c *ClientWithResponses) GetBackupConfigStorageRemovalImpactWithResponse(ct
 	return ParseGetBackupConfigStorageRemovalImpactResponse(rsp)
 }
 
-// TestDatabaseSettingsWithBodyWithResponse Test the connection with settings that are not saved
+// TestDatabaseSettingsWithBodyWithResponse Test unsaved database settings
 //
-// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher in the workspace, because a test connects wherever the request points. With `databaseId`, a secret the request leaves out is taken from that database, which must belong to the same workspace, or the answer is 404 `not_found`; settings of another type than that database's get 400 `invalid_request`. With another resource address than the database's, a secret the settings use must be sent again or the answer is 400 `invalid_request`, as in `updateDatabase`. Nothing connects on a refusal, and nothing is saved.
+// Requires `WORKSPACE_MEMBER` or higher. To reuse credentials, supply a `databaseId` of the same type in this workspace. Resend secrets for a new address as in `updateDatabase`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -31052,9 +32297,9 @@ func (c *ClientWithResponses) TestDatabaseSettingsWithBodyWithResponse(ctx conte
 	return ParseTestDatabaseSettingsResponse(rsp)
 }
 
-// TestDatabaseSettingsWithResponse Test the connection with settings that are not saved
+// TestDatabaseSettingsWithResponse Test unsaved database settings
 //
-// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher in the workspace, because a test connects wherever the request points. With `databaseId`, a secret the request leaves out is taken from that database, which must belong to the same workspace, or the answer is 404 `not_found`; settings of another type than that database's get 400 `invalid_request`. With another resource address than the database's, a secret the settings use must be sent again or the answer is 400 `invalid_request`, as in `updateDatabase`. Nothing connects on a refusal, and nothing is saved.
+// Requires `WORKSPACE_MEMBER` or higher. To reuse credentials, supply a `databaseId` of the same type in this workspace. Resend secrets for a new address as in `updateDatabase`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -31067,9 +32312,9 @@ func (c *ClientWithResponses) TestDatabaseSettingsWithResponse(ctx context.Conte
 	return ParseTestDatabaseSettingsResponse(rsp)
 }
 
-// ListDatabasesWithResponse List the databases of a workspace
+// ListDatabasesWithResponse List workspace databases
 //
-// Ordered by name, then by ID. With `notifierId`, only the databases that use that notifier are listed. A user who is not a member of the workspace gets 404 `not_found`. Secrets are never returned.
+// Filter by `notifierId` to find databases using a notifier. Results exclude secrets and are sorted by name, then ID.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -31082,9 +32327,11 @@ func (c *ClientWithResponses) ListDatabasesWithResponse(ctx context.Context, par
 	return ParseListDatabasesResponse(rsp)
 }
 
-// CreateDatabaseWithBodyWithResponse Create a database in a workspace
+// CreateDatabaseWithBodyWithResponse Add a database
 //
-// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher in the workspace. The type in `settings` is fixed once the database exists. The backend connects first and saves what the server reports, such as its version. Settings the type refuses get 400 `invalid_request` with the field in `errors`; a server that cannot be reached or refuses the connection gets 400 `database_connection_failed` with the server's reason in `detail`. A physical PostgreSQL source without a slot WAL limit (`max_slot_wal_keep_size`) gets 400 `slot_wal_limit_missing`, and nothing is created. Every notifier must belong to the workspace.
+// Requires `WORKSPACE_MEMBER` or higher. Databasus tests the connection before saving. You cannot change the database type later.
+//
+// On `database_connection_failed`, check `detail`. For physical PostgreSQL, set `max_slot_wal_keep_size` if you get `slot_wal_limit_missing`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -31097,9 +32344,11 @@ func (c *ClientWithResponses) CreateDatabaseWithBodyWithResponse(ctx context.Con
 	return ParseCreateDatabaseResponse(rsp)
 }
 
-// CreateDatabaseWithResponse Create a database in a workspace
+// CreateDatabaseWithResponse Add a database
 //
-// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher in the workspace. The type in `settings` is fixed once the database exists. The backend connects first and saves what the server reports, such as its version. Settings the type refuses get 400 `invalid_request` with the field in `errors`; a server that cannot be reached or refuses the connection gets 400 `database_connection_failed` with the server's reason in `detail`. A physical PostgreSQL source without a slot WAL limit (`max_slot_wal_keep_size`) gets 400 `slot_wal_limit_missing`, and nothing is created. Every notifier must belong to the workspace.
+// Requires `WORKSPACE_MEMBER` or higher. Databasus tests the connection before saving. You cannot change the database type later.
+//
+// On `database_connection_failed`, check `detail`. For physical PostgreSQL, set `max_slot_wal_keep_size` if you get `slot_wal_limit_missing`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -31112,9 +32361,11 @@ func (c *ClientWithResponses) CreateDatabaseWithResponse(ctx context.Context, bo
 	return ParseCreateDatabaseResponse(rsp)
 }
 
-// DeleteDatabaseWithResponse Delete a database with its backups
+// DeleteDatabaseWithResponse Remove a database and its backups
 //
-// Needs the role `WORKSPACE_MEMBER` or higher. The database, its settings, its notifier attachments, its backup configs and the records of its backups and WAL go in one step, and the files of those backups are handed to the deletion worker. While a logical backup of the database is in progress, the answer is 409 `in_use`, and nothing is deleted. A running physical backup is cancelled, the WAL stream stopped and the replication slots dropped only after the deletion has succeeded.
+// **Deletes backup history and WAL and schedules file deletion.** Requires `WORKSPACE_MEMBER` or higher.
+//
+// A running logical backup blocks removal (`409 in_use`). After removal, Databasus stops physical backups and WAL streaming and drops the replication slots.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -31127,9 +32378,9 @@ func (c *ClientWithResponses) DeleteDatabaseWithResponse(ctx context.Context, da
 	return ParseDeleteDatabaseResponse(rsp)
 }
 
-// GetDatabaseWithResponse Get a database without its secrets
+// GetDatabaseWithResponse Get database settings
 //
-// A user who is not a member of the database's workspace gets 404 `not_found`, as for a database that does not exist.
+// Returns the saved configuration without credentials.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -31142,9 +32393,12 @@ func (c *ClientWithResponses) GetDatabaseWithResponse(ctx context.Context, datab
 	return ParseGetDatabaseResponse(rsp)
 }
 
-// UpdateDatabaseWithBodyWithResponse Replace the name, the settings and the notifiers of a database
+// UpdateDatabaseWithBodyWithResponse Update a database
 //
-// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher. A secret the request leaves out keeps its stored value while the address it is used at stays the stored one. The password and the PostgreSQL client key follow the database's resource address: its host, its port, the address of its SSH tunnel and, for MongoDB, the SRV flag. The SSH secrets follow the tunnel's resource address: whether it is enabled, and its host and port while it is. The SSH secrets of a SQLite database follow its SSH host and port; its user name and file path are not part of that address. The SSH secrets of a Files database follow its SSH host and port too; its user name, paths and exclusion patterns are not part of that address. At another address, a secret the settings use must be sent again or the answer is 400 `invalid_request` with a field error, and a secret they no longer use is removed. Settings of another type than the database's get 400 `invalid_request`. The backend connects with the resulting settings first; when that fails, the answer is 400 `database_connection_failed`, and the database keeps its stored settings. A physical PostgreSQL source without a slot WAL limit gets 400 `slot_wal_limit_missing` instead, even for a rename.
+// Requires `WORKSPACE_MEMBER` or higher. Omit secrets to keep them at the same address. Changing an address removes unused secrets.
+//
+// - Resend the password and any PostgreSQL client key when changing the host, port, MongoDB SRV flag or SSH tunnel address or enabled state.
+// - Resend SSH credentials when enabling the tunnel or changing its host or port. For SQLite and Files, only the SSH host and port matter.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -31157,9 +32411,12 @@ func (c *ClientWithResponses) UpdateDatabaseWithBodyWithResponse(ctx context.Con
 	return ParseUpdateDatabaseResponse(rsp)
 }
 
-// UpdateDatabaseWithResponse Replace the name, the settings and the notifiers of a database
+// UpdateDatabaseWithResponse Update a database
 //
-// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher. A secret the request leaves out keeps its stored value while the address it is used at stays the stored one. The password and the PostgreSQL client key follow the database's resource address: its host, its port, the address of its SSH tunnel and, for MongoDB, the SRV flag. The SSH secrets follow the tunnel's resource address: whether it is enabled, and its host and port while it is. The SSH secrets of a SQLite database follow its SSH host and port; its user name and file path are not part of that address. The SSH secrets of a Files database follow its SSH host and port too; its user name, paths and exclusion patterns are not part of that address. At another address, a secret the settings use must be sent again or the answer is 400 `invalid_request` with a field error, and a secret they no longer use is removed. Settings of another type than the database's get 400 `invalid_request`. The backend connects with the resulting settings first; when that fails, the answer is 400 `database_connection_failed`, and the database keeps its stored settings. A physical PostgreSQL source without a slot WAL limit gets 400 `slot_wal_limit_missing` instead, even for a rename.
+// Requires `WORKSPACE_MEMBER` or higher. Omit secrets to keep them at the same address. Changing an address removes unused secrets.
+//
+// - Resend the password and any PostgreSQL client key when changing the host, port, MongoDB SRV flag or SSH tunnel address or enabled state.
+// - Resend SSH credentials when enabling the tunnel or changing its host or port. For SQLite and Files, only the SSH host and port matter.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -31172,9 +32429,9 @@ func (c *ClientWithResponses) UpdateDatabaseWithResponse(ctx context.Context, da
 	return ParseUpdateDatabaseResponse(rsp)
 }
 
-// CopyDatabaseWithResponse Copy a database within its workspace
+// CopyDatabaseWithResponse Copy a database configuration
 //
-// Needs the role `WORKSPACE_MEMBER` or higher. The copy is named after the original with ` (Copy)` appended and has the same type, settings, secrets and notifiers, no backup history and, for physical PostgreSQL, a replication slot of its own. The copy does not connect.
+// Requires `WORKSPACE_MEMBER` or higher. Copies settings, credentials and notifiers within this workspace. The copy starts without backup history. Physical PostgreSQL copies get a separate replication slot.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -31187,9 +32444,9 @@ func (c *ClientWithResponses) CopyDatabaseWithResponse(ctx context.Context, data
 	return ParseCopyDatabaseResponse(rsp)
 }
 
-// TestDatabaseWithResponse Test the connection of a saved database
+// TestDatabaseWithResponse Test a saved database connection
 //
-// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Any member of the workspace may test, a viewer included. A connection the server refuses is still a 200 that reports the reason. The test changes nothing in the database, its last backup error included.
+// Viewers can test the connection without changing settings or the last backup error.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -31204,7 +32461,12 @@ func (c *ClientWithResponses) TestDatabaseWithResponse(ctx context.Context, data
 
 // TransferDatabaseWithBodyWithResponse Move a database to another workspace
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces, because the move gives the target workspace's members the database's stored secrets. The database either takes every storage of its list along or replaces the list with one storage of the target workspace; a database whose config was never saved then gets the default config of its method with that storage. Moving a storage gets 409 `in_use` while another database lists it or it holds a copy of another database's backup or physical backup artifact. The move happens completely or not at all. SWITCH_TO_STORAGE commits removal of the copies in the previous storages and of the backups and physical backup artifacts left without a stored copy, and queues file cleanup in the background; for a physical config it gets 409 `in_use` and moves nothing while a restore set of the database is being downloaded. MOVE_WITH_DATABASE preserves history. Both options return 204 after commit.
+// Requires `WORKSPACE_MEMBER` or higher in both workspaces. Destination members can use saved credentials.
+//
+// - `MOVE_WITH_DATABASE` preserves history. Shared storage or another database's copies block the move.
+// - `SWITCH_TO_STORAGE` **deletes old copies and backups left without a copy**. A physical restore download blocks the switch.
+//
+// Blocked moves return `409 in_use` and change nothing.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -31219,7 +32481,12 @@ func (c *ClientWithResponses) TransferDatabaseWithBodyWithResponse(ctx context.C
 
 // TransferDatabaseWithResponse Move a database to another workspace
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces, because the move gives the target workspace's members the database's stored secrets. The database either takes every storage of its list along or replaces the list with one storage of the target workspace; a database whose config was never saved then gets the default config of its method with that storage. Moving a storage gets 409 `in_use` while another database lists it or it holds a copy of another database's backup or physical backup artifact. The move happens completely or not at all. SWITCH_TO_STORAGE commits removal of the copies in the previous storages and of the backups and physical backup artifacts left without a stored copy, and queues file cleanup in the background; for a physical config it gets 409 `in_use` and moves nothing while a restore set of the database is being downloaded. MOVE_WITH_DATABASE preserves history. Both options return 204 after commit.
+// Requires `WORKSPACE_MEMBER` or higher in both workspaces. Destination members can use saved credentials.
+//
+// - `MOVE_WITH_DATABASE` preserves history. Shared storage or another database's copies block the move.
+// - `SWITCH_TO_STORAGE` **deletes old copies and backups left without a copy**. A physical restore download blocks the switch.
+//
+// Blocked moves return `409 in_use` and change nothing.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -31232,9 +32499,9 @@ func (c *ClientWithResponses) TransferDatabaseWithResponse(ctx context.Context, 
 	return ParseTransferDatabaseResponse(rsp)
 }
 
-// CreateDownloadTokenWithBodyWithResponse Issue a single-use token to download a backup file
+// CreateDownloadTokenWithBodyWithResponse Get a logical backup download token
 //
-// Needs the role `WORKSPACE_VIEWER` or higher. The token downloads the backup once and expires after five minutes. While another download or restore stream of the user runs, the request gets 409 `already_running` and no token is issued.
+// Requires `WORKSPACE_VIEWER` or higher. On `409 already_running`, wait for your download or restore to finish.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -31247,9 +32514,9 @@ func (c *ClientWithResponses) CreateDownloadTokenWithBodyWithResponse(ctx contex
 	return ParseCreateDownloadTokenResponse(rsp)
 }
 
-// CreateDownloadTokenWithResponse Issue a single-use token to download a backup file
+// CreateDownloadTokenWithResponse Get a logical backup download token
 //
-// Needs the role `WORKSPACE_VIEWER` or higher. The token downloads the backup once and expires after five minutes. While another download or restore stream of the user runs, the request gets 409 `already_running` and no token is issued.
+// Requires `WORKSPACE_VIEWER` or higher. On `409 already_running`, wait for your download or restore to finish.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -31262,9 +32529,9 @@ func (c *ClientWithResponses) CreateDownloadTokenWithResponse(ctx context.Contex
 	return ParseCreateDownloadTokenResponse(rsp)
 }
 
-// StartFileScanWithBodyWithResponse Start a file scan of Files settings that are not saved
+// StartFileScanWithBodyWithResponse Scan files over SSH
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in the workspace and refuses the same requests as `testDatabaseSettings`, including a secret left out at another resource address, which gets 400 `invalid_request`; settings of a type that offers no scan get 400 `invalid_request` too. A refused start creates no scan and connects nowhere. Otherwise the answer comes at once with the scan in `RUNNING`, and `getFileScan` follows it. A user runs at most one scan: starting another cancels the previous one. A scan ends `FAILED` after 30 minutes.
+// Starting a scan cancels your previous scan. Scans time out after 30 minutes. Requires `WORKSPACE_MEMBER` or higher.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -31277,9 +32544,9 @@ func (c *ClientWithResponses) StartFileScanWithBodyWithResponse(ctx context.Cont
 	return ParseStartFileScanResponse(rsp)
 }
 
-// StartFileScanWithResponse Start a file scan of Files settings that are not saved
+// StartFileScanWithResponse Scan files over SSH
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in the workspace and refuses the same requests as `testDatabaseSettings`, including a secret left out at another resource address, which gets 400 `invalid_request`; settings of a type that offers no scan get 400 `invalid_request` too. A refused start creates no scan and connects nowhere. Otherwise the answer comes at once with the scan in `RUNNING`, and `getFileScan` follows it. A user runs at most one scan: starting another cancels the previous one. A scan ends `FAILED` after 30 minutes.
+// Starting a scan cancels your previous scan. Scans time out after 30 minutes. Requires `WORKSPACE_MEMBER` or higher.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -31292,9 +32559,9 @@ func (c *ClientWithResponses) StartFileScanWithResponse(ctx context.Context, bod
 	return ParseStartFileScanResponse(rsp)
 }
 
-// GetFileScanWithResponse Read the progress or the result of a file scan
+// GetFileScanWithResponse Check file scan progress
 //
-// Only the user who started the scan reads it; anyone else gets 404 `not_found`. Its workspace is then authorized as for `testDatabaseSettings`, so a starter who left the workspace gets 404 `not_found`. A scan that ended more than 10 minutes ago, or one started before Databasus restarted, gets 404 `not_found`.
+// Only the caller who started the scan can read it while they retain workspace access. Results expire ten minutes after completion or when Databasus restarts.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -31307,9 +32574,9 @@ func (c *ClientWithResponses) GetFileScanWithResponse(ctx context.Context, fileS
 	return ParseGetFileScanResponse(rsp)
 }
 
-// CancelFileScanWithResponse Cancel a running file scan
+// CancelFileScanWithResponse Cancel a file scan
 //
-// Finds and authorizes the scan as `getFileScan` does. Ends a running scan as `CANCELED` and closes its SSH connection before it answers. A scan that has already ended is returned unchanged.
+// Cancels your scan and closes the SSH connection. Finished scans keep their final status.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -31324,7 +32591,9 @@ func (c *ClientWithResponses) CancelFileScanWithResponse(ctx context.Context, fi
 
 // SignInWithGitHubWithBodyWithResponse Sign in with GitHub
 //
-// Public, because it creates the session the caller does not have yet. The code from GitHub's authorization page signs in the user linked to the GitHub account, or the user with the same email address, linking the account and finishing the sign-up of an invited user. An unknown address creates a user under the same rules as sign-up. The second factor does not apply, because GitHub verified the user. A deactivated user gets 403 `user_deactivated`, an instance without the GitHub client gets 409 `oauth_not_configured`, and a code GitHub refuses or an account without an email address gets 400 `oauth_failed`.
+// Exchange a GitHub code for a session. Databasus links matching email addresses or applies normal registration rules for new users. No additional second factor is required.
+//
+// Check GitHub configuration on `409 oauth_not_configured`. An invalid code or missing email returns `400 oauth_failed`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -31339,7 +32608,9 @@ func (c *ClientWithResponses) SignInWithGitHubWithBodyWithResponse(ctx context.C
 
 // SignInWithGitHubWithResponse Sign in with GitHub
 //
-// Public, because it creates the session the caller does not have yet. The code from GitHub's authorization page signs in the user linked to the GitHub account, or the user with the same email address, linking the account and finishing the sign-up of an invited user. An unknown address creates a user under the same rules as sign-up. The second factor does not apply, because GitHub verified the user. A deactivated user gets 403 `user_deactivated`, an instance without the GitHub client gets 409 `oauth_not_configured`, and a code GitHub refuses or an account without an email address gets 400 `oauth_failed`.
+// Exchange a GitHub code for a session. Databasus links matching email addresses or applies normal registration rules for new users. No additional second factor is required.
+//
+// Check GitHub configuration on `409 oauth_not_configured`. An invalid code or missing email returns `400 oauth_failed`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -31354,7 +32625,9 @@ func (c *ClientWithResponses) SignInWithGitHubWithResponse(ctx context.Context, 
 
 // SignInWithGoogleWithBodyWithResponse Sign in with Google
 //
-// Public, because it creates the session the caller does not have yet. The code from Google's authorization page signs in the user linked to the Google account, or the user with the same email address, linking the account and finishing the sign-up of an invited user. An unknown address creates a user under the same rules as sign-up. The second factor does not apply, because Google verified the user. A deactivated user gets 403 `user_deactivated`, an instance without the Google client gets 409 `oauth_not_configured`, and a code Google refuses or an account without an email address gets 400 `oauth_failed`.
+// Exchange a Google code for a session. Databasus links matching email addresses or applies normal registration rules for new users. No additional second factor is required.
+//
+// Check Google configuration on `409 oauth_not_configured`. An invalid code or missing email returns `400 oauth_failed`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -31369,7 +32642,9 @@ func (c *ClientWithResponses) SignInWithGoogleWithBodyWithResponse(ctx context.C
 
 // SignInWithGoogleWithResponse Sign in with Google
 //
-// Public, because it creates the session the caller does not have yet. The code from Google's authorization page signs in the user linked to the Google account, or the user with the same email address, linking the account and finishing the sign-up of an invited user. An unknown address creates a user under the same rules as sign-up. The second factor does not apply, because Google verified the user. A deactivated user gets 403 `user_deactivated`, an instance without the Google client gets 409 `oauth_not_configured`, and a code Google refuses or an account without an email address gets 400 `oauth_failed`.
+// Exchange a Google code for a session. Databasus links matching email addresses or applies normal registration rules for new users. No additional second factor is required.
+//
+// Check Google configuration on `409 oauth_not_configured`. An invalid code or missing email returns `400 oauth_failed`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -31382,9 +32657,9 @@ func (c *ClientWithResponses) SignInWithGoogleWithResponse(ctx context.Context, 
 	return ParseSignInWithGoogleResponse(rsp)
 }
 
-// ListHealthcheckAttemptsWithResponse List the availability checks of a database
+// ListHealthcheckAttemptsWithResponse List availability checks
 //
-// Returns attempts at or after since, newest first by (createdAt, id). The chart needs every attempt in its period. The default and maximum page size of 1440 cover one day at the default interval, so a week takes seven pages.
+// Returns attempts at or after `since`, newest first by creation time and ID. At the default interval, 1,440 attempts cover one day.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -31397,7 +32672,9 @@ func (c *ClientWithResponses) ListHealthcheckAttemptsWithResponse(ctx context.Co
 	return ParseListHealthcheckAttemptsResponse(rsp)
 }
 
-// GetHealthcheckConfigWithResponse Read the healthcheck settings of a database
+// GetHealthcheckConfigWithResponse Get availability check settings
+//
+// Returns the check interval, failure threshold, notification settings and history retention.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -31410,7 +32687,9 @@ func (c *ClientWithResponses) GetHealthcheckConfigWithResponse(ctx context.Conte
 	return ParseGetHealthcheckConfigResponse(rsp)
 }
 
-// UpdateHealthcheckConfigWithBodyWithResponse Replace the healthcheck settings of a database
+// UpdateHealthcheckConfigWithBodyWithResponse Update availability checks
+//
+// Set how many consecutive failures mark the database unavailable.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -31423,7 +32702,9 @@ func (c *ClientWithResponses) UpdateHealthcheckConfigWithBodyWithResponse(ctx co
 	return ParseUpdateHealthcheckConfigResponse(rsp)
 }
 
-// UpdateHealthcheckConfigWithResponse Replace the healthcheck settings of a database
+// UpdateHealthcheckConfigWithResponse Update availability checks
+//
+// Set how many consecutive failures mark the database unavailable.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -31436,9 +32717,9 @@ func (c *ClientWithResponses) UpdateHealthcheckConfigWithResponse(ctx context.Co
 	return ParseUpdateHealthcheckConfigResponse(rsp)
 }
 
-// ListInstanceBackupDestinationsWithResponse List the storages root admin can select or exclude as destinations
+// ListInstanceBackupDestinationsWithResponse List instance backup destinations
 //
-// Only root admin lists them. Every storage of every workspace is a choice, ordered by workspace name, then storage name, then storage ID. `query` keeps the storages whose name or workspace name contains it, ignoring case. No provider settings or secrets are returned.
+// Root admin only. Search all workspaces by storage or workspace name with `query` (case insensitive). Sorted by workspace name, storage name and storage ID.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -31451,9 +32732,11 @@ func (c *ClientWithResponses) ListInstanceBackupDestinationsWithResponse(ctx con
 	return ParseListInstanceBackupDestinationsResponse(rsp)
 }
 
-// DownloadInstanceBackupWithResponse Download the encrypted file of a Databasus backup copy
+// DownloadInstanceBackupWithResponse Download an encrypted instance backup
 //
-// Public, because a browser link cannot carry the session: the single-use `token` from `createInstanceBackupDownloadToken` is the credential. The file stays encrypted with the master key and needs no separate metadata to be recovered. An expired, used, unknown or wrong-purpose token gets 401 `unauthenticated`. Streams the file without HTTP gzip, even when the client accepts gzip.
+// Pass the single-use token from `createInstanceBackupDownloadToken`. No session is required. Invalid or expired tokens return `401 unauthenticated`.
+//
+// Keep the source master key. You need it to recover the instance.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -31466,9 +32749,9 @@ func (c *ClientWithResponses) DownloadInstanceBackupWithResponse(ctx context.Con
 	return ParseDownloadInstanceBackupResponse(rsp)
 }
 
-// GetInstanceBackupSettingsWithResponse Get the Databasus backup settings
+// GetInstanceBackupSettingsWithResponse Get instance backup settings
 //
-// Only root admin reads them; another instance admin gets 403 `permission_denied`. A new installation backs up to every storage with no exclusions, an hourly schedule and 30-day retention.
+// Root admin only. New installations back up hourly to all storages and keep copies for 30 days.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -31481,9 +32764,9 @@ func (c *ClientWithResponses) GetInstanceBackupSettingsWithResponse(ctx context.
 	return ParseGetInstanceBackupSettingsResponse(rsp)
 }
 
-// UpdateInstanceBackupSettingsWithBodyWithResponse Replace the Databasus backup settings
+// UpdateInstanceBackupSettingsWithBodyWithResponse Update instance backup settings
 //
-// Only root admin may change them. With `shouldBackUpEveryStorage` every storage of every workspace except `excludedStorageIds` is a destination; otherwise `selectedStorageIds` are. Both lists are kept whichever mode is on. They are live references to existing storages; their provider settings are not copied, and workspace editors keep editing them under the ordinary rules. An unknown or repeated storage ID in either list gets 400 `invalid_request` and nothing changes. Adding destinations requests a backup at once. Leaving no destination reports stopped protection at once.
+// Root admin only. Adding destinations starts a backup request. **Removing all destinations stops protection.** Workspace editors can still change the underlying storage settings.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -31496,9 +32779,9 @@ func (c *ClientWithResponses) UpdateInstanceBackupSettingsWithBodyWithResponse(c
 	return ParseUpdateInstanceBackupSettingsResponse(rsp)
 }
 
-// UpdateInstanceBackupSettingsWithResponse Replace the Databasus backup settings
+// UpdateInstanceBackupSettingsWithResponse Update instance backup settings
 //
-// Only root admin may change them. With `shouldBackUpEveryStorage` every storage of every workspace except `excludedStorageIds` is a destination; otherwise `selectedStorageIds` are. Both lists are kept whichever mode is on. They are live references to existing storages; their provider settings are not copied, and workspace editors keep editing them under the ordinary rules. An unknown or repeated storage ID in either list gets 400 `invalid_request` and nothing changes. Adding destinations requests a backup at once. Leaving no destination reports stopped protection at once.
+// Root admin only. Adding destinations starts a backup request. **Removing all destinations stops protection.** Workspace editors can still change the underlying storage settings.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -31511,9 +32794,9 @@ func (c *ClientWithResponses) UpdateInstanceBackupSettingsWithResponse(ctx conte
 	return ParseUpdateInstanceBackupSettingsResponse(rsp)
 }
 
-// GetInstanceBackupStatusWithResponse Get the protection state of the instance
+// GetInstanceBackupStatusWithResponse Check instance backup health
 //
-// Only root admin reads it. It combines Databasus backup health per destination, the open incident and its mail delivery, whether the system mail server and root admin's address can carry incident mail, the onboarding steps root admin has not completed yet, the setup reminder and the latest recovery.
+// Root admin only. Review destination health, incident notifications, pending setup steps and the latest recovery.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -31526,9 +32809,9 @@ func (c *ClientWithResponses) GetInstanceBackupStatusWithResponse(ctx context.Co
 	return ParseGetInstanceBackupStatusResponse(rsp)
 }
 
-// ListInstanceBackupsWithResponse List the Databasus backups
+// ListInstanceBackupsWithResponse List instance backups
 //
-// Only root admin lists them. The newest snapshot comes first, then the higher ID; a backup whose dump has not finished sorts by its start time.
+// Root admin only. Newest snapshot first, then highest ID. Backups still running use their start time.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -31541,9 +32824,9 @@ func (c *ClientWithResponses) ListInstanceBackupsWithResponse(ctx context.Contex
 	return ParseListInstanceBackupsResponse(rsp)
 }
 
-// StartInstanceBackupWithResponse Start a Databasus backup now
+// StartInstanceBackupWithResponse Start an instance backup
 //
-// Only root admin starts one. Answers at once with the backup in progress. Without a selected destination the answer is 400 `invalid_request`; while another Databasus backup is being produced it is 409 `already_running`.
+// Root admin only. Select at least one destination first (`400 invalid_request`). If another backup is running, wait for it to finish (`409 already_running`).
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -31556,9 +32839,9 @@ func (c *ClientWithResponses) StartInstanceBackupWithResponse(ctx context.Contex
 	return ParseStartInstanceBackupResponse(rsp)
 }
 
-// GetInstanceBackupWithResponse Get a Databasus backup with the outcome of each copy
+// GetInstanceBackupWithResponse Check an instance backup
 //
-// Only root admin reads it.
+// Root admin only. Check each copy to see which destinations received the backup.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -31571,9 +32854,9 @@ func (c *ClientWithResponses) GetInstanceBackupWithResponse(ctx context.Context,
 	return ParseGetInstanceBackupResponse(rsp)
 }
 
-// CreateInstanceBackupDownloadTokenWithBodyWithResponse Issue a single-use token to download a stored copy
+// CreateInstanceBackupDownloadTokenWithBodyWithResponse Get an instance backup download token
 //
-// Only root admin gets one. The copy must have been stored successfully and its storage must still exist; otherwise the answer is 409 `storage_unavailable` or 404 `not_found` for an unknown copy. The token downloads the encrypted file once and expires after five minutes.
+// Root admin only. Select a successfully stored copy. An unknown copy returns `404 not_found`. An unavailable copy or storage returns `409 storage_unavailable`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -31586,9 +32869,9 @@ func (c *ClientWithResponses) CreateInstanceBackupDownloadTokenWithBodyWithRespo
 	return ParseCreateInstanceBackupDownloadTokenResponse(rsp)
 }
 
-// CreateInstanceBackupDownloadTokenWithResponse Issue a single-use token to download a stored copy
+// CreateInstanceBackupDownloadTokenWithResponse Get an instance backup download token
 //
-// Only root admin gets one. The copy must have been stored successfully and its storage must still exist; otherwise the answer is 409 `storage_unavailable` or 404 `not_found` for an unknown copy. The token downloads the encrypted file once and expires after five minutes.
+// Root admin only. Select a successfully stored copy. An unknown copy returns `404 not_found`. An unavailable copy or storage returns `409 storage_unavailable`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -31601,9 +32884,11 @@ func (c *ClientWithResponses) CreateInstanceBackupDownloadTokenWithResponse(ctx 
 	return ParseCreateInstanceBackupDownloadTokenResponse(rsp)
 }
 
-// CreateInstanceRecoveryWithBodyWithResponse Upload a Databasus backup file and its master key to prepare a replacement
+// CreateInstanceRecoveryWithBodyWithResponse Prepare an instance recovery
 //
-// Only root admin of this installation uploads; another administrator gets 403 `permission_denied` before any byte is staged. The multipart body carries the encrypted `archive` file and the source installation's master key as the text field `masterKey`, whose exact UTF-8 bytes are kept without trimming. Neither a matching history entry, a destination nor this installation's own key is needed. The archive is streamed into private staging and refused with 413 `archive_too_large` beyond the configured limit, 10 GiB by default, even without a declared length; the key is limited to 64 KiB. Missing disk space gets 409 `insufficient_disk_space`, another pending recovery gets 409 `already_running`. The answer is 202 with the recovery validating; the active installation stays usable until an explicit apply. A prepared recovery expires after one hour.
+// Root admin only. Upload the encrypted backup and the **source** master key. Your installation stays active until you call `applyInstanceRecovery`.
+//
+// Check available space on `409 insufficient_disk_space`. Resolve any pending recovery first (`409 already_running`).
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -31616,9 +32901,9 @@ func (c *ClientWithResponses) CreateInstanceRecoveryWithBodyWithResponse(ctx con
 	return ParseCreateInstanceRecoveryResponse(rsp)
 }
 
-// GetInstanceRecoveryWithResponse Get a recovery from the local recovery journal
+// GetInstanceRecoveryWithResponse Check recovery progress
 //
-// Only the current root admin reads it, including root admin restored by this recovery. It exposes the authenticated snapshot time and source release, the archive fingerprint and a safe failure reason, never the key or the decrypted dump.
+// Only the current root admin can check the snapshot time, source version, archive fingerprint and any failure reason. After recovery, use the restored root account.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -31631,9 +32916,13 @@ func (c *ClientWithResponses) GetInstanceRecoveryWithResponse(ctx context.Contex
 	return ParseGetInstanceRecoveryResponse(rsp)
 }
 
-// ApplyInstanceRecoveryWithBodyWithResponse Replace this installation with the prepared recovery
+// ApplyInstanceRecoveryWithBodyWithResponse Replace the current instance
 //
-// Only root admin applies, with `isReplacementConfirmed`. While the instance requires two-factor sign-in the apply also needs the code emailed for this recovery in this session, or a current app code or an unused recovery code when root admin has a connected authenticator app; a missing or wrong code, a master-key export code or a code for another recovery gets 400 `identity_proof_invalid`. A recovery that is not ready gets 409 `recovery_not_ready`. The answer is 202 once the apply is recorded durably, before the service stops. Publication then drains all work, replaces the database and the master key, and serves the recovered installation in the same process with its schedules running; every session ends, and sign-in uses the accounts of the snapshot. Repeating apply for an accepted recovery returns its current state without a second publication.
+// **Replaces the database and master key.** Root admin only. Wait for `READY` (`409 recovery_not_ready`).
+//
+// - Sign in again with an account from the snapshot. All sessions end.
+// - Personal tokens revert to the snapshot. Deleted tokens may work again. Newer tokens disappear.
+// - Temporary credentials and verification agent tokens are cleared. Restored schedules resume.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -31646,9 +32935,13 @@ func (c *ClientWithResponses) ApplyInstanceRecoveryWithBodyWithResponse(ctx cont
 	return ParseApplyInstanceRecoveryResponse(rsp)
 }
 
-// ApplyInstanceRecoveryWithResponse Replace this installation with the prepared recovery
+// ApplyInstanceRecoveryWithResponse Replace the current instance
 //
-// Only root admin applies, with `isReplacementConfirmed`. While the instance requires two-factor sign-in the apply also needs the code emailed for this recovery in this session, or a current app code or an unused recovery code when root admin has a connected authenticator app; a missing or wrong code, a master-key export code or a code for another recovery gets 400 `identity_proof_invalid`. A recovery that is not ready gets 409 `recovery_not_ready`. The answer is 202 once the apply is recorded durably, before the service stops. Publication then drains all work, replaces the database and the master key, and serves the recovered installation in the same process with its schedules running; every session ends, and sign-in uses the accounts of the snapshot. Repeating apply for an accepted recovery returns its current state without a second publication.
+// **Replaces the database and master key.** Root admin only. Wait for `READY` (`409 recovery_not_ready`).
+//
+// - Sign in again with an account from the snapshot. All sessions end.
+// - Personal tokens revert to the snapshot. Deleted tokens may work again. Newer tokens disappear.
+// - Temporary credentials and verification agent tokens are cleared. Restored schedules resume.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -31661,9 +32954,9 @@ func (c *ClientWithResponses) ApplyInstanceRecoveryWithResponse(ctx context.Cont
 	return ParseApplyInstanceRecoveryResponse(rsp)
 }
 
-// CancelInstanceRecoveryWithResponse Cancel a recovery that was not applied
+// CancelInstanceRecoveryWithResponse Cancel a pending recovery
 //
-// Only root admin cancels. The answer comes after the staged archive, key and staging database are released, with the recovery `CANCELLED`; cancelling it again returns the same answer. Once apply was accepted, or for a recovery that already failed or completed, the answer is 409 `recovery_not_ready`.
+// Root admin only. Removes the staged archive, key and temporary database. Repeating cancellation is safe. You cannot cancel after failure or once Databasus accepts `applyInstanceRecovery` (`409 recovery_not_ready`).
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -31676,9 +32969,11 @@ func (c *ClientWithResponses) CancelInstanceRecoveryWithResponse(ctx context.Con
 	return ParseCancelInstanceRecoveryResponse(rsp)
 }
 
-// RequestInstanceRecoveryConfirmationWithResponse Ask root admin's second factor to confirm applying this recovery
+// RequestInstanceRecoveryConfirmationWithResponse Request a recovery confirmation code
 //
-// Only root admin requests one. While the instance does not require two-factor sign-in the answer is 409 `identity_proof_unavailable`. When root admin has a connected authenticator app, no mail is sent and the answer names the `AUTHENTICATOR_APP` method: apply then takes a current app code or an unused recovery code. Otherwise an emailed code expires after five minutes and confirms only this recovery with its archive fingerprint, for the current session; without a system mail server or a usable address the answer is 409 `identity_proof_unavailable`. A recovery that is not ready gets 409 `recovery_not_ready`. One code a minute.
+// Root admin only. Skip this step unless two-factor sign-in is required. Wait for `READY` (`409 recovery_not_ready`). A connected app takes priority over email.
+//
+// Email codes work only for this recovery and the requesting session or token. They expire in five minutes. Limit: one per minute. On `409 identity_proof_unavailable`, check email settings and the two-factor policy.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -31691,9 +32986,9 @@ func (c *ClientWithResponses) RequestInstanceRecoveryConfirmationWithResponse(ct
 	return ParseRequestInstanceRecoveryConfirmationResponse(rsp)
 }
 
-// GetInstanceSettingsWithResponse Get the instance settings
+// GetInstanceSettingsWithResponse Get instance settings
 //
-// Every signed-in user reads them, because the interface offers registration, invitations and new workspaces by them. `isEmailConfigured` is the instance's own judgement about its mail server.
+// Any signed-in user can check registration, invitation and workspace policies. `isEmailConfigured` reports whether a mail server is configured.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -31706,9 +33001,9 @@ func (c *ClientWithResponses) GetInstanceSettingsWithResponse(ctx context.Contex
 	return ParseGetInstanceSettingsResponse(rsp)
 }
 
-// UpdateInstanceSettingsWithBodyWithResponse Replace the instance settings
+// UpdateInstanceSettingsWithBodyWithResponse Update instance settings
 //
-// Turning the second factor on is refused with 409 `email_not_configured` when the instance has no mail server, and with 409 `admin_email_missing` naming the administrator when an active administrator has no valid email address. Turning it off is never refused.
+// Instance admins only. Before enabling two-factor authentication, configure email (`409 email_not_configured`) and check that all active admins have valid email addresses (`409 admin_email_missing`).
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -31721,9 +33016,9 @@ func (c *ClientWithResponses) UpdateInstanceSettingsWithBodyWithResponse(ctx con
 	return ParseUpdateInstanceSettingsResponse(rsp)
 }
 
-// UpdateInstanceSettingsWithResponse Replace the instance settings
+// UpdateInstanceSettingsWithResponse Update instance settings
 //
-// Turning the second factor on is refused with 409 `email_not_configured` when the instance has no mail server, and with 409 `admin_email_missing` naming the administrator when an active administrator has no valid email address. Turning it off is never refused.
+// Instance admins only. Before enabling two-factor authentication, configure email (`409 email_not_configured`) and check that all active admins have valid email addresses (`409 admin_email_missing`).
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -31736,9 +33031,9 @@ func (c *ClientWithResponses) UpdateInstanceSettingsWithResponse(ctx context.Con
 	return ParseUpdateInstanceSettingsResponse(rsp)
 }
 
-// CheckLimitedUserWithBodyWithResponse Check whether the connecting user may do more than a backup needs
+// CheckLimitedUserWithBodyWithResponse Check database user privileges
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in the workspace, for the reason `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at another resource address, which gets 400 `invalid_request`. For physical PostgreSQL the check is about a replication-only user, for the other types about a read-only user. A SQLite or Files database has no users, so its check connects nowhere and answers that a limited user is not advisable, with no privileges. A server that cannot be reached gets 400 `database_connection_failed`.
+// Checks for permissions beyond those needed for backups. Physical PostgreSQL needs replication access. Other engines use read-only access. SQLite and Files skip this check.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -31751,9 +33046,9 @@ func (c *ClientWithResponses) CheckLimitedUserWithBodyWithResponse(ctx context.C
 	return ParseCheckLimitedUserResponse(rsp)
 }
 
-// CheckLimitedUserWithResponse Check whether the connecting user may do more than a backup needs
+// CheckLimitedUserWithResponse Check database user privileges
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in the workspace, for the reason `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at another resource address, which gets 400 `invalid_request`. For physical PostgreSQL the check is about a replication-only user, for the other types about a read-only user. A SQLite or Files database has no users, so its check connects nowhere and answers that a limited user is not advisable, with no privileges. A server that cannot be reached gets 400 `database_connection_failed`.
+// Checks for permissions beyond those needed for backups. Physical PostgreSQL needs replication access. Other engines use read-only access. SQLite and Files skip this check.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -31766,9 +33061,9 @@ func (c *ClientWithResponses) CheckLimitedUserWithResponse(ctx context.Context, 
 	return ParseCheckLimitedUserResponse(rsp)
 }
 
-// CreateLimitedUserWithBodyWithResponse Create a limited user on the database's server
+// CreateLimitedUserWithBodyWithResponse Create a backup user
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in the workspace, for the reason `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at another resource address, which gets 400 `invalid_request`. Creates a read-only user, or for physical PostgreSQL a replication-only user, with a generated name and password. The password is returned only in this answer; the database itself is not changed. A SQLite or Files database has no users and gets 400 `invalid_request` without a connection.
+// Creates a replication-only user on physical PostgreSQL or a read-only user on other supported servers. SQLite and Files have no database users. Saved connection settings stay unchanged.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -31781,9 +33076,9 @@ func (c *ClientWithResponses) CreateLimitedUserWithBodyWithResponse(ctx context.
 	return ParseCreateLimitedUserResponse(rsp)
 }
 
-// CreateLimitedUserWithResponse Create a limited user on the database's server
+// CreateLimitedUserWithResponse Create a backup user
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in the workspace, for the reason `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at another resource address, which gets 400 `invalid_request`. Creates a read-only user, or for physical PostgreSQL a replication-only user, with a generated name and password. The password is returned only in this answer; the database itself is not changed. A SQLite or Files database has no users and gets 400 `invalid_request` without a connection.
+// Creates a replication-only user on physical PostgreSQL or a read-only user on other supported servers. SQLite and Files have no database users. Saved connection settings stay unchanged.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -31796,9 +33091,9 @@ func (c *ClientWithResponses) CreateLimitedUserWithResponse(ctx context.Context,
 	return ParseCreateLimitedUserResponse(rsp)
 }
 
-// ListLogicalBackupsWithResponse List the logical backups of a database
+// ListLogicalBackupsWithResponse List logical backups
 //
-// Ordered newest first by creation time, then by ID. `status` and `createdBefore` filter the list. A user who is not a member of the database's workspace gets 404 `not_found`. A cursor this list did not issue gets 400 `invalid_request`. `totalUsageMb` sums the recorded stored sizes of every retained completed backup of the database independently of filters and pages, without contacting its source or storage provider.
+// Newest first by creation time and ID. `totalUsageMb` includes all retained completed backups, regardless of filters or pagination.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -31811,9 +33106,9 @@ func (c *ClientWithResponses) ListLogicalBackupsWithResponse(ctx context.Context
 	return ParseListLogicalBackupsResponse(rsp)
 }
 
-// StartLogicalBackupWithBodyWithResponse Start a backup of a database
+// StartLogicalBackupWithBodyWithResponse Start a logical backup
 //
-// Needs the role `WORKSPACE_VIEWER` or higher. Answers at once with the backup in `IN_PROGRESS`; `getLogicalBackup` follows it. A backup of the database that is already running gets 409 `already_running`. A database whose config names no storage, or a physical PostgreSQL database, gets 400 `invalid_request`.
+// Manual backups work even when scheduling is off. Requires `WORKSPACE_VIEWER` or higher and at least one storage. A running backup blocks another start (`409 already_running`).
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -31826,9 +33121,9 @@ func (c *ClientWithResponses) StartLogicalBackupWithBodyWithResponse(ctx context
 	return ParseStartLogicalBackupResponse(rsp)
 }
 
-// StartLogicalBackupWithResponse Start a backup of a database
+// StartLogicalBackupWithResponse Start a logical backup
 //
-// Needs the role `WORKSPACE_VIEWER` or higher. Answers at once with the backup in `IN_PROGRESS`; `getLogicalBackup` follows it. A backup of the database that is already running gets 409 `already_running`. A database whose config names no storage, or a physical PostgreSQL database, gets 400 `invalid_request`.
+// Manual backups work even when scheduling is off. Requires `WORKSPACE_VIEWER` or higher and at least one storage. A running backup blocks another start (`409 already_running`).
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -31841,9 +33136,15 @@ func (c *ClientWithResponses) StartLogicalBackupWithResponse(ctx context.Context
 	return ParseStartLogicalBackupResponse(rsp)
 }
 
-// DeleteLogicalBackupWithResponse Delete a logical backup and its file
+// DeleteLogicalBackupWithResponse Delete a logical backup and all copies
 //
-// Needs the role `WORKSPACE_MEMBER` or higher. Removes the backup and requests the deletion of the file of each of its copies in one step, and stops a copy that is being written. A running backup gets 409 `already_running`, and a backup a running restore reads gets 409 `in_use`. If S3 protection prevents deletion or cannot be checked, returns 409 `backup_deletion_blocked`. Each refusal leaves the backup intact.
+// Stops copying and schedules file deletion. Requires `WORKSPACE_MEMBER` or higher.
+//
+// `409` leaves the backup intact:
+//
+// - `already_running`: the backup is still running.
+// - `in_use`: a restore is reading it.
+// - `backup_deletion_blocked`: S3 protection blocks deletion or cannot be checked.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -31858,7 +33159,7 @@ func (c *ClientWithResponses) DeleteLogicalBackupWithResponse(ctx context.Contex
 
 // GetLogicalBackupWithResponse Get a logical backup
 //
-// A user who is not a member of the database's workspace gets 404 `not_found`.
+// Check `status` for progress and `copies` for each destination.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -31871,9 +33172,9 @@ func (c *ClientWithResponses) GetLogicalBackupWithResponse(ctx context.Context, 
 	return ParseGetLogicalBackupResponse(rsp)
 }
 
-// CancelLogicalBackupWithResponse Cancel a running logical backup
+// CancelLogicalBackupWithResponse Cancel a logical backup
 //
-// Needs the role `WORKSPACE_MEMBER` or higher. Stops the dump tool and every process it started; the backup then shows `CANCELED`. A backup that is no longer running gets 409 `not_running` and stays as it is.
+// Requires `WORKSPACE_MEMBER` or higher. Finished backups return `409 not_running`.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -31886,9 +33187,13 @@ func (c *ClientWithResponses) CancelLogicalBackupWithResponse(ctx context.Contex
 	return ParseCancelLogicalBackupResponse(rsp)
 }
 
-// DownloadLogicalBackupWithResponse Download the file of a logical backup
+// DownloadLogicalBackupWithResponse Download a logical backup
 //
-// Public, because a browser link cannot carry the session: the single-use `token` from `createDownloadToken` is the credential. Returns the decrypted file. An expired, used, unknown or mismatched token gets 401 `unauthenticated`. While another download or restore stream of the token's user runs, the request gets 409 `already_running` and the token stays usable. Streams the file without HTTP gzip, even when the client accepts gzip, and includes Content-Length equal to the decrypted file's exact byte count in its existing compression format. Encryption overhead in storage is not included in that length. A SQLite backup is also decompressed and downloads as the `.db` file, with Content-Length equal to the size of the database. A Files backup downloads as the `.tar.gz` archive it is stored as. A file its storage no longer holds gets 404 `not_found`.
+// Pass the single-use token from `POST /download-tokens`. No session is required.
+//
+// - `401 unauthenticated`: request a new token for this backup.
+// - `404 not_found`: the file is missing from storage.
+// - `409 already_running`: wait for your transfer to finish. The token stays valid until expiry.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -31901,9 +33206,11 @@ func (c *ClientWithResponses) DownloadLogicalBackupWithResponse(ctx context.Cont
 	return ParseDownloadLogicalBackupResponse(rsp)
 }
 
-// RequestMasterKeyConfirmationWithResponse Ask root admin's second factor to confirm a master-key export
+// RequestMasterKeyConfirmationWithResponse Request a master key export code
 //
-// Only root admin requests one, and only an instance that requires two-factor sign-in needs it; without the requirement the answer is 409 `identity_proof_unavailable`. When root admin has a connected authenticator app, no mail is sent and the answer names the `AUTHENTICATOR_APP` method: the export then takes a current app code or an unused recovery code. Otherwise a code is emailed: without a system mail server or a usable address on root admin's account the answer is 409 `identity_proof_unavailable`, and the interface explains how to copy the key from the host. The emailed code is bound to the requesting session, expires after five minutes and confirms only a master-key export. One code a minute.
+// Root admin only. Skip this step if two-factor sign-in is optional. A connected app takes priority over email.
+//
+// Email codes expire in five minutes. Use the same session or token for export. Limit: one code per minute. On `409 identity_proof_unavailable`, check the two-factor policy and email settings.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -31916,9 +33223,11 @@ func (c *ClientWithResponses) RequestMasterKeyConfirmationWithResponse(ctx conte
 	return ParseRequestMasterKeyConfirmationResponse(rsp)
 }
 
-// DownloadMasterKeyWithResponse Download the master key once
+// DownloadMasterKeyWithResponse Download the master key
 //
-// Public, because a browser link cannot carry the session: the single-use `token` from `createMasterKeyExport` is the credential. Returns exactly the bytes of the existing master key as an attachment with `Cache-Control: no-store`. An expired, used, unknown or wrong-purpose token gets 401 `unauthenticated`. The download records no acknowledgment; completing the `MASTER_KEY` step with `completeOnboardingStep` does. Returns the key without HTTP gzip, even when the client accepts gzip.
+// Pass the single-use token from `createMasterKeyExport`. No session is required. Invalid or expired tokens return `401 unauthenticated`.
+//
+// After saving the key securely, call `completeOnboardingStep` with `MASTER_KEY`. Downloading alone leaves the step pending.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -31931,9 +33240,11 @@ func (c *ClientWithResponses) DownloadMasterKeyWithResponse(ctx context.Context,
 	return ParseDownloadMasterKeyResponse(rsp)
 }
 
-// CreateMasterKeyExportWithBodyWithResponse Get a single-use token that downloads the master key
+// CreateMasterKeyExportWithBodyWithResponse Get a master key download token
 //
-// Only root admin exports the key. When the instance does not require two-factor sign-in, root admin's session is enough and `code` is ignored. When it does, the request carries the emailed `code` from `requestMasterKeyConfirmation`, or a current app code or an unused recovery code when root admin has a connected authenticator app; a missing, wrong, expired, used or wrong-purpose code gets 400 `identity_proof_invalid`, and wrong app or recovery codes count toward the limit of ten an hour, beyond which the answer is 429 `too_many_wrong_codes`. The token is returned only here, downloads the key once and expires after 60 seconds. This is the one operation chain that lets a stored secret leave the server: `downloadMasterKey` returns exactly the existing master key as an attachment, and no JSON response ever carries it. The audit log records the export without the code, the token or the key.
+// Root admin only. Use `downloadMasterKey` within 60 seconds. Only the download returns the key itself.
+//
+// A bad code returns `400 identity_proof_invalid`. Ten wrong app or recovery codes in an hour trigger `429 too_many_wrong_codes`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -31946,9 +33257,11 @@ func (c *ClientWithResponses) CreateMasterKeyExportWithBodyWithResponse(ctx cont
 	return ParseCreateMasterKeyExportResponse(rsp)
 }
 
-// CreateMasterKeyExportWithResponse Get a single-use token that downloads the master key
+// CreateMasterKeyExportWithResponse Get a master key download token
 //
-// Only root admin exports the key. When the instance does not require two-factor sign-in, root admin's session is enough and `code` is ignored. When it does, the request carries the emailed `code` from `requestMasterKeyConfirmation`, or a current app code or an unused recovery code when root admin has a connected authenticator app; a missing, wrong, expired, used or wrong-purpose code gets 400 `identity_proof_invalid`, and wrong app or recovery codes count toward the limit of ten an hour, beyond which the answer is 429 `too_many_wrong_codes`. The token is returned only here, downloads the key once and expires after 60 seconds. This is the one operation chain that lets a stored secret leave the server: `downloadMasterKey` returns exactly the existing master key as an attachment, and no JSON response ever carries it. The audit log records the export without the code, the token or the key.
+// Root admin only. Use `downloadMasterKey` within 60 seconds. Only the download returns the key itself.
+//
+// A bad code returns `400 identity_proof_invalid`. Ten wrong app or recovery codes in an hour trigger `429 too_many_wrong_codes`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -31961,9 +33274,9 @@ func (c *ClientWithResponses) CreateMasterKeyExportWithResponse(ctx context.Cont
 	return ParseCreateMasterKeyExportResponse(rsp)
 }
 
-// TestNotifierSettingsWithBodyWithResponse Send a test message with settings that are not saved
+// TestNotifierSettingsWithBodyWithResponse Test unsaved notifier settings
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in the workspace, because a test sends to wherever the request points. With `notifierId`, a secret the request leaves out is taken from that notifier, which must belong to the same workspace, or the answer is 404 `not_found`. With another resource address than the notifier's, a secret the settings use must be sent again or the answer is 400 `invalid_request`, as in `updateNotifier`. Nothing leaves the backend on a refusal. Nothing is saved, the notifier's `lastSendError` included.
+// Sends a real message without saving settings or updating `lastSendError`. Requires `WORKSPACE_MEMBER` or higher.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -31976,9 +33289,9 @@ func (c *ClientWithResponses) TestNotifierSettingsWithBodyWithResponse(ctx conte
 	return ParseTestNotifierSettingsResponse(rsp)
 }
 
-// TestNotifierSettingsWithResponse Send a test message with settings that are not saved
+// TestNotifierSettingsWithResponse Test unsaved notifier settings
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in the workspace, because a test sends to wherever the request points. With `notifierId`, a secret the request leaves out is taken from that notifier, which must belong to the same workspace, or the answer is 404 `not_found`. With another resource address than the notifier's, a secret the settings use must be sent again or the answer is 400 `invalid_request`, as in `updateNotifier`. Nothing leaves the backend on a refusal. Nothing is saved, the notifier's `lastSendError` included.
+// Sends a real message without saving settings or updating `lastSendError`. Requires `WORKSPACE_MEMBER` or higher.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -31991,9 +33304,9 @@ func (c *ClientWithResponses) TestNotifierSettingsWithResponse(ctx context.Conte
 	return ParseTestNotifierSettingsResponse(rsp)
 }
 
-// ListNotifiersWithResponse List the notifiers of a workspace
+// ListNotifiersWithResponse List workspace notifiers
 //
-// Ordered by name, then by ID. A user who is not a member of the workspace gets 404 `not_found`. Secrets are never returned.
+// Sorted by name, then ID. Responses omit secrets.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -32006,9 +33319,9 @@ func (c *ClientWithResponses) ListNotifiersWithResponse(ctx context.Context, par
 	return ParseListNotifiersResponse(rsp)
 }
 
-// CreateNotifierWithBodyWithResponse Create a notifier in a workspace
+// CreateNotifierWithBodyWithResponse Create a notifier
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in the workspace. The type in `settings` is fixed once the notifier exists. Settings the provider refuses get 400 `invalid_request` with the field in `errors`.
+// Requires `WORKSPACE_MEMBER` or higher. Choose `settings.type` carefully. You cannot change it later.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -32021,9 +33334,9 @@ func (c *ClientWithResponses) CreateNotifierWithBodyWithResponse(ctx context.Con
 	return ParseCreateNotifierResponse(rsp)
 }
 
-// CreateNotifierWithResponse Create a notifier in a workspace
+// CreateNotifierWithResponse Create a notifier
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in the workspace. The type in `settings` is fixed once the notifier exists. Settings the provider refuses get 400 `invalid_request` with the field in `errors`.
+// Requires `WORKSPACE_MEMBER` or higher. Choose `settings.type` carefully. You cannot change it later.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -32038,7 +33351,7 @@ func (c *ClientWithResponses) CreateNotifierWithResponse(ctx context.Context, bo
 
 // DeleteNotifierWithResponse Delete a notifier
 //
-// Needs the role `WORKSPACE_MEMBER` or higher. A notifier that a database uses gets 409 `in_use`, and nothing is deleted.
+// Requires `WORKSPACE_MEMBER` or higher. On `409 in_use`, detach the notifier from all databases first.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -32051,9 +33364,9 @@ func (c *ClientWithResponses) DeleteNotifierWithResponse(ctx context.Context, no
 	return ParseDeleteNotifierResponse(rsp)
 }
 
-// GetNotifierWithResponse Get a notifier without its secrets
+// GetNotifierWithResponse Get notifier settings
 //
-// A user who is not a member of the notifier's workspace gets 404 `not_found`, as for a notifier that does not exist.
+// Returns the saved configuration without secrets. For delivery failures, check `lastSendError`.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -32066,9 +33379,11 @@ func (c *ClientWithResponses) GetNotifierWithResponse(ctx context.Context, notif
 	return ParseGetNotifierResponse(rsp)
 }
 
-// UpdateNotifierWithBodyWithResponse Replace the name and the settings of a notifier
+// UpdateNotifierWithBodyWithResponse Update a notifier
 //
-// Needs the role `WORKSPACE_MEMBER` or higher. A secret the request leaves out keeps its stored value, and a webhook header sent without a value keeps the stored value of the header with the same name, while the notifier's resource address stays the stored one: the SMTP host and port, the Telegram Bot API URL and proxy, the Mattermost server URL or the webhook URL. With another resource address, a secret the settings use must be sent again or the answer is 400 `invalid_request` with a field error, and a secret they no longer use is removed. Settings of another type than the notifier's get 400 `invalid_request`, because the type is fixed when the notifier is created.
+// Requires `WORKSPACE_MEMBER` or higher. Keep the same type. Omit secrets to reuse them at the same address.
+//
+// Resend credentials when changing the SMTP host or port, Mattermost server URL or webhook URL. Changing the address removes unused secrets. See `TelegramNotifierSettings` for proxy changes.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -32081,9 +33396,11 @@ func (c *ClientWithResponses) UpdateNotifierWithBodyWithResponse(ctx context.Con
 	return ParseUpdateNotifierResponse(rsp)
 }
 
-// UpdateNotifierWithResponse Replace the name and the settings of a notifier
+// UpdateNotifierWithResponse Update a notifier
 //
-// Needs the role `WORKSPACE_MEMBER` or higher. A secret the request leaves out keeps its stored value, and a webhook header sent without a value keeps the stored value of the header with the same name, while the notifier's resource address stays the stored one: the SMTP host and port, the Telegram Bot API URL and proxy, the Mattermost server URL or the webhook URL. With another resource address, a secret the settings use must be sent again or the answer is 400 `invalid_request` with a field error, and a secret they no longer use is removed. Settings of another type than the notifier's get 400 `invalid_request`, because the type is fixed when the notifier is created.
+// Requires `WORKSPACE_MEMBER` or higher. Keep the same type. Omit secrets to reuse them at the same address.
+//
+// Resend credentials when changing the SMTP host or port, Mattermost server URL or webhook URL. Changing the address removes unused secrets. See `TelegramNotifierSettings` for proxy changes.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -32096,9 +33413,9 @@ func (c *ClientWithResponses) UpdateNotifierWithResponse(ctx context.Context, no
 	return ParseUpdateNotifierResponse(rsp)
 }
 
-// TestNotifierWithResponse Send a test message through a saved notifier
+// TestNotifierWithResponse Test a saved notifier
 //
-// Any member of the workspace may test, a viewer included. A message the channel refuses is still a 200 that reports the channel's error, and the outcome becomes the notifier's `lastSendError`.
+// Viewers can send a test message. The result updates `lastSendError`.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -32111,9 +33428,9 @@ func (c *ClientWithResponses) TestNotifierWithResponse(ctx context.Context, noti
 	return ParseTestNotifierResponse(rsp)
 }
 
-// TransferNotifierWithBodyWithResponse Move a notifier to another workspace
+// TransferNotifierWithBodyWithResponse Move a notifier
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces. While a database outside the target workspace uses the notifier, the answer is 409 `in_use`, and the notifier stays.
+// Requires `WORKSPACE_MEMBER` or higher in both workspaces. On `409 in_use`, detach the notifier from databases outside the destination workspace.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -32126,9 +33443,9 @@ func (c *ClientWithResponses) TransferNotifierWithBodyWithResponse(ctx context.C
 	return ParseTransferNotifierResponse(rsp)
 }
 
-// TransferNotifierWithResponse Move a notifier to another workspace
+// TransferNotifierWithResponse Move a notifier
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces. While a database outside the target workspace uses the notifier, the answer is 409 `in_use`, and the notifier stays.
+// Requires `WORKSPACE_MEMBER` or higher in both workspaces. On `409 in_use`, detach the notifier from databases outside the destination workspace.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -32141,9 +33458,11 @@ func (c *ClientWithResponses) TransferNotifierWithResponse(ctx context.Context, 
 	return ParseTransferNotifierResponse(rsp)
 }
 
-// CompleteOnboardingStepWithBodyWithResponse Record that root admin completed an onboarding step
+// CompleteOnboardingStepWithBodyWithResponse Complete an onboarding step
 //
-// Only root admin completes steps, and only in the order `pendingOnboardingSteps` of the backup status lists them: a step with an earlier step still pending gets 409 `onboarding_step_out_of_order` and changes nothing. Completing a completed step succeeds without a change. Completing `MASTER_KEY` records the current master key as saved outside the server, so it stays completed only while that key is current. Every other step stays completed for the installation. Exporting or downloading the key alone never completes `MASTER_KEY`.
+// Root admin only. Follow `pendingOnboardingSteps` in order (`409 onboarding_step_out_of_order`). Repeating a completed step is safe.
+//
+// Complete `MASTER_KEY` only after saving the current key outside the server. A new key requires a new acknowledgment.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -32156,9 +33475,11 @@ func (c *ClientWithResponses) CompleteOnboardingStepWithBodyWithResponse(ctx con
 	return ParseCompleteOnboardingStepResponse(rsp)
 }
 
-// CompleteOnboardingStepWithResponse Record that root admin completed an onboarding step
+// CompleteOnboardingStepWithResponse Complete an onboarding step
 //
-// Only root admin completes steps, and only in the order `pendingOnboardingSteps` of the backup status lists them: a step with an earlier step still pending gets 409 `onboarding_step_out_of_order` and changes nothing. Completing a completed step succeeds without a change. Completing `MASTER_KEY` records the current master key as saved outside the server, so it stays completed only while that key is current. Every other step stays completed for the installation. Exporting or downloading the key alone never completes `MASTER_KEY`.
+// Root admin only. Follow `pendingOnboardingSteps` in order (`409 onboarding_step_out_of_order`). Repeating a completed step is safe.
+//
+// Complete `MASTER_KEY` only after saving the current key outside the server. A new key requires a new acknowledgment.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -32171,9 +33492,9 @@ func (c *ClientWithResponses) CompleteOnboardingStepWithResponse(ctx context.Con
 	return ParseCompleteOnboardingStepResponse(rsp)
 }
 
-// CompletePasswordResetWithBodyWithResponse Replace the password with a mailed reset code
+// CompletePasswordResetWithBodyWithResponse Reset your password
 //
-// Public, because the caller cannot sign in. Only the newest code of a user works, and it accepts five attempts. A wrong, used, expired, exhausted or older code and an address without an active user all get 400 `invalid_reset_code`. Every session issued before the reset stops working.
+// Use the latest emailed code. You have five attempts. Invalid or expired codes return `400 invalid_reset_code`. A successful reset ends all existing sessions.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -32186,9 +33507,9 @@ func (c *ClientWithResponses) CompletePasswordResetWithBodyWithResponse(ctx cont
 	return ParseCompletePasswordResetResponse(rsp)
 }
 
-// CompletePasswordResetWithResponse Replace the password with a mailed reset code
+// CompletePasswordResetWithResponse Reset your password
 //
-// Public, because the caller cannot sign in. Only the newest code of a user works, and it accepts five attempts. A wrong, used, expired, exhausted or older code and an address without an active user all get 400 `invalid_reset_code`. Every session issued before the reset stops working.
+// Use the latest emailed code. You have five attempts. Invalid or expired codes return `400 invalid_reset_code`. A successful reset ends all existing sessions.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -32201,9 +33522,9 @@ func (c *ClientWithResponses) CompletePasswordResetWithResponse(ctx context.Cont
 	return ParseCompletePasswordResetResponse(rsp)
 }
 
-// RequestPasswordResetWithBodyWithResponse Mail a password reset code
+// RequestPasswordResetWithBodyWithResponse Request a password reset code
 //
-// Public, because the caller cannot sign in. The answer is the same for an active user, a user who is not active and an address without a user; only an active user gets a code, valid for an hour. Three requests an hour per address, whether a user holds it or not.
+// Only active accounts receive email. The response is the same for every address. Codes expire in one hour. Limit: three requests per address per hour.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -32216,9 +33537,9 @@ func (c *ClientWithResponses) RequestPasswordResetWithBodyWithResponse(ctx conte
 	return ParseRequestPasswordResetResponse(rsp)
 }
 
-// RequestPasswordResetWithResponse Mail a password reset code
+// RequestPasswordResetWithResponse Request a password reset code
 //
-// Public, because the caller cannot sign in. The answer is the same for an active user, a user who is not active and an address without a user; only an active user gets a code, valid for an hour. Three requests an hour per address, whether a user holds it or not.
+// Only active accounts receive email. The response is the same for every address. Codes expire in one hour. Limit: three requests per address per hour.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -32231,9 +33552,9 @@ func (c *ClientWithResponses) RequestPasswordResetWithResponse(ctx context.Conte
 	return ParseRequestPasswordResetResponse(rsp)
 }
 
-// ConfirmSignInAuthenticatorAppSetupWithBodyWithResponse Complete a pending sign-in by connecting the required authenticator app
+// ConfirmSignInAuthenticatorAppSetupWithBodyWithResponse Finish sign-in with a new authenticator app
 //
-// Public, because it creates the session the caller does not have yet. A code the setup secret generated connects the app, and the answer carries the session and ten recovery codes, returned only here. A wrong code gets 400 `sign_in_code_incorrect` and counts only toward the pending sign-in's five. A pending sign-in that expired thirty minutes after the password step, was destroyed by wrong codes, was replaced by a later password step or waits for something else answers 410 `pending_sign_in_not_usable`. Ten attempts a minute per pending sign-in.
+// Send a code from the new app within 30 minutes. Five wrong codes or a new password sign-in invalidate setup. On `410 pending_sign_in_not_usable`, start again. Limit: ten attempts per minute.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -32246,9 +33567,9 @@ func (c *ClientWithResponses) ConfirmSignInAuthenticatorAppSetupWithBodyWithResp
 	return ParseConfirmSignInAuthenticatorAppSetupResponse(rsp)
 }
 
-// ConfirmSignInAuthenticatorAppSetupWithResponse Complete a pending sign-in by connecting the required authenticator app
+// ConfirmSignInAuthenticatorAppSetupWithResponse Finish sign-in with a new authenticator app
 //
-// Public, because it creates the session the caller does not have yet. A code the setup secret generated connects the app, and the answer carries the session and ten recovery codes, returned only here. A wrong code gets 400 `sign_in_code_incorrect` and counts only toward the pending sign-in's five. A pending sign-in that expired thirty minutes after the password step, was destroyed by wrong codes, was replaced by a later password step or waits for something else answers 410 `pending_sign_in_not_usable`. Ten attempts a minute per pending sign-in.
+// Send a code from the new app within 30 minutes. Five wrong codes or a new password sign-in invalidate setup. On `410 pending_sign_in_not_usable`, start again. Limit: ten attempts per minute.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -32261,9 +33582,14 @@ func (c *ClientWithResponses) ConfirmSignInAuthenticatorAppSetupWithResponse(ctx
 	return ParseConfirmSignInAuthenticatorAppSetupResponse(rsp)
 }
 
-// ResendSignInCodeWithBodyWithResponse Send a new code that replaces the pending sign-in
+// ResendSignInCodeWithBodyWithResponse Resend the sign-in email
 //
-// Public, because the caller is still signing in. The answer names the new pending sign-in, and the previous code stops working. One resend a minute and five codes an hour per user. A pending sign-in that waits for an authenticator app sends no mail and answers 409 `pending_sign_in_not_resendable`.
+// Use the new pending sign-in ID and code. The previous code expires.
+//
+// - `429 sign_in_code_resent_too_soon`: wait one minute between requests.
+// - `429 too_many_sign_in_codes`: five codes per hour per user.
+// - `409 pending_sign_in_not_resendable`: use your authenticator app.
+// - `503 sign_in_code_not_sent`: email delivery failed.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -32276,9 +33602,14 @@ func (c *ClientWithResponses) ResendSignInCodeWithBodyWithResponse(ctx context.C
 	return ParseResendSignInCodeResponse(rsp)
 }
 
-// ResendSignInCodeWithResponse Send a new code that replaces the pending sign-in
+// ResendSignInCodeWithResponse Resend the sign-in email
 //
-// Public, because the caller is still signing in. The answer names the new pending sign-in, and the previous code stops working. One resend a minute and five codes an hour per user. A pending sign-in that waits for an authenticator app sends no mail and answers 409 `pending_sign_in_not_resendable`.
+// Use the new pending sign-in ID and code. The previous code expires.
+//
+// - `429 sign_in_code_resent_too_soon`: wait one minute between requests.
+// - `429 too_many_sign_in_codes`: five codes per hour per user.
+// - `409 pending_sign_in_not_resendable`: use your authenticator app.
+// - `503 sign_in_code_not_sent`: email delivery failed.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -32291,9 +33622,11 @@ func (c *ClientWithResponses) ResendSignInCodeWithResponse(ctx context.Context, 
 	return ParseResendSignInCodeResponse(rsp)
 }
 
-// VerifySignInCodeWithBodyWithResponse Complete a pending sign-in with the emailed code or the authenticator app code
+// VerifySignInCodeWithBodyWithResponse Verify a sign-in code
 //
-// Public, because it creates the session the caller does not have yet. A pending sign-in expires ten minutes after it was created and is destroyed by the fifth wrong code; then it answers 410 `pending_sign_in_not_usable`. Ten attempts a minute per pending sign-in. A pending sign-in that waits for an app code also accepts an unused recovery code; wrong ones count toward the user's limit of ten wrong codes an hour, beyond which the answer is 429 `too_many_wrong_codes` without checking. A pending sign-in that waits for an app setup is completed by `confirmSignInAuthenticatorAppSetup` instead.
+// Submit the emailed code, app code or an unused recovery code for the pending sign-in. For a new app, call `confirmSignInAuthenticatorAppSetup` instead.
+//
+// After ten minutes or five wrong codes, sign in again (`410 pending_sign_in_not_usable`). Limit: ten attempts per minute.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -32306,9 +33639,11 @@ func (c *ClientWithResponses) VerifySignInCodeWithBodyWithResponse(ctx context.C
 	return ParseVerifySignInCodeResponse(rsp)
 }
 
-// VerifySignInCodeWithResponse Complete a pending sign-in with the emailed code or the authenticator app code
+// VerifySignInCodeWithResponse Verify a sign-in code
 //
-// Public, because it creates the session the caller does not have yet. A pending sign-in expires ten minutes after it was created and is destroyed by the fifth wrong code; then it answers 410 `pending_sign_in_not_usable`. Ten attempts a minute per pending sign-in. A pending sign-in that waits for an app code also accepts an unused recovery code; wrong ones count toward the user's limit of ten wrong codes an hour, beyond which the answer is 429 `too_many_wrong_codes` without checking. A pending sign-in that waits for an app setup is completed by `confirmSignInAuthenticatorAppSetup` instead.
+// Submit the emailed code, app code or an unused recovery code for the pending sign-in. For a new app, call `confirmSignInAuthenticatorAppSetup` instead.
+//
+// After ten minutes or five wrong codes, sign in again (`410 pending_sign_in_not_usable`). Limit: ten attempts per minute.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -32321,9 +33656,9 @@ func (c *ClientWithResponses) VerifySignInCodeWithResponse(ctx context.Context, 
 	return ParseVerifySignInCodeResponse(rsp)
 }
 
-// ListPhysicalBackupsWithResponse List the physical backups of a database
+// ListPhysicalBackupsWithResponse List physical backups and WAL ranges
 //
-// Needs WORKSPACE_VIEWER. Ordered newest first by creation time and ID. Includes full backups, incremental backups and WAL ranges. totalUsageMb covers every backup of the database, independently of the page and filters. An outsider gets 404 not_found; a nonphysical database, invalid limit or malformed cursor gets 400 invalid_request.
+// Newest first by creation time and ID. Requires `WORKSPACE_VIEWER` or higher on a physical PostgreSQL database.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -32336,9 +33671,9 @@ func (c *ClientWithResponses) ListPhysicalBackupsWithResponse(ctx context.Contex
 	return ParseListPhysicalBackupsResponse(rsp)
 }
 
-// StartPhysicalBackupWithBodyWithResponse Request a physical backup
+// StartPhysicalBackupWithBodyWithResponse Queue a physical backup
 //
-// Needs WORKSPACE_MEMBER. Records the request and answers with no body, because the scheduler creates the backup on its next pass, once an earlier backup of the database has ended; the backup then appears in listPhysicalBackups. AUTO chooses an incremental when the backup type supports it and a chain can be extended, otherwise a full backup. An incremental without an extendable chain gets 409 no_extendable_chain. A nonphysical database, a database with backups turned off or a database whose config names no storage gets 400 invalid_request, and nothing is recorded.
+// Requires `WORKSPACE_MEMBER` or higher. If a backup is running, the new one waits.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -32351,9 +33686,9 @@ func (c *ClientWithResponses) StartPhysicalBackupWithBodyWithResponse(ctx contex
 	return ParseStartPhysicalBackupResponse(rsp)
 }
 
-// StartPhysicalBackupWithResponse Request a physical backup
+// StartPhysicalBackupWithResponse Queue a physical backup
 //
-// Needs WORKSPACE_MEMBER. Records the request and answers with no body, because the scheduler creates the backup on its next pass, once an earlier backup of the database has ended; the backup then appears in listPhysicalBackups. AUTO chooses an incremental when the backup type supports it and a chain can be extended, otherwise a full backup. An incremental without an extendable chain gets 409 no_extendable_chain. A nonphysical database, a database with backups turned off or a database whose config names no storage gets 400 invalid_request, and nothing is recorded.
+// Requires `WORKSPACE_MEMBER` or higher. If a backup is running, the new one waits.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -32366,9 +33701,11 @@ func (c *ClientWithResponses) StartPhysicalBackupWithResponse(ctx context.Contex
 	return ParseStartPhysicalBackupResponse(rsp)
 }
 
-// DeletePhysicalBackupWithResponse Delete a physical backup and its descendants
+// DeletePhysicalBackupWithResponse Delete a physical backup and dependent incrementals
 //
-// Needs WORKSPACE_MEMBER. Stops a running backup after removal. Returns 409 backup_deletion_blocked if S3 protection prevents deletion or cannot be checked. A full backup removes its incremental chain; an incremental removes its descendants. A WAL segment ID gets 404 not_found and deletes nothing.
+// **Deletes all dependent incrementals.** Removing a full backup deletes its entire chain. A running backup stops after removal.
+//
+// Requires `WORKSPACE_MEMBER` or higher. WAL segment IDs return `404 not_found`. If S3 protection blocks deletion or cannot be checked, you get `409 backup_deletion_blocked`.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -32381,9 +33718,9 @@ func (c *ClientWithResponses) DeletePhysicalBackupWithResponse(ctx context.Conte
 	return ParseDeletePhysicalBackupResponse(rsp)
 }
 
-// CancelPhysicalBackupWithResponse Cancel a running physical backup
+// CancelPhysicalBackupWithResponse Cancel a physical backup
 //
-// Needs WORKSPACE_MEMBER. Records the backup as CANCELED and answers with it in that final status, as listPhysicalBackups shows it; its process stops afterwards. A finished backup gets 409 not_running.
+// Requires `WORKSPACE_MEMBER` or higher. Finished backups return `409 not_running`.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -32398,7 +33735,7 @@ func (c *ClientWithResponses) CancelPhysicalBackupWithResponse(ctx context.Conte
 
 // GetRecoveryScriptWithResponse Get the physical recovery script
 //
-// Public because this static script contains no instance address or credentials. Takes a restore set URL or path and an output directory as arguments.
+// Public script. Pass a restore set URL or file path followed by an output directory.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -32413,7 +33750,9 @@ func (c *ClientWithResponses) GetRecoveryScriptWithResponse(ctx context.Context,
 
 // DownloadPhysicalRestoreSetWithResponse Download a physical restore set
 //
-// Public because the single-use restore token is the credential; a browser link cannot carry a session. Consumes the token before acquiring the user stream. Unknown, expired and used tokens get 401 unauthenticated. A running user stream gets 409 already_running and spends the token. The restore set and its required timeline history are checked again before streaming. A restore set that can no longer be built gets the same problem as at token issue. Streams the archive without HTTP gzip, even when the client accepts gzip. The complete archive length is not required in advance; Content-Length may be absent.
+// Pass the token from `POST /physical-restore-tokens`. No session is required. Invalid, expired or used tokens return `401 unauthenticated`.
+//
+// **Even `409 already_running` spends the token.** Wait for the other transfer to finish, then request a new token.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -32426,9 +33765,15 @@ func (c *ClientWithResponses) DownloadPhysicalRestoreSetWithResponse(ctx context
 	return ParseDownloadPhysicalRestoreSetResponse(rsp)
 }
 
-// CreatePhysicalRestoreTokenWithBodyWithResponse Issue a token for one physical restore set
+// CreatePhysicalRestoreTokenWithBodyWithResponse Get a physical restore token
 //
-// Needs WORKSPACE_VIEWER. The token expires in 15 minutes. A database without a completed full backup or an unrestorable backup gets 409 no_restorable_backup. An unreachable target time gets 409 target_time_unreachable, with the latest restorable LSN in the detail for a WAL gap. Archive WAL replay on a timeline above 1 requires its published history in the selected storage. Without that history, latest recovery stops at the newest included completed backup and later target times get 409 target_time_unreachable. Explicit backup recovery does not require separate history. A running download or restore stream gets 409 already_running. A nonphysical database gets 400 invalid_request.
+// Requires `WORKSPACE_VIEWER` or higher on a physical PostgreSQL database.
+//
+// For `409`, check `code`:
+//
+// - `no_restorable_backup`: choose another backup or wait for a full backup.
+// - `target_time_unreachable`: choose an earlier time. For a WAL gap, `detail` gives the last reachable LSN.
+// - `already_running`: wait for your download or restore to finish.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -32441,9 +33786,15 @@ func (c *ClientWithResponses) CreatePhysicalRestoreTokenWithBodyWithResponse(ctx
 	return ParseCreatePhysicalRestoreTokenResponse(rsp)
 }
 
-// CreatePhysicalRestoreTokenWithResponse Issue a token for one physical restore set
+// CreatePhysicalRestoreTokenWithResponse Get a physical restore token
 //
-// Needs WORKSPACE_VIEWER. The token expires in 15 minutes. A database without a completed full backup or an unrestorable backup gets 409 no_restorable_backup. An unreachable target time gets 409 target_time_unreachable, with the latest restorable LSN in the detail for a WAL gap. Archive WAL replay on a timeline above 1 requires its published history in the selected storage. Without that history, latest recovery stops at the newest included completed backup and later target times get 409 target_time_unreachable. Explicit backup recovery does not require separate history. A running download or restore stream gets 409 already_running. A nonphysical database gets 400 invalid_request.
+// Requires `WORKSPACE_VIEWER` or higher on a physical PostgreSQL database.
+//
+// For `409`, check `code`:
+//
+// - `no_restorable_backup`: choose another backup or wait for a full backup.
+// - `target_time_unreachable`: choose an earlier time. For a WAL gap, `detail` gives the last reachable LSN.
+// - `already_running`: wait for your download or restore to finish.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -32456,9 +33807,9 @@ func (c *ClientWithResponses) CreatePhysicalRestoreTokenWithResponse(ctx context
 	return ParseCreatePhysicalRestoreTokenResponse(rsp)
 }
 
-// ListRestoresWithResponse List the restores of a logical backup
+// ListRestoresWithResponse List restores for a logical backup
 //
-// Ordered newest first by creation time, then by ID. A user who is not a member of the backup's workspace gets 404 `not_found`.
+// Newest first by creation time and ID.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -32471,9 +33822,13 @@ func (c *ClientWithResponses) ListRestoresWithResponse(ctx context.Context, para
 	return ParseListRestoresResponse(rsp)
 }
 
-// StartRestoreWithBodyWithResponse Restore a logical backup into a target database
+// StartRestoreWithBodyWithResponse Restore a logical backup
 //
-// Needs the role `WORKSPACE_VIEWER` or higher. Connects to the target and detects its version before it answers, then answers at once with the restore in `IN_PROGRESS`; `getRestore` follows it. A backup that is not completed, a backup of a SQLite or Files database, a target of another engine or a target whose version cannot take the backup gets 400 `invalid_request`; a SQLite or Files backup is refused before any connection, because it is restored by downloading it. A target that cannot be reached or refuses the credentials gets 400 `database_connection_failed`. A restore into the same database that is already running gets 409 `already_running`. A PostgreSQL restore that needs the archive as a file and lacks disk space gets 409 `insufficient_disk_space`, whose `detail` names the bytes needed and free. The target's secrets are used only by the running restore and are never stored.
+// Requires `WORKSPACE_VIEWER` or higher. For SQLite or Files, download the backup instead.
+//
+// - `400 database_connection_failed`: check the target address and credentials.
+// - `409 already_running`: another restore is using the target.
+// - `409 insufficient_disk_space`: check `detail` for required and available bytes on PostgreSQL.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -32486,9 +33841,13 @@ func (c *ClientWithResponses) StartRestoreWithBodyWithResponse(ctx context.Conte
 	return ParseStartRestoreResponse(rsp)
 }
 
-// StartRestoreWithResponse Restore a logical backup into a target database
+// StartRestoreWithResponse Restore a logical backup
 //
-// Needs the role `WORKSPACE_VIEWER` or higher. Connects to the target and detects its version before it answers, then answers at once with the restore in `IN_PROGRESS`; `getRestore` follows it. A backup that is not completed, a backup of a SQLite or Files database, a target of another engine or a target whose version cannot take the backup gets 400 `invalid_request`; a SQLite or Files backup is refused before any connection, because it is restored by downloading it. A target that cannot be reached or refuses the credentials gets 400 `database_connection_failed`. A restore into the same database that is already running gets 409 `already_running`. A PostgreSQL restore that needs the archive as a file and lacks disk space gets 409 `insufficient_disk_space`, whose `detail` names the bytes needed and free. The target's secrets are used only by the running restore and are never stored.
+// Requires `WORKSPACE_VIEWER` or higher. For SQLite or Files, download the backup instead.
+//
+// - `400 database_connection_failed`: check the target address and credentials.
+// - `409 already_running`: another restore is using the target.
+// - `409 insufficient_disk_space`: check `detail` for required and available bytes on PostgreSQL.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -32501,9 +33860,9 @@ func (c *ClientWithResponses) StartRestoreWithResponse(ctx context.Context, body
 	return ParseStartRestoreResponse(rsp)
 }
 
-// GetRestoreWithResponse Get a restore
+// GetRestoreWithResponse Check restore progress
 //
-// Holds no field of the target. A user who is not a member of the backup's workspace gets 404 `not_found`.
+// Poll while `status` is `IN_PROGRESS`. Target connection settings stay private.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -32516,9 +33875,9 @@ func (c *ClientWithResponses) GetRestoreWithResponse(ctx context.Context, restor
 	return ParseGetRestoreResponse(rsp)
 }
 
-// CancelRestoreWithResponse Cancel a running restore
+// CancelRestoreWithResponse Cancel a restore
 //
-// Needs the role `WORKSPACE_MEMBER` or higher. Stops the restore tool and every process it started, also while the backup is still read from storage; the restore then shows `CANCELED`. A restore that is no longer running gets 409 `not_running` and stays as it is.
+// Requires `WORKSPACE_MEMBER` or higher. You can cancel during download. Finished restores return `409 not_running`.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -32533,7 +33892,7 @@ func (c *ClientWithResponses) CancelRestoreWithResponse(ctx context.Context, res
 
 // SignOutEverywhereWithResponse Sign out on all devices
 //
-// Ends every session of the signed-in user, the one that sends the request included. Other users' sessions keep working.
+// Ends all your browser sessions, including the current one. Personal API tokens keep working.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -32546,9 +33905,9 @@ func (c *ClientWithResponses) SignOutEverywhereWithResponse(ctx context.Context,
 	return ParseSignOutEverywhereResponse(rsp)
 }
 
-// ListSessionsWithResponse List the active sessions of the signed-in user
+// ListSessionsWithResponse List your active sessions
 //
-// Only the caller's own sessions that have not ended, the most recently used first. `isCurrent` marks the session that sent the request.
+// Most recently used first. `isCurrent` identifies the calling session. With a Bearer token it is false for every device.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -32561,9 +33920,16 @@ func (c *ClientWithResponses) ListSessionsWithResponse(ctx context.Context, para
 	return ParseListSessionsResponse(rsp)
 }
 
-// SignInWithBodyWithResponse Sign in with an email address and a password
+// SignInWithBodyWithResponse Sign in with a password
 //
-// Public, because it creates the session the caller does not have yet. Refusals answer 401 with `email_not_found`, `password_incorrect` or `password_not_set`. Accounts without a password recommend linked, configured providers through `password_not_set_google`, `password_not_set_github` or `password_not_set_google_github`. A deactivated user gets 403 `user_deactivated` only after the correct password; otherwise its refusal matches an equivalent active account. Human verification and the per-address rate limit run before these refusals. After a correct password the answer names the second factor that follows: a user with a connected authenticator app gets `AUTHENTICATOR_CODE_REQUIRED` and no mail; otherwise the emailed code method mails a code and answers `CODE_REQUIRED`, the authenticator app method starts a new app setup and answers `AUTHENTICATOR_SETUP_REQUIRED` with its secret, returned only here, and without a requirement the session is issued. A refused step sends no code, creates no new pending sign-in and leaves existing pending sign-ins unchanged.
+// Check `outcome` to decide what to do next:
+//
+// - `COMPLETED`: use the session cookie.
+// - `CODE_REQUIRED`: submit the emailed code to `verifySignInCode`.
+// - `AUTHENTICATOR_CODE_REQUIRED`: use an app or recovery code instead.
+// - `AUTHENTICATOR_SETUP_REQUIRED`: save the one-time setup secret and call `confirmSignInAuthenticatorAppSetup`.
+//
+// Disabled accounts return `403 user_deactivated` after a correct password.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -32576,9 +33942,16 @@ func (c *ClientWithResponses) SignInWithBodyWithResponse(ctx context.Context, co
 	return ParseSignInResponse(rsp)
 }
 
-// SignInWithResponse Sign in with an email address and a password
+// SignInWithResponse Sign in with a password
 //
-// Public, because it creates the session the caller does not have yet. Refusals answer 401 with `email_not_found`, `password_incorrect` or `password_not_set`. Accounts without a password recommend linked, configured providers through `password_not_set_google`, `password_not_set_github` or `password_not_set_google_github`. A deactivated user gets 403 `user_deactivated` only after the correct password; otherwise its refusal matches an equivalent active account. Human verification and the per-address rate limit run before these refusals. After a correct password the answer names the second factor that follows: a user with a connected authenticator app gets `AUTHENTICATOR_CODE_REQUIRED` and no mail; otherwise the emailed code method mails a code and answers `CODE_REQUIRED`, the authenticator app method starts a new app setup and answers `AUTHENTICATOR_SETUP_REQUIRED` with its secret, returned only here, and without a requirement the session is issued. A refused step sends no code, creates no new pending sign-in and leaves existing pending sign-ins unchanged.
+// Check `outcome` to decide what to do next:
+//
+// - `COMPLETED`: use the session cookie.
+// - `CODE_REQUIRED`: submit the emailed code to `verifySignInCode`.
+// - `AUTHENTICATOR_CODE_REQUIRED`: use an app or recovery code instead.
+// - `AUTHENTICATOR_SETUP_REQUIRED`: save the one-time setup secret and call `confirmSignInAuthenticatorAppSetup`.
+//
+// Disabled accounts return `403 user_deactivated` after a correct password.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -32591,9 +33964,9 @@ func (c *ClientWithResponses) SignInWithResponse(ctx context.Context, body SignI
 	return ParseSignInResponse(rsp)
 }
 
-// GetSignInOptionsWithResponse Get what the sign-in page offers
+// GetSignInOptionsWithResponse Get sign-in options
 //
-// Public, because the sign-in page reads it before anyone signs in. It tells whether the instance has a user yet, so the page offers the registration that claims the instance.
+// Check available sign-in methods before authentication. If no users exist, the first account becomes root admin.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -32606,9 +33979,9 @@ func (c *ClientWithResponses) GetSignInOptionsWithResponse(ctx context.Context, 
 	return ParseGetSignInOptionsResponse(rsp)
 }
 
-// SignOutWithResponse Sign out of the current session
+// SignOutWithResponse Sign out of this session
 //
-// Ends the session that sends the request. The user's other sessions keep working.
+// Send the session cookie. A Bearer token alone returns `401 unauthenticated`. Other sessions stay active.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -32621,9 +33994,9 @@ func (c *ClientWithResponses) SignOutWithResponse(ctx context.Context, reqEditor
 	return ParseSignOutResponse(rsp)
 }
 
-// CheckSlotWalLimitWithBodyWithResponse Check the slot WAL limit of a physical PostgreSQL source
+// CheckSlotWalLimitWithBodyWithResponse Check the PostgreSQL slot WAL limit
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in the workspace, for the reason `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at another resource address, which gets 400 `invalid_request`. Reads `max_slot_wal_keep_size`, the limit Databasus proposes and whether the connecting user may set it, and changes nothing on the source. Only physical PostgreSQL has the limit; another type gets 400 `invalid_request` without a connection. A server that cannot be reached gets 400 `database_connection_failed`.
+// Reads `max_slot_wal_keep_size` without changing the source. Requires `WORKSPACE_MEMBER` or higher.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -32636,9 +34009,9 @@ func (c *ClientWithResponses) CheckSlotWalLimitWithBodyWithResponse(ctx context.
 	return ParseCheckSlotWalLimitResponse(rsp)
 }
 
-// CheckSlotWalLimitWithResponse Check the slot WAL limit of a physical PostgreSQL source
+// CheckSlotWalLimitWithResponse Check the PostgreSQL slot WAL limit
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in the workspace, for the reason `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at another resource address, which gets 400 `invalid_request`. Reads `max_slot_wal_keep_size`, the limit Databasus proposes and whether the connecting user may set it, and changes nothing on the source. Only physical PostgreSQL has the limit; another type gets 400 `invalid_request` without a connection. A server that cannot be reached gets 400 `database_connection_failed`.
+// Reads `max_slot_wal_keep_size` without changing the source. Requires `WORKSPACE_MEMBER` or higher.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -32651,9 +34024,11 @@ func (c *ClientWithResponses) CheckSlotWalLimitWithResponse(ctx context.Context,
 	return ParseCheckSlotWalLimitResponse(rsp)
 }
 
-// SetSlotWalLimitWithBodyWithResponse Set the proposed slot WAL limit on a physical PostgreSQL source
+// SetSlotWalLimitWithBodyWithResponse Set the PostgreSQL slot WAL limit
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in the workspace and refuses the same requests as `checkSlotWalLimit`. A source that already has a limit keeps it, and the answer carries that limit. Otherwise Databasus sets `max_slot_wal_keep_size` to the proposed limit with the connecting user's rights and reloads the configuration without a restart, and records an audit event. A user who may not set it, a source in recovery, another replication slot that holds more WAL than the proposed limit, or a source that refuses `ALTER SYSTEM` gets 409 `slot_wal_limit_not_settable`, and nothing changes.
+// Keeps an existing limit. Otherwise applies the proposed `max_slot_wal_keep_size` and reloads PostgreSQL without restarting it.
+//
+// On `409 slot_wal_limit_not_settable`, check `ALTER SYSTEM` permissions, recovery mode and WAL retained by other slots.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -32666,9 +34041,11 @@ func (c *ClientWithResponses) SetSlotWalLimitWithBodyWithResponse(ctx context.Co
 	return ParseSetSlotWalLimitResponse(rsp)
 }
 
-// SetSlotWalLimitWithResponse Set the proposed slot WAL limit on a physical PostgreSQL source
+// SetSlotWalLimitWithResponse Set the PostgreSQL slot WAL limit
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in the workspace and refuses the same requests as `checkSlotWalLimit`. A source that already has a limit keeps it, and the answer carries that limit. Otherwise Databasus sets `max_slot_wal_keep_size` to the proposed limit with the connecting user's rights and reloads the configuration without a restart, and records an audit event. A user who may not set it, a source in recovery, another replication slot that holds more WAL than the proposed limit, or a source that refuses `ALTER SYSTEM` gets 409 `slot_wal_limit_not_settable`, and nothing changes.
+// Keeps an existing limit. Otherwise applies the proposed `max_slot_wal_keep_size` and reloads PostgreSQL without restarting it.
+//
+// On `409 slot_wal_limit_not_settable`, check `ALTER SYSTEM` permissions, recovery mode and WAL retained by other slots.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -32681,9 +34058,9 @@ func (c *ClientWithResponses) SetSlotWalLimitWithResponse(ctx context.Context, b
 	return ParseSetSlotWalLimitResponse(rsp)
 }
 
-// TestStorageSettingsWithBodyWithResponse Test the connection with settings that are not saved
+// TestStorageSettingsWithBodyWithResponse Test unsaved storage settings
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in the workspace, because a test connects wherever the request points. With `storageId`, a secret the request leaves out is taken from that storage, which must belong to the same workspace, or the answer is 404 `not_found`; settings of another type or another prefix than that storage's get 400 `invalid_request`. With another resource address than the storage's, a secret the settings use must be sent again or the answer is 400 `invalid_request`, as in `updateStorage`. Nothing leaves the backend on a refusal, and nothing is saved. SFTP uses only credentials selected by `authMethods`, with the same retained-secret fallback and validation as saving.
+// Requires `WORKSPACE_MEMBER` or higher. Nothing is saved. To reuse credentials, supply `storageId` from this workspace and keep the type, prefix and address unchanged.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -32696,9 +34073,9 @@ func (c *ClientWithResponses) TestStorageSettingsWithBodyWithResponse(ctx contex
 	return ParseTestStorageSettingsResponse(rsp)
 }
 
-// TestStorageSettingsWithResponse Test the connection with settings that are not saved
+// TestStorageSettingsWithResponse Test unsaved storage settings
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in the workspace, because a test connects wherever the request points. With `storageId`, a secret the request leaves out is taken from that storage, which must belong to the same workspace, or the answer is 404 `not_found`; settings of another type or another prefix than that storage's get 400 `invalid_request`. With another resource address than the storage's, a secret the settings use must be sent again or the answer is 400 `invalid_request`, as in `updateStorage`. Nothing leaves the backend on a refusal, and nothing is saved. SFTP uses only credentials selected by `authMethods`, with the same retained-secret fallback and validation as saving.
+// Requires `WORKSPACE_MEMBER` or higher. Nothing is saved. To reuse credentials, supply `storageId` from this workspace and keep the type, prefix and address unchanged.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -32711,9 +34088,9 @@ func (c *ClientWithResponses) TestStorageSettingsWithResponse(ctx context.Contex
 	return ParseTestStorageSettingsResponse(rsp)
 }
 
-// ListStoragesWithResponse List the storages of a workspace
+// ListStoragesWithResponse List workspace storages
 //
-// Ordered by name, then by ID. A user who is not a member of the workspace gets 404 `not_found`. Secrets are never returned.
+// Sorted by name, then ID. Responses omit secrets.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -32726,9 +34103,9 @@ func (c *ClientWithResponses) ListStoragesWithResponse(ctx context.Context, para
 	return ParseListStoragesResponse(rsp)
 }
 
-// CreateStorageWithBodyWithResponse Create a storage in a workspace
+// CreateStorageWithBodyWithResponse Add a storage destination
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in the workspace. The type in `settings` is fixed once the storage exists. Settings the provider refuses get 400 `invalid_request` with the field in `errors`.
+// Requires `WORKSPACE_MEMBER` or higher. The provider type and any S3 or Azure Blob prefix are permanent.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -32741,9 +34118,9 @@ func (c *ClientWithResponses) CreateStorageWithBodyWithResponse(ctx context.Cont
 	return ParseCreateStorageResponse(rsp)
 }
 
-// CreateStorageWithResponse Create a storage in a workspace
+// CreateStorageWithResponse Add a storage destination
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in the workspace. The type in `settings` is fixed once the storage exists. Settings the provider refuses get 400 `invalid_request` with the field in `errors`.
+// Requires `WORKSPACE_MEMBER` or higher. The provider type and any S3 or Azure Blob prefix are permanent.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -32758,7 +34135,13 @@ func (c *ClientWithResponses) CreateStorageWithResponse(ctx context.Context, bod
 
 // DeleteStorageWithResponse Delete a storage
 //
-// Needs the role `WORKSPACE_MEMBER` or higher. Deleting the last Databasus backup destination gets 409 `databasus_backup_in_use`, even when database backups also use it; one of several destinations is deleted like any other storage and leaves the Databasus backup selection and exclusions. Otherwise a storage that a backup config uses or that still holds backups gets 409 `in_use`, even with explicit abandonment. Otherwise pending file cleanup returns 409 `cleanup_pending` unless shouldAbandonCleanup is true. Explicit abandonment atomically removes the storage and its queue, recording a bounded audit snapshot. This request never contacts the provider or deletes its bucket or directory. Outsiders get 404 `not_found`, viewers get 403 `permission_denied`; instance admins retain workspace access.
+// Requires `WORKSPACE_MEMBER` or higher. The bucket or directory stays on the provider.
+//
+// If deletion returns `409`:
+//
+// - `databasus_backup_in_use`: add another instance backup destination.
+// - `in_use`: move backups and remove storage references first.
+// - `cleanup_pending`: wait for cleanup or set `shouldAbandonCleanup=true` and **delete leftover files yourself**.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -32771,9 +34154,9 @@ func (c *ClientWithResponses) DeleteStorageWithResponse(ctx context.Context, sto
 	return ParseDeleteStorageResponse(rsp)
 }
 
-// GetStorageWithResponse Get a storage without its secrets
+// GetStorageWithResponse Get storage settings
 //
-// A user who is not a member of the storage's workspace gets 404 `not_found`, as for a storage that does not exist.
+// Returns settings without secrets. For S3, use `probeRevision` to test this exact configuration.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -32786,9 +34169,15 @@ func (c *ClientWithResponses) GetStorageWithResponse(ctx context.Context, storag
 	return ParseGetStorageResponse(rsp)
 }
 
-// UpdateStorageWithBodyWithResponse Replace the name and the settings of a storage
+// UpdateStorageWithBodyWithResponse Update storage settings
 //
-// Needs the role `WORKSPACE_MEMBER` or higher. A secret the request leaves out keeps its stored value while the storage's resource address stays the stored one: the S3 endpoint, the Azure Blob endpoint and account name, or the host and port of FTP, NAS and SFTP. With another resource address, a secret the settings use must be sent again or the answer is 400 `invalid_request` with a field error, and a secret they no longer use is removed. SFTP retains only secrets selected by `authMethods` and removes excluded credentials. Settings of another type than the storage's, or an S3 or Azure Blob prefix other than the stored one, get 400 `invalid_request`, because both are fixed when the storage is created.
+// Requires `WORKSPACE_MEMBER` or higher. To rename a storage, omit secrets and keep the settings. Keep the provider type and S3 or Azure Blob prefix unchanged.
+//
+// Resend credentials when changing:
+//
+// - S3: endpoint.
+// - Azure Blob: endpoint or account name.
+// - FTP, NAS or SFTP: host or port.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -32801,9 +34190,15 @@ func (c *ClientWithResponses) UpdateStorageWithBodyWithResponse(ctx context.Cont
 	return ParseUpdateStorageResponse(rsp)
 }
 
-// UpdateStorageWithResponse Replace the name and the settings of a storage
+// UpdateStorageWithResponse Update storage settings
 //
-// Needs the role `WORKSPACE_MEMBER` or higher. A secret the request leaves out keeps its stored value while the storage's resource address stays the stored one: the S3 endpoint, the Azure Blob endpoint and account name, or the host and port of FTP, NAS and SFTP. With another resource address, a secret the settings use must be sent again or the answer is 400 `invalid_request` with a field error, and a secret they no longer use is removed. SFTP retains only secrets selected by `authMethods` and removes excluded credentials. Settings of another type than the storage's, or an S3 or Azure Blob prefix other than the stored one, get 400 `invalid_request`, because both are fixed when the storage is created.
+// Requires `WORKSPACE_MEMBER` or higher. To rename a storage, omit secrets and keep the settings. Keep the provider type and S3 or Azure Blob prefix unchanged.
+//
+// Resend credentials when changing:
+//
+// - S3: endpoint.
+// - Azure Blob: endpoint or account name.
+// - FTP, NAS or SFTP: host or port.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -32816,9 +34211,9 @@ func (c *ClientWithResponses) UpdateStorageWithResponse(ctx context.Context, sto
 	return ParseUpdateStorageResponse(rsp)
 }
 
-// GetStorageBackupUsageWithResponse Get the recorded backup usage of a storage
+// GetStorageBackupUsageWithResponse Get backup storage usage
 //
-// Needs WORKSPACE_VIEWER. Sums retained completed logical and physical backup stored sizes and committed archived WAL sizes recorded for this storage, counting each WAL segment once. This is catalog usage, not actual provider consumption; unfinished uploads and pending file deletions are excluded. No provider or source database is contacted. An outsider or missing storage gets 404 not_found; insufficient viewing permission gets 403 permission_denied. Existing administrator workspace privileges apply.
+// Requires `WORKSPACE_VIEWER` or higher. Counts completed backups and archived WAL once per segment. Excludes unfinished uploads and files awaiting deletion.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -32831,9 +34226,9 @@ func (c *ClientWithResponses) GetStorageBackupUsageWithResponse(ctx context.Cont
 	return ParseGetStorageBackupUsageResponse(rsp)
 }
 
-// TestStorageWithResponse Test the connection of a saved storage
+// TestStorageWithResponse Test a saved storage
 //
-// Any member of the workspace may test, a viewer included. A connection the storage refuses is still a 200 that reports the storage's error. The test changes nothing in the storage.
+// Viewers can test saved settings. For S3, pass `probeRevision` from `getStorage`. On `409 storage_test_changed`, reload and review the settings before retrying.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -32846,9 +34241,9 @@ func (c *ClientWithResponses) TestStorageWithResponse(ctx context.Context, stora
 	return ParseTestStorageResponse(rsp)
 }
 
-// TransferStorageWithBodyWithResponse Move a storage to another workspace
+// TransferStorageWithBodyWithResponse Move a storage destination
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces. While the backup config of a database outside the target workspace uses the storage, the answer is 409 `in_use`, and the storage stays.
+// Requires `WORKSPACE_MEMBER` or higher in both workspaces. A backup configuration outside the destination workspace still using this storage blocks the move (`409 in_use`).
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -32861,9 +34256,9 @@ func (c *ClientWithResponses) TransferStorageWithBodyWithResponse(ctx context.Co
 	return ParseTransferStorageResponse(rsp)
 }
 
-// TransferStorageWithResponse Move a storage to another workspace
+// TransferStorageWithResponse Move a storage destination
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces. While the backup config of a database outside the target workspace uses the storage, the answer is 409 `in_use`, and the storage stays.
+// Requires `WORKSPACE_MEMBER` or higher in both workspaces. A backup configuration outside the destination workspace still using this storage blocks the move (`409 in_use`).
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -32876,9 +34271,9 @@ func (c *ClientWithResponses) TransferStorageWithResponse(ctx context.Context, s
 	return ParseTransferStorageResponse(rsp)
 }
 
-// GetDiskUsageWithResponse Get data-volume disk usage
+// GetDiskUsageWithResponse Check disk usage
 //
-// Available to every signed-in user.
+// Any signed-in user can check the space available on the data volume.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -32893,7 +34288,7 @@ func (c *ClientWithResponses) GetDiskUsageWithResponse(ctx context.Context, reqE
 
 // GetInstanceHealthWithResponse Get instance health diagnostics
 //
-// Public monitoring of local dependencies and periodic jobs, with wildcard CORS on both statuses.
+// Public health check with wildcard CORS. On `503 instance_unhealthy`, inspect `checks` and `jobs` for failures.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -32908,7 +34303,7 @@ func (c *ClientWithResponses) GetInstanceHealthWithResponse(ctx context.Context,
 
 // DownloadVerificationAgentWithResponse Download the verification agent
 //
-// Public self-update download for installed agents, independent of heartbeat acceptance. Streams the binary without HTTP gzip, even when the client accepts gzip, and includes Content-Length equal to the binary's exact byte count.
+// Installed agents can download updates without signing in. `Content-Length` is the exact binary size. HTTP gzip is disabled.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -32921,9 +34316,9 @@ func (c *ClientWithResponses) DownloadVerificationAgentWithResponse(ctx context.
 	return ParseDownloadVerificationAgentResponse(rsp)
 }
 
-// GetVersionWithResponse Get the version of the running instance
+// GetVersionWithResponse Get the installed version
 //
-// Public, because installed verification agents call it without a token to decide whether to update themselves. Its path and its body never change.
+// Public endpoint used by verification agents to check for updates.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -32936,9 +34331,9 @@ func (c *ClientWithResponses) GetVersionWithResponse(ctx context.Context, reqEdi
 	return ParseGetVersionResponse(rsp)
 }
 
-// SendTestEmailWithResponse Send a test email to the signed-in administrator
+// SendTestEmailWithResponse Test email delivery
 //
-// Refused with 409 `email_not_configured` without a mail server and with 409 `admin_email_missing` when the administrator has no valid email address. A message the mail server refuses is still a test that ran: the answer says it was not delivered and carries the mail server's response. Five per administrator in ten minutes.
+// Sends to your admin address. Requires a mail server and a valid admin email. Limit: five tests per admin every ten minutes.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -32951,9 +34346,9 @@ func (c *ClientWithResponses) SendTestEmailWithResponse(ctx context.Context, req
 	return ParseSendTestEmailResponse(rsp)
 }
 
-// ListUsersWithResponse List the users of the instance
+// ListUsersWithResponse List users
 //
-// The newest users come first. `query` keeps the users whose email address or name contains it, ignoring case.
+// Instance admins can search by name or email with `query`. Matches ignore case. Newest first.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -32966,9 +34361,11 @@ func (c *ClientWithResponses) ListUsersWithResponse(ctx context.Context, params 
 	return ParseListUsersResponse(rsp)
 }
 
-// SignUpWithBodyWithResponse Sign up and sign in as the new user
+// SignUpWithBodyWithResponse Create an account and sign in
 //
-// Public, because it creates the user and the session the caller does not have yet. The first user of an instance administers it, even when registration is closed. Anyone else needs open registration, which answers 403 `registration_closed` otherwise, or an `invitationToken`. A request with a token is decided only by its invitation: a live one makes the user a member of its workspace with its role, whatever the registration setting, and any other gets 404 `invitation_not_found`.
+// The first account becomes root admin, even when registration is closed.
+//
+// After that, closed registration requires `invitationToken` (`403 registration_closed`). A valid invitation grants its workspace role. An invalid token returns `404 invitation_not_found` even during open registration.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -32981,9 +34378,11 @@ func (c *ClientWithResponses) SignUpWithBodyWithResponse(ctx context.Context, co
 	return ParseSignUpResponse(rsp)
 }
 
-// SignUpWithResponse Sign up and sign in as the new user
+// SignUpWithResponse Create an account and sign in
 //
-// Public, because it creates the user and the session the caller does not have yet. The first user of an instance administers it, even when registration is closed. Anyone else needs open registration, which answers 403 `registration_closed` otherwise, or an `invitationToken`. A request with a token is decided only by its invitation: a live one makes the user a member of its workspace with its role, whatever the registration setting, and any other gets 404 `invitation_not_found`.
+// The first account becomes root admin, even when registration is closed.
+//
+// After that, closed registration requires `invitationToken` (`403 registration_closed`). A valid invitation grants its workspace role. An invalid token returns `404 invitation_not_found` even during open registration.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -32998,7 +34397,7 @@ func (c *ClientWithResponses) SignUpWithResponse(ctx context.Context, body SignU
 
 // GetUserWithResponse Get a user
 //
-// A user reads their own user; an instance admin reads any user. Anyone else gets 403 `permission_denied`.
+// Use your own ID. Only instance admins can read other accounts.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -33011,9 +34410,9 @@ func (c *ClientWithResponses) GetUserWithResponse(ctx context.Context, userId Us
 	return ParseGetUserResponse(rsp)
 }
 
-// UpdateUserWithBodyWithResponse Replace the name and the email address of the signed-in user
+// UpdateUserWithBodyWithResponse Update your name and email
 //
-// Only the user's own ID is accepted; any other gets 403 `permission_denied`. A new address must be a valid email address that no other user holds, or the answer is 400 `invalid_request` or 409 `email_taken`. The current session survives the change, and the next sign-in uses the new address.
+// Use your own ID. Your session stays active. Sign in with the new email next time. An address already in use returns `409 email_taken`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -33026,9 +34425,9 @@ func (c *ClientWithResponses) UpdateUserWithBodyWithResponse(ctx context.Context
 	return ParseUpdateUserResponse(rsp)
 }
 
-// UpdateUserWithResponse Replace the name and the email address of the signed-in user
+// UpdateUserWithResponse Update your name and email
 //
-// Only the user's own ID is accepted; any other gets 403 `permission_denied`. A new address must be a valid email address that no other user holds, or the answer is 400 `invalid_request` or 409 `email_taken`. The current session survives the change, and the next sign-in uses the new address.
+// Use your own ID. Your session stays active. Sign in with the new email next time. An address already in use returns `409 email_taken`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -33043,7 +34442,7 @@ func (c *ClientWithResponses) UpdateUserWithResponse(ctx context.Context, userId
 
 // ActivateUserWithResponse Activate a user
 //
-// The user signs in again. Only the bootstrap administrator activates an instance admin; anyone else gets 403 `permission_denied`.
+// Instance admins only. The user can sign in again. Existing tokens regain access with current permissions. Only root admin can reactivate an instance admin.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -33056,9 +34455,11 @@ func (c *ClientWithResponses) ActivateUserWithResponse(ctx context.Context, user
 	return ParseActivateUserResponse(rsp)
 }
 
-// StartAuthenticatorAppSetupWithBodyWithResponse Start connecting an authenticator app to the signed-in user
+// StartAuthenticatorAppSetupWithBodyWithResponse Set up an authenticator app
 //
-// Only the user's own ID is accepted; any other gets 403 `permission_denied`. The answer carries a new secret and its `otpauth://` address, returned only here; no later answer returns them. The setup replaces the user's earlier unconfirmed setup and stops being confirmable thirty minutes later or after five wrong codes. A user who already has an app replaces it this way and sends a current app code or an unused recovery code in `code`; a wrong or missing one gets 400 `second_factor_invalid` and counts toward the limit of ten wrong codes an hour, beyond which the answer is 429 `too_many_wrong_codes`. The connected app keeps working until the new one is confirmed.
+// Use your own ID. Starting over invalidates the previous setup. Your current app works until you confirm the replacement.
+//
+// Confirm within 30 minutes and five attempts.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -33071,9 +34472,11 @@ func (c *ClientWithResponses) StartAuthenticatorAppSetupWithBodyWithResponse(ctx
 	return ParseStartAuthenticatorAppSetupResponse(rsp)
 }
 
-// StartAuthenticatorAppSetupWithResponse Start connecting an authenticator app to the signed-in user
+// StartAuthenticatorAppSetupWithResponse Set up an authenticator app
 //
-// Only the user's own ID is accepted; any other gets 403 `permission_denied`. The answer carries a new secret and its `otpauth://` address, returned only here; no later answer returns them. The setup replaces the user's earlier unconfirmed setup and stops being confirmable thirty minutes later or after five wrong codes. A user who already has an app replaces it this way and sends a current app code or an unused recovery code in `code`; a wrong or missing one gets 400 `second_factor_invalid` and counts toward the limit of ten wrong codes an hour, beyond which the answer is 429 `too_many_wrong_codes`. The connected app keeps working until the new one is confirmed.
+// Use your own ID. Starting over invalidates the previous setup. Your current app works until you confirm the replacement.
+//
+// Confirm within 30 minutes and five attempts.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -33086,9 +34489,9 @@ func (c *ClientWithResponses) StartAuthenticatorAppSetupWithResponse(ctx context
 	return ParseStartAuthenticatorAppSetupResponse(rsp)
 }
 
-// ConfirmAuthenticatorAppSetupWithBodyWithResponse Connect the authenticator app with a code it generated
+// ConfirmAuthenticatorAppSetupWithBodyWithResponse Confirm your authenticator app
 //
-// Only the user's own ID is accepted; any other gets 403 `permission_denied`. A code the setup secret generated connects the app, replaces any app connected before together with its recovery codes, and answers ten new recovery codes, returned only here. A wrong code gets 400 `second_factor_invalid` and counts only toward the setup's five. A setup that expired, was replaced or was destroyed by wrong codes gets 410 `authenticator_setup_not_usable`.
+// This replaces your previous app and recovery codes. A wrong code returns `400 second_factor_invalid`. Restart setup on `410 authenticator_setup_not_usable`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -33101,9 +34504,9 @@ func (c *ClientWithResponses) ConfirmAuthenticatorAppSetupWithBodyWithResponse(c
 	return ParseConfirmAuthenticatorAppSetupResponse(rsp)
 }
 
-// ConfirmAuthenticatorAppSetupWithResponse Connect the authenticator app with a code it generated
+// ConfirmAuthenticatorAppSetupWithResponse Confirm your authenticator app
 //
-// Only the user's own ID is accepted; any other gets 403 `permission_denied`. A code the setup secret generated connects the app, replaces any app connected before together with its recovery codes, and answers ten new recovery codes, returned only here. A wrong code gets 400 `second_factor_invalid` and counts only toward the setup's five. A setup that expired, was replaced or was destroyed by wrong codes gets 410 `authenticator_setup_not_usable`.
+// This replaces your previous app and recovery codes. A wrong code returns `400 second_factor_invalid`. Restart setup on `410 authenticator_setup_not_usable`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -33118,7 +34521,9 @@ func (c *ClientWithResponses) ConfirmAuthenticatorAppSetupWithResponse(ctx conte
 
 // DeactivateUserWithResponse Deactivate a user
 //
-// Every session of the user stops working, and sign-in answers `user_deactivated`. Deactivating yourself or the bootstrap administrator gets 403 `permission_denied`, and so does deactivating an instance admin for anyone but the bootstrap administrator.
+// Instance admins only. Ends the user's sessions and disables sign-in and personal tokens until reactivation.
+//
+// You cannot deactivate yourself or root admin. Only root admin can deactivate other admins.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -33131,9 +34536,9 @@ func (c *ClientWithResponses) DeactivateUserWithResponse(ctx context.Context, us
 	return ParseDeactivateUserResponse(rsp)
 }
 
-// DisconnectAuthenticatorAppWithBodyWithResponse Disconnect the signed-in user's authenticator app
+// DisconnectAuthenticatorAppWithBodyWithResponse Disconnect your authenticator app
 //
-// Only the user's own ID is accepted; any other gets 403 `permission_denied`. The request carries a current app code or an unused recovery code; a wrong or missing one gets 400 `second_factor_invalid` and counts toward the limit of ten wrong codes an hour, beyond which the answer is 429 `too_many_wrong_codes`. While the instance requires the authenticator app method the answer is 409 `authenticator_app_required`. The app and its recovery codes are removed, and pending sign-ins that wait for its code stop working.
+// Removes your app and recovery codes and cancels pending app challenges. If the app is mandatory, you get `409 authenticator_app_required`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -33146,9 +34551,9 @@ func (c *ClientWithResponses) DisconnectAuthenticatorAppWithBodyWithResponse(ctx
 	return ParseDisconnectAuthenticatorAppResponse(rsp)
 }
 
-// DisconnectAuthenticatorAppWithResponse Disconnect the signed-in user's authenticator app
+// DisconnectAuthenticatorAppWithResponse Disconnect your authenticator app
 //
-// Only the user's own ID is accepted; any other gets 403 `permission_denied`. The request carries a current app code or an unused recovery code; a wrong or missing one gets 400 `second_factor_invalid` and counts toward the limit of ten wrong codes an hour, beyond which the answer is 429 `too_many_wrong_codes`. While the instance requires the authenticator app method the answer is 409 `authenticator_app_required`. The app and its recovery codes are removed, and pending sign-ins that wait for its code stop working.
+// Removes your app and recovery codes and cancels pending app challenges. If the app is mandatory, you get `409 authenticator_app_required`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -33161,9 +34566,9 @@ func (c *ClientWithResponses) DisconnectAuthenticatorAppWithResponse(ctx context
 	return ParseDisconnectAuthenticatorAppResponse(rsp)
 }
 
-// ChangeUserPasswordWithBodyWithResponse Replace the password of the signed-in user
+// ChangeUserPasswordWithBodyWithResponse Change your password
 //
-// Only the user's own ID is accepted; any other gets 403 `permission_denied`. Every session of the user ends, the caller's own included, so the client signs in again with the new password.
+// Use your own ID. This ends **all your sessions**, including the current one. Sign in again with the new password.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -33176,9 +34581,9 @@ func (c *ClientWithResponses) ChangeUserPasswordWithBodyWithResponse(ctx context
 	return ParseChangeUserPasswordResponse(rsp)
 }
 
-// ChangeUserPasswordWithResponse Replace the password of the signed-in user
+// ChangeUserPasswordWithResponse Change your password
 //
-// Only the user's own ID is accepted; any other gets 403 `permission_denied`. Every session of the user ends, the caller's own included, so the client signs in again with the new password.
+// Use your own ID. This ends **all your sessions**, including the current one. Sign in again with the new password.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -33191,9 +34596,9 @@ func (c *ClientWithResponses) ChangeUserPasswordWithResponse(ctx context.Context
 	return ParseChangeUserPasswordResponse(rsp)
 }
 
-// RegenerateRecoveryCodesWithBodyWithResponse Replace the signed-in user's recovery codes with a new set
+// RegenerateRecoveryCodesWithBodyWithResponse Replace your recovery codes
 //
-// Only the user's own ID is accepted; any other gets 403 `permission_denied`. The request carries a current app code or an unused recovery code; a wrong or missing one, or a user without an app, gets 400 `second_factor_invalid`, and wrong codes count toward the limit of ten an hour, beyond which the answer is 429 `too_many_wrong_codes`. Every earlier recovery code stops working, and the ten new codes are returned only here.
+// All previous recovery codes stop working immediately.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -33206,9 +34611,9 @@ func (c *ClientWithResponses) RegenerateRecoveryCodesWithBodyWithResponse(ctx co
 	return ParseRegenerateRecoveryCodesResponse(rsp)
 }
 
-// RegenerateRecoveryCodesWithResponse Replace the signed-in user's recovery codes with a new set
+// RegenerateRecoveryCodesWithResponse Replace your recovery codes
 //
-// Only the user's own ID is accepted; any other gets 403 `permission_denied`. The request carries a current app code or an unused recovery code; a wrong or missing one, or a user without an app, gets 400 `second_factor_invalid`, and wrong codes count toward the limit of ten an hour, beyond which the answer is 429 `too_many_wrong_codes`. Every earlier recovery code stops working, and the ten new codes are returned only here.
+// All previous recovery codes stop working immediately.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -33221,9 +34626,11 @@ func (c *ClientWithResponses) RegenerateRecoveryCodesWithResponse(ctx context.Co
 	return ParseRegenerateRecoveryCodesResponse(rsp)
 }
 
-// ResetAuthenticatorAppWithResponse Remove a user's authenticator app and recovery codes
+// ResetAuthenticatorAppWithResponse Reset another user's authenticator
 //
-// For a user who lost the app. The same rules as deactivation decide who may reset whom: resetting yourself or the bootstrap administrator gets 403 `permission_denied`, and so does resetting an instance admin for anyone but the bootstrap administrator. Pending sign-ins that wait for the app's code stop working; sessions survive. A user without an app is answered unchanged.
+// Instance admins only. Removing the app invalidates recovery codes, cancels pending app challenges and **ends all the user's sessions**. If no app is connected, nothing changes.
+//
+// You cannot reset yourself or root admin. Only root admin can reset other admins.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -33236,9 +34643,9 @@ func (c *ClientWithResponses) ResetAuthenticatorAppWithResponse(ctx context.Cont
 	return ParseResetAuthenticatorAppResponse(rsp)
 }
 
-// ChangeUserRoleWithBodyWithResponse Replace the global role of a user
+// ChangeUserRoleWithBodyWithResponse Change an instance role
 //
-// Only the bootstrap administrator grants or revokes the admin role; anyone else gets 403 `permission_denied`. Nobody changes their own role or the role of the bootstrap administrator.
+// Only root admin can grant or revoke admin access. You cannot change your own role or root admin's role.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -33251,9 +34658,9 @@ func (c *ClientWithResponses) ChangeUserRoleWithBodyWithResponse(ctx context.Con
 	return ParseChangeUserRoleResponse(rsp)
 }
 
-// ChangeUserRoleWithResponse Replace the global role of a user
+// ChangeUserRoleWithResponse Change an instance role
 //
-// Only the bootstrap administrator grants or revokes the admin role; anyone else gets 403 `permission_denied`. Nobody changes their own role or the role of the bootstrap administrator.
+// Only root admin can grant or revoke admin access. You cannot change your own role or root admin's role.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -33266,9 +34673,9 @@ func (c *ClientWithResponses) ChangeUserRoleWithResponse(ctx context.Context, us
 	return ParseChangeUserRoleResponse(rsp)
 }
 
-// GetVerificationAgentCountWithResponse Read the number of verification agents
+// GetVerificationAgentCountWithResponse Count verification agents
 //
-// Counts agents that have not been deleted, without exposing their details.
+// Includes all registered agents except those deleted.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -33283,7 +34690,7 @@ func (c *ClientWithResponses) GetVerificationAgentCountWithResponse(ctx context.
 
 // ListVerificationAgentsWithResponse List verification agents
 //
-// The newest entries come first, ordered by createdAt and id.
+// Instance admins only. Newest first by creation time and ID.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -33296,9 +34703,9 @@ func (c *ClientWithResponses) ListVerificationAgentsWithResponse(ctx context.Con
 	return ParseListVerificationAgentsResponse(rsp)
 }
 
-// CreateVerificationAgentWithBodyWithResponse Create a verification agent
+// CreateVerificationAgentWithBodyWithResponse Register a verification agent
 //
-// Issues a token returned only in this response.
+// Instance admins can register an agent. Use the returned token to connect it.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -33311,9 +34718,9 @@ func (c *ClientWithResponses) CreateVerificationAgentWithBodyWithResponse(ctx co
 	return ParseCreateVerificationAgentResponse(rsp)
 }
 
-// CreateVerificationAgentWithResponse Create a verification agent
+// CreateVerificationAgentWithResponse Register a verification agent
 //
-// Issues a token returned only in this response.
+// Instance admins can register an agent. Use the returned token to connect it.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -33328,6 +34735,8 @@ func (c *ClientWithResponses) CreateVerificationAgentWithResponse(ctx context.Co
 
 // DeleteVerificationAgentWithResponse Delete a verification agent
 //
+// Instance admins only. Revokes access. Another agent may take over unfinished checks.
+//
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with DELETE /verification-agents/{agentId} (the `DeleteVerificationAgent` operationId).
@@ -33341,6 +34750,8 @@ func (c *ClientWithResponses) DeleteVerificationAgentWithResponse(ctx context.Co
 
 // RotateVerificationAgentTokenWithResponse Rotate a verification agent token
 //
+// Instance admins only. The old token stops working immediately. Update the agent with the replacement.
+//
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with POST /verification-agents/{agentId}/rotate-token (the `RotateVerificationAgentToken` operationId).
@@ -33352,7 +34763,9 @@ func (c *ClientWithResponses) RotateVerificationAgentTokenWithResponse(ctx conte
 	return ParseRotateVerificationAgentTokenResponse(rsp)
 }
 
-// GetVerificationConfigWithResponse Read the verification config
+// GetVerificationConfigWithResponse Get verification settings
+//
+// Check when automatic restore tests run and which outcomes trigger notifications.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -33365,9 +34778,9 @@ func (c *ClientWithResponses) GetVerificationConfigWithResponse(ctx context.Cont
 	return ParseGetVerificationConfigResponse(rsp)
 }
 
-// UpdateVerificationConfigWithBodyWithResponse Save the verification config
+// UpdateVerificationConfigWithBodyWithResponse Update verification settings
 //
-// Replaces the automatic verification settings and notification outcomes.
+// Replaces the automatic verification schedule and notification triggers.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -33380,9 +34793,9 @@ func (c *ClientWithResponses) UpdateVerificationConfigWithBodyWithResponse(ctx c
 	return ParseUpdateVerificationConfigResponse(rsp)
 }
 
-// UpdateVerificationConfigWithResponse Save the verification config
+// UpdateVerificationConfigWithResponse Update verification settings
 //
-// Replaces the automatic verification settings and notification outcomes.
+// Replaces the automatic verification schedule and notification triggers.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -33395,9 +34808,9 @@ func (c *ClientWithResponses) UpdateVerificationConfigWithResponse(ctx context.C
 	return ParseUpdateVerificationConfigResponse(rsp)
 }
 
-// ListVerificationsWithResponse List the verifications of a database
+// ListVerificationsWithResponse List restore checks
 //
-// The newest entries come first, ordered by createdAt and id.
+// Newest first by creation time and ID.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -33410,9 +34823,9 @@ func (c *ClientWithResponses) ListVerificationsWithResponse(ctx context.Context,
 	return ParseListVerificationsResponse(rsp)
 }
 
-// StartVerificationWithBodyWithResponse Start a manual backup verification
+// StartVerificationWithBodyWithResponse Queue a restore check
 //
-// Queues a verification of a completed logical backup for an agent to claim. A backup that is not completed gets 409 `backup_not_completed`, and a database that already has a pending or running manual verification gets 409 `already_running`.
+// An incomplete backup returns `409 backup_not_completed`. A manual check already queued or running for this database returns `409 already_running`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -33425,9 +34838,9 @@ func (c *ClientWithResponses) StartVerificationWithBodyWithResponse(ctx context.
 	return ParseStartVerificationResponse(rsp)
 }
 
-// StartVerificationWithResponse Start a manual backup verification
+// StartVerificationWithResponse Queue a restore check
 //
-// Queues a verification of a completed logical backup for an agent to claim. A backup that is not completed gets 409 `backup_not_completed`, and a database that already has a pending or running manual verification gets 409 `already_running`.
+// An incomplete backup returns `409 backup_not_completed`. A manual check already queued or running for this database returns `409 already_running`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -33440,7 +34853,9 @@ func (c *ClientWithResponses) StartVerificationWithResponse(ctx context.Context,
 	return ParseStartVerificationResponse(rsp)
 }
 
-// GetVerificationWithResponse Read a verification with table counts
+// GetVerificationWithResponse Get a restore check result
+//
+// `COMPLETED` confirms a successful restore check. For `FAILED`, look for `failMessage`.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -33453,7 +34868,9 @@ func (c *ClientWithResponses) GetVerificationWithResponse(ctx context.Context, v
 	return ParseGetVerificationResponse(rsp)
 }
 
-// CancelVerificationWithResponse Cancel a pending or running verification
+// CancelVerificationWithResponse Cancel a restore check
+//
+// Only pending or running checks can be canceled. Finished checks return `409 not_running`.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -33466,9 +34883,9 @@ func (c *ClientWithResponses) CancelVerificationWithResponse(ctx context.Context
 	return ParseCancelVerificationResponse(rsp)
 }
 
-// GetWalStreamWithResponse Read the current values of a WAL stream
+// GetWalStreamWithResponse Check WAL streaming
 //
-// Needs WORKSPACE_VIEWER. An outsider or missing database gets 404 not_found. A nonphysical database gets 400 invalid_request. Source-side values come from the streamer probes and open no connection to the source.
+// Shows receiver activity and WAL awaiting storage. Requires `WORKSPACE_VIEWER` or higher on a physical PostgreSQL database.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -33481,9 +34898,9 @@ func (c *ClientWithResponses) GetWalStreamWithResponse(ctx context.Context, data
 	return ParseGetWalStreamResponse(rsp)
 }
 
-// GetWalStreamStatisticsWithResponse Read the statistics of a WAL stream
+// GetWalStreamStatisticsWithResponse Get WAL statistics and recovery ranges
 //
-// Needs WORKSPACE_VIEWER. An outsider or missing database gets 404 not_found. A nonphysical database gets 400 invalid_request. Source-side values come from the streamer probes and open no connection to the source.
+// Choose a recovery time from `restorableRanges`. Compare destinations with `storageRestorability`. Requires `WORKSPACE_VIEWER` or higher on a physical PostgreSQL database.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -33496,9 +34913,9 @@ func (c *ClientWithResponses) GetWalStreamStatisticsWithResponse(ctx context.Con
 	return ParseGetWalStreamStatisticsResponse(rsp)
 }
 
-// CheckWorkspaceInvitationWithBodyWithResponse Check an invitation link before signing up through it
+// CheckWorkspaceInvitationWithBodyWithResponse Check an invitation
 //
-// Public, because the invited person has no account yet. The token goes in the body, so it stays out of the logs of proxies. An invitation that expired, was used or revoked, belongs to a deleted workspace or never existed gets the same 404 `invitation_not_found`.
+// No sign-in required. Invalid, expired, used or revoked links return `404 invitation_not_found`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -33511,9 +34928,9 @@ func (c *ClientWithResponses) CheckWorkspaceInvitationWithBodyWithResponse(ctx c
 	return ParseCheckWorkspaceInvitationResponse(rsp)
 }
 
-// CheckWorkspaceInvitationWithResponse Check an invitation link before signing up through it
+// CheckWorkspaceInvitationWithResponse Check an invitation
 //
-// Public, because the invited person has no account yet. The token goes in the body, so it stays out of the logs of proxies. An invitation that expired, was used or revoked, belongs to a deleted workspace or never existed gets the same 404 `invitation_not_found`.
+// No sign-in required. Invalid, expired, used or revoked links return `404 invitation_not_found`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -33526,9 +34943,9 @@ func (c *ClientWithResponses) CheckWorkspaceInvitationWithResponse(ctx context.C
 	return ParseCheckWorkspaceInvitationResponse(rsp)
 }
 
-// ListWorkspaceInvitationsWithResponse List the live invitations of a workspace
+// ListWorkspaceInvitationsWithResponse List active invitations
 //
-// Ordered by `createdAt`, the oldest first, then by ID. An expired invitation is never listed. Needs the role `WORKSPACE_ADMIN`; another member gets 403 `permission_denied`, and a user who is not a member gets 404 `not_found`. No invitation carries its link.
+// Requires `WORKSPACE_ADMIN` or higher. Ordered by creation time, oldest first, then ID. Invitation links are only available at creation.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -33541,9 +34958,11 @@ func (c *ClientWithResponses) ListWorkspaceInvitationsWithResponse(ctx context.C
 	return ParseListWorkspaceInvitationsResponse(rsp)
 }
 
-// CreateWorkspaceInvitationWithBodyWithResponse Create a one-time invitation link into a workspace
+// CreateWorkspaceInvitationWithBodyWithResponse Create a one-time invitation
 //
-// The invitation lives three days. Inviting an admin needs the role `WORKSPACE_OWNER`, inviting anyone else `WORKSPACE_ADMIN`, and a user who is not an instance admin also needs the instance settings to allow member invitations; otherwise the answer is 403 `permission_denied`. The response carries the token of the link once; the link is `<origin>/invite#<token>`. With `email`, the instance emails the link after the invitation is recorded and reports the delivery in `emailDelivery`; the address does not bind the sign-up. A request with `email` gets 409 `email_not_configured` without a mail server and 409 `public_url_not_configured` without DATABASUS_URL, and creates nothing.
+// Workspace admins can invite members. Only the owner can invite admins. If invitations are disabled, only instance admins can send them.
+//
+// The link expires in three days. Anyone with the link can sign up, even with a different email.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -33556,9 +34975,11 @@ func (c *ClientWithResponses) CreateWorkspaceInvitationWithBodyWithResponse(ctx 
 	return ParseCreateWorkspaceInvitationResponse(rsp)
 }
 
-// CreateWorkspaceInvitationWithResponse Create a one-time invitation link into a workspace
+// CreateWorkspaceInvitationWithResponse Create a one-time invitation
 //
-// The invitation lives three days. Inviting an admin needs the role `WORKSPACE_OWNER`, inviting anyone else `WORKSPACE_ADMIN`, and a user who is not an instance admin also needs the instance settings to allow member invitations; otherwise the answer is 403 `permission_denied`. The response carries the token of the link once; the link is `<origin>/invite#<token>`. With `email`, the instance emails the link after the invitation is recorded and reports the delivery in `emailDelivery`; the address does not bind the sign-up. A request with `email` gets 409 `email_not_configured` without a mail server and 409 `public_url_not_configured` without DATABASUS_URL, and creates nothing.
+// Workspace admins can invite members. Only the owner can invite admins. If invitations are disabled, only instance admins can send them.
+//
+// The link expires in three days. Anyone with the link can sign up, even with a different email.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -33571,9 +34992,9 @@ func (c *ClientWithResponses) CreateWorkspaceInvitationWithResponse(ctx context.
 	return ParseCreateWorkspaceInvitationResponse(rsp)
 }
 
-// RevokeWorkspaceInvitationWithResponse Revoke an invitation, so its link stops working
+// RevokeWorkspaceInvitationWithResponse Revoke an invitation
 //
-// Revoking an invitation for an admin needs the role `WORKSPACE_OWNER`, any other `WORKSPACE_ADMIN`. An invitation that does not exist, expired, was used or was already revoked gets 404 `not_found`.
+// Invalidates the link immediately. Admins can revoke member invitations. Only the owner can revoke admin invitations. Inactive links return `404 not_found`.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -33586,9 +35007,9 @@ func (c *ClientWithResponses) RevokeWorkspaceInvitationWithResponse(ctx context.
 	return ParseRevokeWorkspaceInvitationResponse(rsp)
 }
 
-// ListWorkspaceMembersWithResponse List the members of a workspace
+// ListWorkspaceMembersWithResponse List workspace members
 //
-// Ordered by the time a member joined, the oldest first, then by ID. A user who is not a member of the workspace gets 404 `not_found`.
+// Ordered by join date, oldest first, then by ID.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -33601,9 +35022,9 @@ func (c *ClientWithResponses) ListWorkspaceMembersWithResponse(ctx context.Conte
 	return ParseListWorkspaceMembersResponse(rsp)
 }
 
-// AddWorkspaceMemberWithBodyWithResponse Add a user to a workspace by email address
+// AddWorkspaceMemberWithBodyWithResponse Add a workspace member
 //
-// Adds an existing user. Adding an admin needs the role `WORKSPACE_OWNER`, adding anyone else `WORKSPACE_ADMIN`; without it the answer is 403 `permission_denied` for any address. An address without a user gets 404 `user_not_found`, and a user who is already a member gets 409 `already_member`. A person without an account joins through a workspace invitation.
+// Admins can add existing users by email. Only the owner can add another admin. On `404 user_not_found`, send an invitation instead. `409 already_member` means the user already belongs to this workspace.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -33616,9 +35037,9 @@ func (c *ClientWithResponses) AddWorkspaceMemberWithBodyWithResponse(ctx context
 	return ParseAddWorkspaceMemberResponse(rsp)
 }
 
-// AddWorkspaceMemberWithResponse Add a user to a workspace by email address
+// AddWorkspaceMemberWithResponse Add a workspace member
 //
-// Adds an existing user. Adding an admin needs the role `WORKSPACE_OWNER`, adding anyone else `WORKSPACE_ADMIN`; without it the answer is 403 `permission_denied` for any address. An address without a user gets 404 `user_not_found`, and a user who is already a member gets 409 `already_member`. A person without an account joins through a workspace invitation.
+// Admins can add existing users by email. Only the owner can add another admin. On `404 user_not_found`, send an invitation instead. `409 already_member` means the user already belongs to this workspace.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -33631,9 +35052,9 @@ func (c *ClientWithResponses) AddWorkspaceMemberWithResponse(ctx context.Context
 	return ParseAddWorkspaceMemberResponse(rsp)
 }
 
-// RemoveWorkspaceMemberWithResponse Remove a member from a workspace
+// RemoveWorkspaceMemberWithResponse Remove a workspace member
 //
-// Removing an admin needs the role `WORKSPACE_OWNER`, removing anyone else `WORKSPACE_ADMIN`. Removing the owner gets 409 `owner_requires_transfer`. The user keeps their account.
+// Admins can remove members without deleting their accounts. Only the owner can remove admins. Transfer ownership before removing the owner (`409 owner_requires_transfer`).
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -33646,9 +35067,9 @@ func (c *ClientWithResponses) RemoveWorkspaceMemberWithResponse(ctx context.Cont
 	return ParseRemoveWorkspaceMemberResponse(rsp)
 }
 
-// ChangeWorkspaceMemberRoleWithBodyWithResponse Replace the role of a member
+// ChangeWorkspaceMemberRoleWithBodyWithResponse Change a workspace role
 //
-// Changing an admin or making a member an admin needs the role `WORKSPACE_OWNER`, changing anyone else `WORKSPACE_ADMIN`. Changing your own role gets 409 `cannot_change_own_role`, and changing the owner's role 409 `owner_requires_transfer`.
+// Admins can change member roles. Only the owner can grant or remove admin access. You cannot change your own role (`cannot_change_own_role`). Transfer ownership before changing the owner's role (`owner_requires_transfer`).
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -33661,9 +35082,9 @@ func (c *ClientWithResponses) ChangeWorkspaceMemberRoleWithBodyWithResponse(ctx 
 	return ParseChangeWorkspaceMemberRoleResponse(rsp)
 }
 
-// ChangeWorkspaceMemberRoleWithResponse Replace the role of a member
+// ChangeWorkspaceMemberRoleWithResponse Change a workspace role
 //
-// Changing an admin or making a member an admin needs the role `WORKSPACE_OWNER`, changing anyone else `WORKSPACE_ADMIN`. Changing your own role gets 409 `cannot_change_own_role`, and changing the owner's role 409 `owner_requires_transfer`.
+// Admins can change member roles. Only the owner can grant or remove admin access. You cannot change your own role (`cannot_change_own_role`). Transfer ownership before changing the owner's role (`owner_requires_transfer`).
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -33676,9 +35097,9 @@ func (c *ClientWithResponses) ChangeWorkspaceMemberRoleWithResponse(ctx context.
 	return ParseChangeWorkspaceMemberRoleResponse(rsp)
 }
 
-// ListWorkspacesWithResponse List the workspaces of the signed-in user
+// ListWorkspacesWithResponse List workspaces
 //
-// Ordered by name, then by ID. A user sees the workspaces they are a member of; an instance admin sees every workspace, with no `currentUserRole` in the ones they are not a member of.
+// Returns your workspaces by name, then ID. Instance admins see all workspaces. `currentUserRole` is absent where they are not members.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -33691,9 +35112,9 @@ func (c *ClientWithResponses) ListWorkspacesWithResponse(ctx context.Context, pa
 	return ParseListWorkspacesResponse(rsp)
 }
 
-// CreateWorkspaceWithBodyWithResponse Create a workspace owned by the signed-in user
+// CreateWorkspaceWithBodyWithResponse Create a workspace
 //
-// An instance admin may always create one. Anyone else may only while the instance settings let members create workspaces, and otherwise gets 403 `permission_denied`.
+// You become the owner. Non-admins can create workspaces only when instance settings allow it.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -33706,9 +35127,9 @@ func (c *ClientWithResponses) CreateWorkspaceWithBodyWithResponse(ctx context.Co
 	return ParseCreateWorkspaceResponse(rsp)
 }
 
-// CreateWorkspaceWithResponse Create a workspace owned by the signed-in user
+// CreateWorkspaceWithResponse Create a workspace
 //
-// An instance admin may always create one. Anyone else may only while the instance settings let members create workspaces, and otherwise gets 403 `permission_denied`.
+// You become the owner. Non-admins can create workspaces only when instance settings allow it.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -33721,9 +35142,14 @@ func (c *ClientWithResponses) CreateWorkspaceWithResponse(ctx context.Context, b
 	return ParseCreateWorkspaceResponse(rsp)
 }
 
-// DeleteWorkspaceWithResponse Delete a workspace with its notifiers, storages and members
+// DeleteWorkspaceWithResponse Delete a workspace
 //
-// Needs the role `WORKSPACE_OWNER`. A workspace that still has databases gets 409 `workspace_not_empty`. Next, a deletion that would remove the last Databasus backup destination, because the workspace's storages hold every current destination, gets 409 `databasus_backup_in_use`. Its storages leave the Databasus backup selection and exclusions when the deletion succeeds. Retained storage references take priority over cleanup and get 409 `in_use`. Otherwise outstanding file cleanup on any affected storage gets 409 `cleanup_pending`; wait for cleanup or explicitly delete those storages individually. No bulk abandonment is available. Outsiders get 404 `not_found`, insufficient roles get 403 `permission_denied`. Instance admins retain workspace access. The deletion happens completely or not at all.
+// Requires `WORKSPACE_OWNER`. Removes memberships, notifiers and storages. A `409` leaves the workspace intact:
+//
+// - `workspace_not_empty`: move or delete the databases first.
+// - `databasus_backup_in_use`: add another instance backup destination.
+// - `in_use`: a storage is still referenced.
+// - `cleanup_pending`: wait for file cleanup or delete affected storages individually.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -33738,7 +35164,7 @@ func (c *ClientWithResponses) DeleteWorkspaceWithResponse(ctx context.Context, w
 
 // GetWorkspaceWithResponse Get a workspace
 //
-// A user who is not a member of the workspace gets 404 `not_found`, as for a workspace that does not exist.
+// Returns `404 not_found` if the workspace is missing or inaccessible.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -33751,9 +35177,9 @@ func (c *ClientWithResponses) GetWorkspaceWithResponse(ctx context.Context, work
 	return ParseGetWorkspaceResponse(rsp)
 }
 
-// UpdateWorkspaceWithBodyWithResponse Replace the name of a workspace
+// UpdateWorkspaceWithBodyWithResponse Rename a workspace
 //
-// Needs the role `WORKSPACE_ADMIN` or `WORKSPACE_OWNER`; a viewer or a member gets 403 `permission_denied`.
+// Requires `WORKSPACE_ADMIN` or `WORKSPACE_OWNER`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -33766,9 +35192,9 @@ func (c *ClientWithResponses) UpdateWorkspaceWithBodyWithResponse(ctx context.Co
 	return ParseUpdateWorkspaceResponse(rsp)
 }
 
-// UpdateWorkspaceWithResponse Replace the name of a workspace
+// UpdateWorkspaceWithResponse Rename a workspace
 //
-// Needs the role `WORKSPACE_ADMIN` or `WORKSPACE_OWNER`; a viewer or a member gets 403 `permission_denied`.
+// Requires `WORKSPACE_ADMIN` or `WORKSPACE_OWNER`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -33781,9 +35207,9 @@ func (c *ClientWithResponses) UpdateWorkspaceWithResponse(ctx context.Context, w
 	return ParseUpdateWorkspaceResponse(rsp)
 }
 
-// TransferWorkspaceOwnershipWithBodyWithResponse Make another member the owner of a workspace
+// TransferWorkspaceOwnershipWithBodyWithResponse Transfer workspace ownership
 //
-// Needs the role `WORKSPACE_OWNER`. The previous owner becomes `WORKSPACE_ADMIN`. A member of another workspace gets 404 `not_found`, and naming the current owner changes nothing.
+// Only the owner can transfer ownership to another member. The previous owner becomes `WORKSPACE_ADMIN`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -33796,9 +35222,9 @@ func (c *ClientWithResponses) TransferWorkspaceOwnershipWithBodyWithResponse(ctx
 	return ParseTransferWorkspaceOwnershipResponse(rsp)
 }
 
-// TransferWorkspaceOwnershipWithResponse Make another member the owner of a workspace
+// TransferWorkspaceOwnershipWithResponse Transfer workspace ownership
 //
-// Needs the role `WORKSPACE_OWNER`. The previous owner becomes `WORKSPACE_ADMIN`. A member of another workspace gets 404 `not_found`, and naming the current owner changes nothing.
+// Only the owner can transfer ownership to another member. The previous owner becomes `WORKSPACE_ADMIN`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -33809,6 +35235,180 @@ func (c *ClientWithResponses) TransferWorkspaceOwnershipWithResponse(ctx context
 		return nil, err
 	}
 	return ParseTransferWorkspaceOwnershipResponse(rsp)
+}
+
+// ParseListApiTokensResponse parses an HTTP response from a ListApiTokensWithResponse call
+func ParseListApiTokensResponse(rsp *http.Response) (*ListApiTokensResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListApiTokensResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Items []ApiToken `json:"items"`
+
+			// NextCursor Absent on the last page
+			NextCursor *string `json:"nextCursor,omitempty"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateApiTokenResponse parses an HTTP response from a CreateApiTokenWithResponse call
+func ParseCreateApiTokenResponse(rsp *http.Response) (*CreateApiTokenResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateApiTokenResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest struct {
+			// CreatedAt When the token was created
+			CreatedAt time.Time `json:"createdAt"`
+
+			// Id Public identifier for deletion
+			Id openapi_types.UUID `json:"id"`
+
+			// Name The name chosen by the owner
+			Name string `json:"name"`
+
+			// Token Send this secret as a Bearer token
+			Token string `json:"token"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 201:
+		var headers CreateApiTokenResponse201Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers201 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseDeleteApiTokenResponse parses an HTTP response from a DeleteApiTokenWithResponse call
+func ParseDeleteApiTokenResponse(rsp *http.Response) (*DeleteApiTokenResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteApiTokenResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
 }
 
 // ParseListAuditEventsResponse parses an HTTP response from a ListAuditEventsWithResponse call

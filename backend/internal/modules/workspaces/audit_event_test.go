@@ -14,6 +14,75 @@ import (
 	apiclient "databasus-backend/internal/lib/apiclient"
 )
 
+func TestPersonalAPITokenAccess(t *testing.T) {
+	t.Parallel()
+	t.Run("uses current permissions when membership or instance role changes", func(t *testing.T) {
+		t.Parallel()
+
+		tm := newTeam(t)
+		member := tm.app.CreateNonAdminUser(t, tm.admin)
+		token := apiclient.CreateAPIToken(t, member.Client).JSON201
+		script := member
+		script.Client = apiclient.New(t, tm.app.URL, apiclient.WithBearer(token.Token))
+		id := tm.workspace.Id
+
+		require.Equal(t, 404, getWorkspace(t, script, id).StatusCode())
+
+		added := addMember(t, tm.owner, id, member.Email, apiclient.AssignableWorkspaceRoleWORKSPACEADMIN)
+
+		require.Equal(t, 201, added.StatusCode())
+
+		renameWorkspaceSuccessfully(t, member, id, "Updated")
+		renameWorkspaceSuccessfully(t, tm.owner, id, tm.workspace.Name)
+		renameWorkspaceSuccessfully(t, script, id, "Updated")
+
+		events := apptest.ListAllAuditEvents(
+			t,
+			tm.admin,
+			apiclient.ListAuditEventsParams{AuthorUserId: &member.UserID, WorkspaceId: &id},
+		)
+
+		require.Len(t, events, 2)
+		require.Equal(t, member.UserID, events[0].Author.UserId)
+		require.Equal(t, events[0].Author, events[1].Author)
+		require.Equal(t, events[0].Message, events[1].Message)
+
+		changed := changeRole(t, tm.owner, added.JSON201.Id, apiclient.AssignableWorkspaceRoleWORKSPACEVIEWER)
+
+		require.Equal(t, 200, changed.StatusCode())
+
+		require.Equal(t, 403, renameWorkspace(t, script, id, "Denied").StatusCode())
+
+		require.Equal(t, 204, removeMember(t, tm.owner, added.JSON201.Id).StatusCode())
+		require.Equal(t, 404, getWorkspace(t, script, id).StatusCode())
+
+		target := tm.app.CreateNonAdminUser(t, tm.admin)
+
+		for _, role := range []apiclient.UserRole{apiclient.UserRoleADMIN, apiclient.UserRoleMEMBER} {
+			change, err := tm.admin.Client.ChangeUserRoleWithResponse(
+				t.Context(),
+				member.UserID,
+				apiclient.UserRoleChange{Role: role},
+			)
+			require.NoError(t, err)
+
+			require.Equal(t, 200, change.StatusCode())
+
+			addition := addMember(t, script, id, target.Email, apiclient.AssignableWorkspaceRoleWORKSPACEVIEWER)
+			users, err := script.Client.ListUsersWithResponse(t.Context(), nil)
+			require.NoError(t, err)
+
+			if role == apiclient.UserRoleADMIN {
+				require.Equal(t, http.StatusCreated, addition.StatusCode())
+				require.Equal(t, http.StatusOK, users.StatusCode())
+			} else {
+				require.Equal(t, http.StatusNotFound, addition.StatusCode())
+				require.Equal(t, http.StatusForbidden, users.StatusCode())
+			}
+		}
+	})
+}
+
 func TestListAuditEvents(t *testing.T) {
 	t.Parallel()
 

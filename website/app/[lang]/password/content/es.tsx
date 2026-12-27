@@ -41,7 +41,8 @@ export const metadata: Metadata = {
 export default function PasswordResetPage() {
   const resetPasswordCommand = `docker exec -it databasus ./main --new-password="YourNewSecurePassword123" --email="owner@example.com"`;
   const listAdminsCommand = `docker exec -it databasus ./main --list-admins`;
-  const createUserCommand = `docker exec -it databasus ./main --create-user --email="ops@example.com" --password="YourSecurePassword123" --role=admin`;
+  const createUserCommand = `docker exec databasus databasus --create-user --email=alex@example.com --role=admin`;
+  const tokenCommand = `docker exec databasus databasus --create-api-token --email=alex@example.com`;
   const disableTwoFactorCommand = `docker exec -it databasus ./main --disable-2fa`;
   const resetTwoFactorCommand = `docker exec -it databasus ./main --reset-2fa --email="owner@example.com"`;
 
@@ -205,11 +206,12 @@ export default function PasswordResetPage() {
                   cuenta. Debe ser una dirección válida.
                 </li>
                 <li>
-                  <strong>--password</strong>: la contraseña de la nueva cuenta,
-                  de al menos 8 caracteres.
+                  <strong>--password</strong>: contraseña opcional de al menos 8
+                  caracteres. Si la omite, Databasus genera una y la muestra una
+                  sola vez. Guárdela de inmediato.
                 </li>
                 <li>
-                  <strong>--role</strong>: <code>admin</code> o{" "}
+                  <strong>--role</strong>: rol obligatorio, <code>admin</code> o{" "}
                   <code>member</code>.
                 </li>
                 <li>
@@ -231,6 +233,23 @@ export default function PasswordResetPage() {
               <p>
                 Para cambiar la contraseña, use <code>--new-password</code>.
               </p>
+              <p>
+                Para crear un token de API personal, indique el correo de un
+                usuario activo. Cada ejecución crea un token nuevo.
+              </p>
+              <div className="relative my-6">
+                <pre className="overflow-x-auto rounded-lg bg-gray-900 p-4 text-sm text-gray-100">
+                  <code>{tokenCommand}</code>
+                </pre>
+                <div className="absolute right-2 top-2">
+                  <CopyButton lang="es" text={tokenCommand} />
+                </div>
+              </div>
+              <p>
+                Sin <code>-t</code>, stdout solo contiene el token. El comando
+                lo muestra una sola vez. Puede eliminarlo desde el perfil del usuario.
+              </p>
+
               <h2 id="disable-two-factor">Dejar de exigir 2FA</h2>
 
               <p>

@@ -143,6 +143,10 @@ func (m *Module) GetUserCount(ctx context.Context) (int64, error) {
 	return m.directory.GetUserCount(ctx)
 }
 
+func (m *Module) CreateAPITokenFromConsole(ctx context.Context, email string) (string, error) {
+	return m.accounts.CreateAPITokenFromConsole(ctx, email)
+}
+
 func (m *Module) CreateUserFromConsole(
 	ctx context.Context,
 	request accounts.ConsoleUserRequest,

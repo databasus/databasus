@@ -8,38 +8,47 @@ import (
 
 	"databasus-backend/internal/lib/apierror"
 	"databasus-backend/internal/lib/background"
+	"databasus-backend/internal/modules/databases"
 	"databasus-backend/internal/modules/instancebackups/internal/catalog"
 	"databasus-backend/internal/modules/instancebackups/internal/configs"
 	"databasus-backend/internal/modules/instancebackups/internal/health"
 	instancebackupshttpapi "databasus-backend/internal/modules/instancebackups/internal/httpapi"
+	"databasus-backend/internal/modules/instancebackups/internal/onboarding"
 	"databasus-backend/internal/modules/storages"
 )
 
 type (
 	Deps struct {
-		Handler *instancebackupshttpapi.Handler
-		Configs *configs.Service
-		Catalog *catalog.Service
-		Health  *health.Service
-		Jobs    []background.Job
+		Handler    *instancebackupshttpapi.Handler
+		Configs    *configs.Service
+		Catalog    *catalog.Service
+		Health     *health.Service
+		Onboarding *onboarding.Service
+		Jobs       []background.Job
 	}
 	Module struct {
-		handler *instancebackupshttpapi.Handler
-		configs *configs.Service
-		catalog *catalog.Service
-		health  *health.Service
-		jobs    []background.Job
+		handler    *instancebackupshttpapi.Handler
+		configs    *configs.Service
+		catalog    *catalog.Service
+		health     *health.Service
+		onboarding *onboarding.Service
+		jobs       []background.Job
 	}
 )
 
 func New(deps Deps) *Module {
 	return &Module{
-		handler: deps.Handler,
-		configs: deps.Configs,
-		catalog: deps.Catalog,
-		health:  deps.Health,
-		jobs:    deps.Jobs,
+		handler:    deps.Handler,
+		configs:    deps.Configs,
+		catalog:    deps.Catalog,
+		health:     deps.Health,
+		onboarding: deps.Onboarding,
+		jobs:       deps.Jobs,
 	}
+}
+
+func (m *Module) OnDatabaseCreated(ctx context.Context, _ databases.DatabaseCreated) error {
+	return m.onboarding.OnDatabaseCreated(ctx)
 }
 
 // OnStorageDeleting refuses removing the last destination first; another destination or a storage

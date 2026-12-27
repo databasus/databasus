@@ -1,4 +1,4 @@
-// Package logging builds the application's slog pipeline: a stdout console sink, an optional
+// Package logging builds the application's slog pipeline: a console sink, an optional
 // rotating file, and an optional OpenTelemetry exporter, fanned out from a single handler.
 //
 // Redaction lives here rather than at call sites because every sink must be covered by it, and a
@@ -8,6 +8,7 @@ package logging
 import (
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 
 	"databasus-backend/internal/lib/config"
@@ -26,13 +27,13 @@ type Logging struct {
 
 // New fails on a malformed log export setting: such a typo's only alternative is shipping no logs
 // and no error. A sink that fails to open only disables itself and is reported as a warning.
-func New(ctx context.Context, loadedConfig config.Config) (*Logging, error) {
+func New(ctx context.Context, loadedConfig config.Config, console io.Writer) (*Logging, error) {
 	loadedSettings, err := newSettings(loadedConfig)
 	if err != nil {
 		return nil, err
 	}
 
-	assembledSinks := buildSinks(ctx, loadedSettings)
+	assembledSinks := buildSinks(ctx, loadedSettings, console)
 	logging := assemble(assembledSinks, loadedSettings.level)
 
 	for _, failure := range assembledSinks.failures {
@@ -47,10 +48,9 @@ func New(ctx context.Context, loadedConfig config.Config) (*Logging, error) {
 	return logging, nil
 }
 
-// NewStdout logs to stdout alone. It reports a configuration that could not be loaded, when the
-// settings of the other sinks are unknown.
-func NewStdout() *Logging {
-	return assemble(builtSinks{handlers: []slog.Handler{newStdoutHandler(false)}}, slog.LevelInfo)
+// NewConsole reports startup errors before the other sinks can be configured.
+func NewConsole(console io.Writer) *Logging {
+	return assemble(builtSinks{handlers: []slog.Handler{newConsoleHandler(console, false)}}, slog.LevelInfo)
 }
 
 // NewWithSinks logs every level to the given sinks after the same masking and context attributes
@@ -109,8 +109,8 @@ type builtSinks struct {
 
 // buildSinks reports failures instead of logging them: it runs before the logger exists, and an
 // optional sink that fails to open must not take the process down the way malformed config does.
-func buildSinks(ctx context.Context, loadedSettings settings) builtSinks {
-	assembledSinks := builtSinks{handlers: []slog.Handler{newStdoutHandler(loadedSettings.isConsoleColored)}}
+func buildSinks(ctx context.Context, loadedSettings settings, console io.Writer) builtSinks {
+	assembledSinks := builtSinks{handlers: []slog.Handler{newConsoleHandler(console, loadedSettings.isConsoleColored)}}
 
 	if loadedSettings.file.isEnabled {
 		fileWriter, err := newRotatingFileWriter(rotatingFileSpec{

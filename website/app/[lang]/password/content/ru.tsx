@@ -41,7 +41,8 @@ export const metadata: Metadata = {
 export default function PasswordResetPage() {
   const resetPasswordCommand = `docker exec -it databasus ./main --new-password="YourNewSecurePassword123" --email="owner@example.com"`;
   const listAdminsCommand = `docker exec -it databasus ./main --list-admins`;
-  const createUserCommand = `docker exec -it databasus ./main --create-user --email="ops@example.com" --password="YourSecurePassword123" --role=admin`;
+  const createUserCommand = `docker exec databasus databasus --create-user --email=alex@example.com --role=admin`;
+  const tokenCommand = `docker exec databasus databasus --create-api-token --email=alex@example.com`;
   const disableTwoFactorCommand = `docker exec -it databasus ./main --disable-2fa`;
   const resetTwoFactorCommand = `docker exec -it databasus ./main --reset-2fa --email="owner@example.com"`;
 
@@ -201,12 +202,13 @@ export default function PasswordResetPage() {
                   должен быть корректным.
                 </li>
                 <li>
-                  <strong>--password</strong>: пароль новой учетной записи, не
-                  короче 8 символов.
+                  <strong>--password</strong>: необязательный пароль от 8
+                  символов. Если его пропустить, Databasus сгенерирует пароль и
+                  покажет один раз. Сразу сохраните его.
                 </li>
                 <li>
-                  <strong>--role</strong>: <code>admin</code> или{" "}
-                  <code>member</code>.
+                  <strong>--role</strong>: обязательная роль, <code>admin</code>{" "}
+                  или <code>member</code>.
                 </li>
                 <li>
                   <strong>--name</strong>: отображаемое имя, необязательно. Без
@@ -226,6 +228,23 @@ export default function PasswordResetPage() {
 
               <p>
                 Для смены пароля используйте <code>--new-password</code>.
+              </p>
+
+              <p>
+                Чтобы создать персональный API-токен, укажите email активного
+                пользователя. При каждом запуске создается новый токен.
+              </p>
+              <div className="relative my-6">
+                <pre className="overflow-x-auto rounded-lg bg-gray-900 p-4 text-sm text-gray-100">
+                  <code>{tokenCommand}</code>
+                </pre>
+                <div className="absolute right-2 top-2">
+                  <CopyButton text={tokenCommand} lang="ru" />
+                </div>
+              </div>
+              <p>
+                Без <code>-t</code> в stdout попадает только токен. Команда
+                показывает его один раз. Удалить токен можно в профиле пользователя.
               </p>
 
               <h2 id="disable-two-factor">Отключить требование 2FA</h2>

@@ -36,6 +36,10 @@ func NewService(deps Deps) *Service {
 	}
 }
 
+func (s *Service) OnDatabaseCreated(ctx context.Context) error {
+	return s.completions.insertIfMissing(ctx, StepSetupChoice, s.clock.Now())
+}
+
 func (s *Service) GetPendingSteps(ctx context.Context) ([]Step, error) {
 	completedSteps, err := s.completions.listCompletedSteps(ctx)
 	if err != nil {

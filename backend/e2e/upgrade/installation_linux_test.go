@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	contract "databasus-backend/api"
 	containers "databasus-backend/internal/lib/testcontainers"
 )
 
@@ -61,6 +62,12 @@ func checkInstallation(t *testing.T, hasOverride bool) {
 	require.NoError(t, err)
 	require.Contains(t, string(file), `"level":"INFO"`)
 	require.Contains(t, string(file), "client tools verified")
+
+	document, err := docker.ReadFileFromContainer(ctx, name, "/app/openapi.yaml")
+	require.NoError(t, err)
+
+	require.Equal(t, contract.OpenAPI, document)
+
 	runtimeFile, err := docker.ReadFileFromContainer(ctx, name, "/app/ui/build/runtime-config.js")
 	require.NoError(t, err)
 	require.NotContains(t, string(runtimeFile), "CONTAINER_ARCH")

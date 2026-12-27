@@ -3,34 +3,39 @@ package signin
 import (
 	"context"
 	"errors"
-	"fmt"
 
+	"databasus-backend/internal/modules/users/internal/accounts"
 	"databasus-backend/internal/modules/users/internal/identity"
 	"databasus-backend/internal/modules/users/internal/sessions"
 )
 
+func (s *Service) AuthenticateAPIToken(ctx context.Context, digest string) (identity.Actor, error) {
+	return activeActor(s.accounts.GetAPITokenOwner(ctx, digest))
+}
+
 func (s *Service) Authenticate(ctx context.Context, token string) (identity.Actor, sessions.Current, error) {
 	session, err := s.sessions.Authenticate(ctx, token)
 	if errors.Is(err, sessions.ErrSessionNotFound) {
-		return identity.Actor{}, sessions.Current{}, fmt.Errorf("%w: %w", ErrInvalidSession, err)
+		return identity.Actor{}, sessions.Current{}, ErrInvalidCredential
 	}
 
 	if err != nil {
 		return identity.Actor{}, sessions.Current{}, err
 	}
 
-	user, isFound, err := s.accounts.GetRecord(ctx, session.UserID)
+	actor, err := activeActor(s.accounts.GetRecord(ctx, session.UserID))
+
+	return actor, session, err
+}
+
+func activeActor(user accounts.UserRecord, isFound bool, err error) (identity.Actor, error) {
 	if err != nil {
-		return identity.Actor{}, sessions.Current{}, err
+		return identity.Actor{}, err
 	}
 
-	if !isFound {
-		return identity.Actor{}, sessions.Current{}, fmt.Errorf("%w: the user does not exist", ErrInvalidSession)
+	if !isFound || !user.IsActive() {
+		return identity.Actor{}, ErrInvalidCredential
 	}
 
-	if !user.IsActive() {
-		return identity.Actor{}, sessions.Current{}, fmt.Errorf("%w: the user is not active", ErrInvalidSession)
-	}
-
-	return user.ToActor(), session, nil
+	return user.ToActor(), nil
 }

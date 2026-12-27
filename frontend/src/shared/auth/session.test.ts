@@ -66,6 +66,30 @@ describe('Session', () => {
     dispose();
   });
 
+  it('notifies once when a guard reads the new account before queued storage events', () => {
+    activateSession({ userId: 'owner' });
+    const observer = vi.fn();
+    const dispose = subscribeSession(observer);
+    const storage = { key: 'databasus_user_id', storageArea: localStorage };
+
+    try {
+      localStorage.setItem(storage.key, 'next');
+      const current = getSessionSnapshot();
+
+      window.dispatchEvent(
+        new StorageEvent('storage', { ...storage, oldValue: 'owner', newValue: null }),
+      );
+      window.dispatchEvent(
+        new StorageEvent('storage', { ...storage, oldValue: null, newValue: 'next' }),
+      );
+
+      expect(observer).toHaveBeenCalledOnce();
+      expect(getSessionSnapshot()).toBe(current);
+    } finally {
+      dispose();
+    }
+  });
+
   it('preserves preferences and clears account selection when a session is replaced', () => {
     activateSession({ userId: 'first-owner' });
     const firstSession = getSessionSnapshot();

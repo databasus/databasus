@@ -19,7 +19,7 @@ func TestCrossOriginRequests(t *testing.T) {
 	}{
 		{
 			name:    "returns 403 permission_denied and keeps the session when another site sends a change",
-			headers: map[string]string{"Sec-Fetch-Site": "cross-site"}, expectedStatus: http.StatusForbidden,
+			headers: map[string]string{"Sec-Fetch-Site": "cross-site", "Authorization": "Bearer invalid"}, expectedStatus: http.StatusForbidden,
 		},
 		{
 			name:    "returns 403 permission_denied when a sibling subdomain sends a change",

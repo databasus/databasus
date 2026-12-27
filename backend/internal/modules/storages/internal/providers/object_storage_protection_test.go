@@ -95,6 +95,7 @@ func checkObjectStorageProtection(t *testing.T, target objectStorageTarget) {
 		testwait.Until(t, "the cloud preflight confirms active retention", func(ctx context.Context) error {
 			err := target.provider.CheckDeletion(ctx, access)
 			require.Error(t, err, "preflight allowed deletion of locked object %s", key)
+
 			if errors.Is(err, refusal) {
 				return nil
 			}

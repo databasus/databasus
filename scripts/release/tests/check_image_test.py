@@ -24,6 +24,10 @@ STUB_SOURCES = {
                     echo "${STUB_LIST_ADMINS_OUTPUT:-smoke-admin@example.com}"
                     exit 0
                 fi
+                if [[ " $* " == *" --create-api-token --email=smoke-admin@example.com "* ]]; then
+                    echo "${STUB_TOKEN_OUTPUT-dbs_test}"
+                    exit 0
+                fi
                 if [[ " $* " == *" --new-password="* ]]; then
                     for arg in "$@"; do
                         case "$arg" in
@@ -150,6 +154,14 @@ class CheckImageTest(unittest.TestCase):
         self.assert_container_removed()
         self.assertNotIn("Init1!", image_check.stdout + image_check.stderr)
         self.assertNotIn("Rot2!", image_check.stdout + image_check.stderr)
+        self.assertNotIn("dbs_test", image_check.stdout + image_check.stderr)
+
+    def test_fails_when_the_console_returns_no_token(self) -> None:
+        image_check = self.run_image_check(STUB_TOKEN_OUTPUT="")
+
+        self.assertEqual(image_check.returncode, 1)
+        self.assertIn("--create-api-token did not return a token", image_check.stdout)
+        self.assert_container_removed()
 
     def test_fails_when_the_health_check_never_answers(self) -> None:
         image_check = self.run_image_check(STUB_HEALTH_CODE="503")

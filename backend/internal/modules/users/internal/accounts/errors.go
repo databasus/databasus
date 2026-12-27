@@ -9,6 +9,9 @@ import (
 )
 
 var (
+	ErrAPITokenNotFound = &apierror.Problem{
+		Code: apierror.CodeNotFound, Detail: "the API token does not exist", Errors: nil,
+	}
 	ErrUserNotFound = &apierror.Problem{
 		Code:   apierror.CodeNotFound,
 		Detail: "the user does not exist",
@@ -81,6 +84,7 @@ var (
 	ErrConsolePasswordTooShort = fmt.Errorf("the password must be at least %d characters long",
 		identity.MinPasswordLength)
 	ErrConsoleUserNotFound = errors.New("no user has this email address")
+	ErrConsoleUserInactive = errors.New("the account is inactive")
 	// ErrConsoleFirstUserMustBeAdmin keeps an instance from getting a member as its first user,
 	// which would leave nobody able to grant the admin role.
 	ErrConsoleFirstUserMustBeAdmin = errors.New(

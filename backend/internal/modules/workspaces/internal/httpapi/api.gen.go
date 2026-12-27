@@ -370,7 +370,7 @@ type OwnershipTransfer struct {
 	NewOwnerMemberId openapi_types.UUID `json:"newOwnerMemberId"`
 }
 
-// Problem An error in the RFC 9457 format. The client chooses its text by `code`
+// Problem Branch on `code`. For `invalid_request`, check `errors` for field corrections when present. Use `detail` for diagnostics. A 401 `unauthenticated` requires a valid credential. A 403 `permission_denied` means the caller lacks permission. A 404 `not_found` can also mean the caller cannot see the workspace.
 type Problem struct {
 	// Code The cause of the error for programs; a value never changes its meaning
 	Code ProblemCode `json:"code"`
@@ -666,46 +666,46 @@ type ServerInterface interface {
 	// ListAuditEvents List audit events
 	// (GET /audit-events)
 	ListAuditEvents(c *gin.Context, params ListAuditEventsParams)
-	// CheckWorkspaceInvitation Check an invitation link before signing up through it
+	// CheckWorkspaceInvitation Check an invitation
 	// (POST /workspace-invitation-checks)
 	CheckWorkspaceInvitation(c *gin.Context)
-	// ListWorkspaceInvitations List the live invitations of a workspace
+	// ListWorkspaceInvitations List active invitations
 	// (GET /workspace-invitations)
 	ListWorkspaceInvitations(c *gin.Context, params ListWorkspaceInvitationsParams)
-	// CreateWorkspaceInvitation Create a one-time invitation link into a workspace
+	// CreateWorkspaceInvitation Create a one-time invitation
 	// (POST /workspace-invitations)
 	CreateWorkspaceInvitation(c *gin.Context)
-	// RevokeWorkspaceInvitation Revoke an invitation, so its link stops working
+	// RevokeWorkspaceInvitation Revoke an invitation
 	// (DELETE /workspace-invitations/{workspaceInvitationId})
 	RevokeWorkspaceInvitation(c *gin.Context, workspaceInvitationId WorkspaceInvitationId)
-	// ListWorkspaceMembers List the members of a workspace
+	// ListWorkspaceMembers List workspace members
 	// (GET /workspace-members)
 	ListWorkspaceMembers(c *gin.Context, params ListWorkspaceMembersParams)
-	// AddWorkspaceMember Add a user to a workspace by email address
+	// AddWorkspaceMember Add a workspace member
 	// (POST /workspace-members)
 	AddWorkspaceMember(c *gin.Context)
-	// RemoveWorkspaceMember Remove a member from a workspace
+	// RemoveWorkspaceMember Remove a workspace member
 	// (DELETE /workspace-members/{memberId})
 	RemoveWorkspaceMember(c *gin.Context, memberId MemberId)
-	// ChangeWorkspaceMemberRole Replace the role of a member
+	// ChangeWorkspaceMemberRole Change a workspace role
 	// (PUT /workspace-members/{memberId})
 	ChangeWorkspaceMemberRole(c *gin.Context, memberId MemberId)
-	// ListWorkspaces List the workspaces of the signed-in user
+	// ListWorkspaces List workspaces
 	// (GET /workspaces)
 	ListWorkspaces(c *gin.Context, params ListWorkspacesParams)
-	// CreateWorkspace Create a workspace owned by the signed-in user
+	// CreateWorkspace Create a workspace
 	// (POST /workspaces)
 	CreateWorkspace(c *gin.Context)
-	// DeleteWorkspace Delete a workspace with its notifiers, storages and members
+	// DeleteWorkspace Delete a workspace
 	// (DELETE /workspaces/{workspaceId})
 	DeleteWorkspace(c *gin.Context, workspaceId WorkspaceId)
 	// GetWorkspace Get a workspace
 	// (GET /workspaces/{workspaceId})
 	GetWorkspace(c *gin.Context, workspaceId WorkspaceId)
-	// UpdateWorkspace Replace the name of a workspace
+	// UpdateWorkspace Rename a workspace
 	// (PUT /workspaces/{workspaceId})
 	UpdateWorkspace(c *gin.Context, workspaceId WorkspaceId)
-	// TransferWorkspaceOwnership Make another member the owner of a workspace
+	// TransferWorkspaceOwnership Transfer workspace ownership
 	// (POST /workspaces/{workspaceId}/transfer-ownership)
 	TransferWorkspaceOwnership(c *gin.Context, workspaceId WorkspaceId)
 }
@@ -2575,46 +2575,46 @@ type StrictServerInterface interface {
 	// ListAuditEvents List audit events
 	// (GET /audit-events)
 	ListAuditEvents(ctx context.Context, request ListAuditEventsRequestObject) (ListAuditEventsResponseObject, error)
-	// CheckWorkspaceInvitation Check an invitation link before signing up through it
+	// CheckWorkspaceInvitation Check an invitation
 	// (POST /workspace-invitation-checks)
 	CheckWorkspaceInvitation(ctx context.Context, request CheckWorkspaceInvitationRequestObject) (CheckWorkspaceInvitationResponseObject, error)
-	// ListWorkspaceInvitations List the live invitations of a workspace
+	// ListWorkspaceInvitations List active invitations
 	// (GET /workspace-invitations)
 	ListWorkspaceInvitations(ctx context.Context, request ListWorkspaceInvitationsRequestObject) (ListWorkspaceInvitationsResponseObject, error)
-	// CreateWorkspaceInvitation Create a one-time invitation link into a workspace
+	// CreateWorkspaceInvitation Create a one-time invitation
 	// (POST /workspace-invitations)
 	CreateWorkspaceInvitation(ctx context.Context, request CreateWorkspaceInvitationRequestObject) (CreateWorkspaceInvitationResponseObject, error)
-	// RevokeWorkspaceInvitation Revoke an invitation, so its link stops working
+	// RevokeWorkspaceInvitation Revoke an invitation
 	// (DELETE /workspace-invitations/{workspaceInvitationId})
 	RevokeWorkspaceInvitation(ctx context.Context, request RevokeWorkspaceInvitationRequestObject) (RevokeWorkspaceInvitationResponseObject, error)
-	// ListWorkspaceMembers List the members of a workspace
+	// ListWorkspaceMembers List workspace members
 	// (GET /workspace-members)
 	ListWorkspaceMembers(ctx context.Context, request ListWorkspaceMembersRequestObject) (ListWorkspaceMembersResponseObject, error)
-	// AddWorkspaceMember Add a user to a workspace by email address
+	// AddWorkspaceMember Add a workspace member
 	// (POST /workspace-members)
 	AddWorkspaceMember(ctx context.Context, request AddWorkspaceMemberRequestObject) (AddWorkspaceMemberResponseObject, error)
-	// RemoveWorkspaceMember Remove a member from a workspace
+	// RemoveWorkspaceMember Remove a workspace member
 	// (DELETE /workspace-members/{memberId})
 	RemoveWorkspaceMember(ctx context.Context, request RemoveWorkspaceMemberRequestObject) (RemoveWorkspaceMemberResponseObject, error)
-	// ChangeWorkspaceMemberRole Replace the role of a member
+	// ChangeWorkspaceMemberRole Change a workspace role
 	// (PUT /workspace-members/{memberId})
 	ChangeWorkspaceMemberRole(ctx context.Context, request ChangeWorkspaceMemberRoleRequestObject) (ChangeWorkspaceMemberRoleResponseObject, error)
-	// ListWorkspaces List the workspaces of the signed-in user
+	// ListWorkspaces List workspaces
 	// (GET /workspaces)
 	ListWorkspaces(ctx context.Context, request ListWorkspacesRequestObject) (ListWorkspacesResponseObject, error)
-	// CreateWorkspace Create a workspace owned by the signed-in user
+	// CreateWorkspace Create a workspace
 	// (POST /workspaces)
 	CreateWorkspace(ctx context.Context, request CreateWorkspaceRequestObject) (CreateWorkspaceResponseObject, error)
-	// DeleteWorkspace Delete a workspace with its notifiers, storages and members
+	// DeleteWorkspace Delete a workspace
 	// (DELETE /workspaces/{workspaceId})
 	DeleteWorkspace(ctx context.Context, request DeleteWorkspaceRequestObject) (DeleteWorkspaceResponseObject, error)
 	// GetWorkspace Get a workspace
 	// (GET /workspaces/{workspaceId})
 	GetWorkspace(ctx context.Context, request GetWorkspaceRequestObject) (GetWorkspaceResponseObject, error)
-	// UpdateWorkspace Replace the name of a workspace
+	// UpdateWorkspace Rename a workspace
 	// (PUT /workspaces/{workspaceId})
 	UpdateWorkspace(ctx context.Context, request UpdateWorkspaceRequestObject) (UpdateWorkspaceResponseObject, error)
-	// TransferWorkspaceOwnership Make another member the owner of a workspace
+	// TransferWorkspaceOwnership Transfer workspace ownership
 	// (POST /workspaces/{workspaceId}/transfer-ownership)
 	TransferWorkspaceOwnership(ctx context.Context, request TransferWorkspaceOwnershipRequestObject) (TransferWorkspaceOwnershipResponseObject, error)
 }

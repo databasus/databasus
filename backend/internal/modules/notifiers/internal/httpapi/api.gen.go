@@ -552,7 +552,7 @@ type NotifierSettings struct {
 
 // NotifierSettingsTest Settings to send a test message with
 type NotifierSettingsTest struct {
-	// NotifierId A saved notifier of the workspace whose stored secrets fill the ones left out at its resource address
+	// NotifierId Reuse omitted secrets from this notifier at the same address.
 	NotifierId *openapi_types.UUID `json:"notifierId,omitempty"`
 
 	// Settings The settings of the notifier's channel; `type` tells the channels apart
@@ -586,7 +586,7 @@ type NotifierUpdate struct {
 	Settings NotifierSettings `json:"settings"`
 }
 
-// Problem An error in the RFC 9457 format. The client chooses its text by `code`
+// Problem Branch on `code`. For `invalid_request`, check `errors` for field corrections when present. Use `detail` for diagnostics. A 401 `unauthenticated` requires a valid credential. A 403 `permission_denied` means the caller lacks permission. A 404 `not_found` can also mean the caller cannot see the workspace.
 type Problem struct {
 	// Code The cause of the error for programs; a value never changes its meaning
 	Code ProblemCode `json:"code"`
@@ -640,7 +640,7 @@ type TeamsNotifierSettings struct {
 // TeamsNotifierSettingsType Always `TEAMS`
 type TeamsNotifierSettingsType string
 
-// TelegramNotifierSettings Messages of a Telegram bot
+// TelegramNotifierSettings Resend `botToken` if you change the Bot API URL, switch the proxy on or off, or supply a nonempty `proxyUrl`. Turning off the proxy clears its URL.
 type TelegramNotifierSettings struct {
 	// BotApiUrl The Bot API server, absent for the official one
 	BotApiUrl *string `json:"botApiUrl,omitempty"`
@@ -672,7 +672,7 @@ type WebhookHeader struct {
 	// Name The name of the header, an RFC 9110 token: one or more ASCII letters, digits or the characters !#$%&'*+-.^_`|~. Any other name is refused with 400
 	Name string `json:"name"`
 
-	// Value The value; left out on a change at the same URL, it keeps the stored value of the header with this name
+	// Value At the same URL, omit `value` or send an empty string to reuse the value for this header name (case insensitive). Remove the header from the list to delete it.
 	Value *string `json:"value,omitempty"`
 }
 
@@ -1058,28 +1058,28 @@ func (t *NotifierSettings) UnmarshalJSON(b []byte) error {
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
-	// TestNotifierSettings Send a test message with settings that are not saved
+	// TestNotifierSettings Test unsaved notifier settings
 	// (POST /notifier-tests)
 	TestNotifierSettings(c *gin.Context)
-	// ListNotifiers List the notifiers of a workspace
+	// ListNotifiers List workspace notifiers
 	// (GET /notifiers)
 	ListNotifiers(c *gin.Context, params ListNotifiersParams)
-	// CreateNotifier Create a notifier in a workspace
+	// CreateNotifier Create a notifier
 	// (POST /notifiers)
 	CreateNotifier(c *gin.Context)
 	// DeleteNotifier Delete a notifier
 	// (DELETE /notifiers/{notifierId})
 	DeleteNotifier(c *gin.Context, notifierId NotifierId)
-	// GetNotifier Get a notifier without its secrets
+	// GetNotifier Get notifier settings
 	// (GET /notifiers/{notifierId})
 	GetNotifier(c *gin.Context, notifierId NotifierId)
-	// UpdateNotifier Replace the name and the settings of a notifier
+	// UpdateNotifier Update a notifier
 	// (PUT /notifiers/{notifierId})
 	UpdateNotifier(c *gin.Context, notifierId NotifierId)
-	// TestNotifier Send a test message through a saved notifier
+	// TestNotifier Test a saved notifier
 	// (POST /notifiers/{notifierId}/test)
 	TestNotifier(c *gin.Context, notifierId NotifierId)
-	// TransferNotifier Move a notifier to another workspace
+	// TransferNotifier Move a notifier
 	// (POST /notifiers/{notifierId}/transfer)
 	TransferNotifier(c *gin.Context, notifierId NotifierId)
 }
@@ -2108,28 +2108,28 @@ func (response TransferNotifierdefaultApplicationProblemPlusJSONResponse) VisitT
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
-	// TestNotifierSettings Send a test message with settings that are not saved
+	// TestNotifierSettings Test unsaved notifier settings
 	// (POST /notifier-tests)
 	TestNotifierSettings(ctx context.Context, request TestNotifierSettingsRequestObject) (TestNotifierSettingsResponseObject, error)
-	// ListNotifiers List the notifiers of a workspace
+	// ListNotifiers List workspace notifiers
 	// (GET /notifiers)
 	ListNotifiers(ctx context.Context, request ListNotifiersRequestObject) (ListNotifiersResponseObject, error)
-	// CreateNotifier Create a notifier in a workspace
+	// CreateNotifier Create a notifier
 	// (POST /notifiers)
 	CreateNotifier(ctx context.Context, request CreateNotifierRequestObject) (CreateNotifierResponseObject, error)
 	// DeleteNotifier Delete a notifier
 	// (DELETE /notifiers/{notifierId})
 	DeleteNotifier(ctx context.Context, request DeleteNotifierRequestObject) (DeleteNotifierResponseObject, error)
-	// GetNotifier Get a notifier without its secrets
+	// GetNotifier Get notifier settings
 	// (GET /notifiers/{notifierId})
 	GetNotifier(ctx context.Context, request GetNotifierRequestObject) (GetNotifierResponseObject, error)
-	// UpdateNotifier Replace the name and the settings of a notifier
+	// UpdateNotifier Update a notifier
 	// (PUT /notifiers/{notifierId})
 	UpdateNotifier(ctx context.Context, request UpdateNotifierRequestObject) (UpdateNotifierResponseObject, error)
-	// TestNotifier Send a test message through a saved notifier
+	// TestNotifier Test a saved notifier
 	// (POST /notifiers/{notifierId}/test)
 	TestNotifier(ctx context.Context, request TestNotifierRequestObject) (TestNotifierResponseObject, error)
-	// TransferNotifier Move a notifier to another workspace
+	// TransferNotifier Move a notifier
 	// (POST /notifiers/{notifierId}/transfer)
 	TransferNotifier(ctx context.Context, request TransferNotifierRequestObject) (TransferNotifierResponseObject, error)
 }

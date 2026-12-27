@@ -41,7 +41,8 @@ export const metadata: Metadata = {
 export default function PasswordResetPage() {
   const resetPasswordCommand = `docker exec -it databasus ./main --new-password="YourNewSecurePassword123" --email="owner@example.com"`;
   const listAdminsCommand = `docker exec -it databasus ./main --list-admins`;
-  const createUserCommand = `docker exec -it databasus ./main --create-user --email="ops@example.com" --password="YourSecurePassword123" --role=admin`;
+  const createUserCommand = `docker exec databasus databasus --create-user --email=alex@example.com --role=admin`;
+  const tokenCommand = `docker exec databasus databasus --create-api-token --email=alex@example.com`;
   const disableTwoFactorCommand = `docker exec -it databasus ./main --disable-2fa`;
   const resetTwoFactorCommand = `docker exec -it databasus ./main --reset-2fa --email="owner@example.com"`;
 
@@ -188,10 +189,12 @@ export default function PasswordResetPage() {
                   <strong>--email</strong>：新账户的邮箱，必须是有效的邮箱地址。
                 </li>
                 <li>
-                  <strong>--password</strong>：新账户的密码，至少 8 个字符。
+                  <strong>--password</strong>：可选，密码至少包含 8
+                  个字符。省略此参数时，Databasus
+                  会自动生成密码，只显示一次，请立即保存。
                 </li>
                 <li>
-                  <strong>--role</strong>：<code>admin</code> 或{" "}
+                  <strong>--role</strong>：必填，选 <code>admin</code> 或{" "}
                   <code>member</code>。
                 </li>
                 <li>
@@ -208,6 +211,21 @@ export default function PasswordResetPage() {
 
               <p>
                 要更换密码，请使用 <code>--new-password</code>。
+              </p>
+
+              <p>
+                输入活跃用户的邮箱地址即可创建个人 API 令牌。每次运行命令都会创建一个新令牌。
+              </p>
+              <div className="relative my-6">
+                <pre className="overflow-x-auto rounded-lg bg-gray-900 p-4 text-sm text-gray-100">
+                  <code>{tokenCommand}</code>
+                </pre>
+                <div className="absolute right-2 top-2">
+                  <CopyButton text={tokenCommand} lang="zh" />
+                </div>
+              </div>
+              <p>
+                省略 <code>-t</code> 时，stdout 只输出令牌。命令只显示一次令牌。你可以在个人资料中删除令牌。
               </p>
 
               <h2 id="disable-two-factor">停止要求 2FA</h2>

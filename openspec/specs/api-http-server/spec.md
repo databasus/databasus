@@ -15,6 +15,11 @@ A request to a path under `/api/` that matches no API route SHALL get the status
 - **THEN** the response status is `404`
 - **AND** the content type is `application/problem+json` and the body's `code` is `not_found`
 
+#### Scenario: A script calls a user API path removed in a new release
+
+- **WHEN** a script requests a path that the installed release removed from the user API
+- **THEN** the server returns `404 not_found` without forwarding the request to a replacement operation
+
 #### Scenario: Frontend route on reload
 
 - **WHEN** a browser requests the frontend route `/auth/callback`
@@ -43,9 +48,9 @@ The HTTP server SHALL NOT end a response because a fixed time has passed since t
 - **WHEN** a user downloads a backup whose transfer takes longer than 130 seconds
 - **THEN** the download completes
 
-### Requirement: The application serves no API documentation interface
+### Requirement: Legacy Swagger paths remain unavailable
 
-The application SHALL NOT serve an API documentation interface (Swagger UI) or the API description that interface was built from, in any mode: neither with `ENV_MODE=production` nor with `ENV_MODE=development`. Requests to the former paths of the interface and of the description SHALL get the same `404` `Problem` response with `code` `not_found` as any unknown path under `/api/`. The description was built from code comments the compiler does not check, and it described neither errors nor authentication. A published map of every operation also makes weak spots easier to find and is of no use to the user of an installed instance.
+The application SHALL NOT serve Swagger UI or its legacy generated description in production or development. Requests to their former paths SHALL return the same `404` `Problem` with `code` `not_found` as any unknown path under `/api/`.
 
 #### Scenario: Documentation requested on an installed instance
 
@@ -83,12 +88,17 @@ When a contract operation fails for a reason the client did not cause, the respo
 
 ### Requirement: A contract route without an operation answers 500
 
-A route mounted among the API routes, whose method and path neither API contract describes, SHALL answer every request with `500` and code `internal` and SHALL NOT run its handler. The failure SHALL be logged with the method and path. No API controller SHALL bypass the contract and its access checks through a separate unguarded route group. An unknown API path with no mounted route SHALL keep answering 404 as specified separately.
+A route mounted among the API operations whose method and path neither contract describes SHALL answer `500` with code `internal` without running its handler. The log SHALL name the method and path. No API controller SHALL bypass the contract or access checks. Only `GET /api/docs`, `GET /api/docs/scalar.js` and `GET /api/docs/openapi.yaml` are published separately under `/api/`. Unknown API paths SHALL keep returning `404`.
 
 #### Scenario: An operation is mounted but missing from the contract
 
 - **WHEN** an API route is mounted for a method and path neither contract describes, and a client calls it
-- **THEN** the response is 500 with code `internal`, the handler does not run, and the log names the method and path
+- **THEN** the response is 500 with code `internal`, the handler does not run and the log names the method and path
+
+#### Scenario: A caller guesses another document
+
+- **WHEN** a caller requests `GET /api/docs/agent.yaml`
+- **THEN** the server returns `404 not_found` without publishing another document
 
 ### Requirement: The version operation keeps its path and body
 
@@ -106,11 +116,11 @@ A route mounted among the API routes, whose method and path neither API contract
 
 ### Requirement: Contract operations enforce their access mark
 
-Every operation in the user API contract SHALL be checked against its access mark before its handler runs. An operation marked public SHALL run without a session. An operation without a mark SHALL require a valid session, and a request without one SHALL get `401` with `code` `unauthenticated`. An operation marked admin SHALL also require the instance admin role, and a signed-in user without it SHALL get `403` with `code` `permission_denied`. A request carries a session only in the `databasus_session` cookie; an `Authorization` header SHALL NOT authenticate a user. A session is invalid when its token names no stored session, when the session has ended, or when its user no longer exists or is not active. Operations of the agent API contract carry no access mark and accept no session: they authenticate the verification agent by its token, as the `backup-verification` capability requires.
+Every user API operation SHALL enforce its access mark before its handler runs. Public operations SHALL run without a user identity. Unmarked and admin operations SHALL require a valid session cookie or personal Bearer token, otherwise returning `401 unauthenticated`. Admin operations SHALL also require the instance admin role, otherwise returning `403 permission_denied`. The separate verification-agent API SHALL keep its own token authentication without user access marks.
 
 #### Scenario: Signed-in operation without a session
 
-- **WHEN** a client calls a contract operation without an access mark and sends no session cookie
+- **WHEN** a client calls a contract operation without an access mark and sends neither credential
 - **THEN** the response is `401` with `code` `unauthenticated`, and the operation does not run
 
 #### Scenario: Token of a deactivated user
@@ -120,12 +130,16 @@ Every operation in the user API contract SHALL be checked against its access mar
 
 #### Scenario: Token issued before a password change
 
+- **GIVEN** the token belongs to a browser session
+
 - **WHEN** a client calls a contract operation without an access mark with a session cookie issued before the user's password was changed
 - **THEN** the response is `401` with `code` `unauthenticated`
 
 #### Scenario: A valid token in the Authorization header
 
-- **WHEN** a client sends the token of a live session as `Authorization: Bearer <token>` and no session cookie
+- **GIVEN** the token is valid only as a browser session cookie
+
+- **WHEN** a client sends the token of a live session as `Authorization: Bearer <token>` and no session cookie to a protected operation
 - **THEN** the response is `401` with `code` `unauthenticated`, and the operation does not run
 
 #### Scenario: A user who is not an instance admin calls an admin operation
@@ -142,6 +156,11 @@ Every operation in the user API contract SHALL be checked against its access mar
 
 - **WHEN** a client calls a user API operation without an access mark with a verification agent's token
 - **THEN** the response is `401` with `code` `unauthenticated`, and the operation does not run
+
+#### Scenario: A missing, ended or unknown session
+
+- **WHEN** the cookie names no live session or its owner no longer exists
+- **THEN** authentication fails with `401 unauthenticated`
 
 ### Requirement: Installed agents can download the current binary without credentials
 
@@ -164,7 +183,7 @@ Every operation in the user API contract SHALL be checked against its access mar
 
 ### Requirement: Signed-in users can read the instance data-volume usage
 
-`GET /api/v1/system/disk-usages` SHALL return 200 with total, used and free space in bytes for the volume holding the instance data. It SHALL require a valid user session and SHALL be available to ordinary signed-in users as well as admins. Without a valid session it SHALL answer 401 with code `unauthenticated`. An inspection failure SHALL return a 500 `Problem` with code `internal` and no internal details. The interface's existing disk summary SHALL use these values. The removed `/api/v1/disk/usage` route SHALL return the standard unknown-API-path 404 response.
+`GET /api/v1/system/disk-usages` SHALL return 200 with total, used and free space in bytes for the volume holding the instance data. It SHALL accept ordinary users and admins authenticated by session or personal token. Without either it SHALL answer 401 `unauthenticated`. An inspection failure SHALL return a 500 `Problem` with code `internal` and no internal details. The interface's disk summary SHALL use these values. The removed `/api/v1/disk/usage` route SHALL keep the standard unknown-API-path 404 response.
 
 #### Scenario: An ordinary user reads disk usage
 
@@ -174,7 +193,7 @@ Every operation in the user API contract SHALL be checked against its access mar
 
 #### Scenario: A client has no session
 
-- **WHEN** a client without a valid session requests data-volume usage
+- **WHEN** a client without a valid session or personal token requests data-volume usage
 - **THEN** the response is 401 with code `unauthenticated`
 
 #### Scenario: The old route is called
@@ -202,7 +221,7 @@ Databasus SHALL NOT apply HTTP gzip to the response of any operation in the user
 
 - **WHEN** a client requests an available verification-agent binary for a supported architecture with `Accept-Encoding: gzip`
 - **THEN** the response is `200` without `Content-Encoding`
-- **AND** its body is the binary for that architecture, its `Content-Length` equals the delivered byte count, and its declared download and version headers are present
+- **AND** its body is the binary for that architecture, its `Content-Length` equals the delivered byte count and its declared download and version headers are present
 
 #### Scenario: Verification backup stream of a file that starts like gzip
 
@@ -349,3 +368,151 @@ A `POST`, `PUT`, `PATCH` or `DELETE` to the user API SHALL be refused with `403`
 
 - **WHEN** the verification agent sends a changing request to the agent API without `Origin`
 - **THEN** the request is authenticated by the agent's token as before
+
+### Requirement: A request carries only one user credential
+
+At the user API access check, a request carrying both the `databasus_session` cookie and a Bearer authorization header SHALL fail with `400 invalid_request` before either credential is used. This SHALL apply even to public operations and when a credential is invalid. The existing cross-origin check SHALL still run first.
+
+#### Scenario: A valid cookie and an invalid Bearer token
+
+- **WHEN** the request carries both credentials
+- **THEN** the server returns `400 invalid_request` without running the operation or renewing the cookie
+
+#### Scenario: Both credentials identify the same user
+
+- **WHEN** a user sends a valid cookie and a valid Bearer token together
+- **THEN** the server rejects the request even if both belong to that user
+
+### Requirement: Personal tokens and browser sessions remain separate
+
+The user API SHALL accept a personal token only as `Authorization: Bearer <token>` and a browser session only in `databasus_session`. A personal token SHALL NOT establish or renew a browser session or authenticate a verification agent. A malformed or unknown Bearer token alone SHALL fail with `401 unauthenticated` on protected operations.
+
+#### Scenario: Calling from a script
+
+- **WHEN** a script lists workspaces using a valid personal Bearer token
+- **THEN** it sees the owner's workspaces without acquiring a cookie or appearing among signed-in devices
+
+#### Scenario: A script manages the owner's browser sessions
+
+- **GIVEN** the owner has two active browser sessions and a script uses only a valid personal Bearer token
+- **WHEN** the script calls `GET /sessions`
+- **THEN** both sessions are listed with `isCurrent: false`
+- **WHEN** the script calls `POST /sign-outs`
+- **THEN** it receives `401 unauthenticated` because it has no current session, and both sessions and the token still work
+- **WHEN** the script calls `DELETE /sessions` with the same token
+- **THEN** it receives `204`, both browser cookies stop working and the token can still list sessions, now empty
+
+#### Scenario: Using a personal token in the wrong place
+
+- **WHEN** a caller uses a personal token as a session cookie or as verification-agent credentials
+- **THEN** authentication fails
+
+### Requirement: Anyone can read the installed user API contract
+
+In production and development, `GET /api/docs/openapi.yaml` SHALL return `200` with media type `application/yaml` and the running build's complete user OpenAPI document without requiring a session or token. The document SHALL contain no instance data, credentials or verification-agent contract. The rule rejecting a session cookie and a Bearer credential together SHALL still apply.
+
+#### Scenario: An agent discovers the API before signing in
+
+- **WHEN** an agent requests `GET /api/docs/openapi.yaml` without credentials in either mode
+- **THEN** the response is `200` with the user contract as YAML and the API base URL `/api/v1`
+- **AND** the response sets no session cookie
+
+#### Scenario: The caller sends conflicting credentials
+
+- **WHEN** a request for the page, script or YAML carries both a session cookie and a Bearer credential
+- **THEN** the server returns `400 invalid_request` without using either credential
+
+### Requirement: Interactive user API reference
+
+In both modes `GET /api/docs` SHALL serve a public HTML page that renders the installed user contract using only local resources. It SHALL provide search, schemas, curl examples and interactive requests. Requests SHALL use the existing API access checks.
+
+#### Scenario: Exploring the installed API
+
+- **WHEN** a visitor opens `/api/docs` before signing in
+- **THEN** the browser loads `/api/docs/scalar.js` and `/api/docs/openapi.yaml` from the same instance
+- **AND** the visitor can inspect a curl example and send a request to `/api/v1/system/health`
+
+### Requirement: The running release supplies its own backup skill
+
+In development and production, `GET /SKILL.MD` SHALL serve the build's handwritten English Agent Skill with status 200 and `text/markdown; charset=utf-8`. The skill SHALL be available on GitHub, have its own name and description, briefly recap the website's installation and access instructions and use the installed `/api/docs/openapi.yaml` for exact operations. It SHALL include working `curl` examples for the user API.
+
+#### Scenario: An agent starts with the instance
+
+- **WHEN** an agent reads the instance skill without visiting the website
+- **THEN** it finds the always-on server recommendation, Compose persistence and restart guidance, Desktop fallback, initial administrator and token commands and examples using `/api/v1` with a Bearer token placeholder
+- **AND** it can use that release's instructions even if the website describes a newer release
+
+### Requirement: Public instructions contain no installation data
+
+The instance SHALL serve the same skill without authentication or session renewal to every reader. It SHALL contain no runtime data or credentials. The existing refusal of mixed session and Bearer credentials SHALL apply.
+
+#### Scenario: Anonymous request
+
+- **WHEN** a caller requests the skill without credentials
+- **THEN** the response contains the published document without a session cookie
+
+#### Scenario: Conflicting credentials
+
+- **WHEN** the request carries both credential types
+- **THEN** the response is `400 invalid_request`
+
+### Requirement: The installation recap covers new and existing accounts
+
+The instance skill SHALL tell the agent to create the first account and immediately issue a personal token. It SHALL direct the agent to save the token in the user's credential manager for future requests on the same instance and account, report where it was saved and suggest revocation only when no longer needed. It SHALL remind the user to change the generated password after sign-in.
+
+#### Scenario: An agent deploys a new VPS from the recap
+
+- **WHEN** an agent follows the instance guide to start a fresh server
+- **THEN** the agent starts Compose once and creates the intended account as soon as the server is ready
+- **AND** the agent immediately issues a token for the newly created first account
+- **AND** after issuing the token, the guide identifies the sign-in, skill, documentation, OpenAPI and API addresses
+
+#### Scenario: Access for an existing account
+
+- **WHEN** the user returns to an existing account
+- **THEN** the agent reuses the user's saved token or replaces a lost token for their signed-in account using only the token command
+
+### Requirement: A short path to the first backup
+
+The skill SHALL tell the agent to ask only for essentials and get approval for a simple plan. For PostgreSQL it SHALL recommend daily encrypted logical backups with GFS retention for 7 days, 4 weeks, 12 months and 1 year. On Server, the agent may mention physical backups but SHALL select them only on request. On Desktop, it SHALL offer only logical backups. The guide SHALL cover connecting the database, choosing storage, saving the schedule and running the first backup to completion.
+
+#### Scenario: PostgreSQL on Desktop
+
+- **WHEN** the owner uses Desktop
+- **THEN** the guide recommends logical backups and omits the offer to switch to physical backups
+
+#### Scenario: Back up PostgreSQL to S3
+
+- **WHEN** the user names S3 and leaves the other choices to the agent
+- **THEN** the guide gives one short proposal without asking for recovery metrics and reports success only after the backup completes
+- **AND** it leaves notifications, health checks, copy audits and test restores out of the default flow
+- **AND** it briefly mentions a second provider as an option without making it a prerequisite
+
+#### Scenario: Monitoring or recovery is requested later
+
+- **WHEN** the user asks about missed backups, recovery points or the last successful restore
+- **THEN** the guide briefly points to the relevant installed API operations and distinguishes backup completion, a restore check and an actual restore
+
+### Requirement: Limited access and explicit consent
+
+The guide SHALL recommend a dedicated read-only user for logical backups. It SHALL direct the agent to explain consequences and get explicit permission before creating a database user, deleting backups, changing settings that can remove copies, disabling backups or restoring to production. The agent SHALL keep secrets out of logs and examples. The agent SHALL give the user their sign-in URL, email and generated password.
+
+#### Scenario: A connection permits writes
+
+- **WHEN** the agent needs to determine whether a restricted account would help
+- **THEN** the guide says to use `checkLimitedUser` and, with approval, connect with the credentials from `createLimitedUser`
+
+#### Scenario: Shortening retention would delete copies
+
+- **WHEN** the owner asks to reduce retention
+- **THEN** the guide requires explaining which history would be lost and waiting for explicit confirmation before applying the reduction
+
+### Requirement: Remind the user to save the master key
+
+The skill SHALL tell the agent to remind the user to sign in to Databasus and save the master key off the server for recovery. The agent SHALL leave the download and onboarding to the user without asking for proof or blocking setup.
+
+#### Scenario: First backup on a new VPS
+
+- **WHEN** the agent finishes setting up the first backup
+- **THEN** it reminds the user to sign in and save the master key off the server
+- **AND** it explains that the key is needed to restore Databasus from a backup

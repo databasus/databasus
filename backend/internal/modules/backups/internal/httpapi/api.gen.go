@@ -1059,7 +1059,7 @@ type BackupConfig struct {
 	Storages []BackupConfigStorage `json:"storages"`
 }
 
-// BackupConfigInput The editable fields of a backup config
+// BackupConfigInput Match the database's backup method and physical backup type. A mismatch returns `400 invalid_request`.
 type BackupConfigInput struct {
 	// Encryption Whether the backup files are encrypted with the instance's master key
 	Encryption BackupEncryption `json:"encryption"`
@@ -1070,7 +1070,7 @@ type BackupConfigInput struct {
 	// Settings The settings of the database's backup method; `type` tells the methods apart
 	Settings BackupSettings `json:"settings"`
 
-	// Storages Storages of the database's workspace in list order, each at most once; the first is the primary storage. Empty to name none.
+	// Storages Storages of the database's workspace in list order, each at most once; the first is the primary storage. An empty list keeps existing copies. A later nonempty list can delete them. See `updateBackupConfig` before switching destinations.
 	Storages []BackupConfigStorageInput `json:"storages"`
 }
 
@@ -1181,7 +1181,7 @@ type FieldError struct {
 	Field string `json:"field"`
 }
 
-// FullBackupsRetention Which full backups are kept. GFS selects successful full backups using UTC calendar periods anchored to the creation time of the newest successful full backup. Weeks start on Monday. Hourly and daily counts include the current period; weekly, monthly and yearly counts reserve completed periods and also protect the current period's newest successful candidate. One full backup can represent several levels. This selection does not preserve its incrementals or WAL. A zero count disables its level and candidate. Empty periods are not filled with older full backups.
+// FullBackupsRetention Keeping a full backup alone does not preserve its incrementals or WAL. GFS counts UTC periods from the latest successful full backup. Weeks start on Monday. Zero disables a level. Empty periods stay empty. One backup can satisfy several levels.
 type FullBackupsRetention struct {
 	// Count How many of the newest full backups `LAST_N` keeps; 0 with `GFS`
 	Count int `json:"count"`
@@ -1237,7 +1237,7 @@ type LogicalBackup struct {
 	// SizeMb The size of the stored file in megabytes, growing while the backup runs
 	SizeMb float64 `json:"sizeMb"`
 
-	// Status Where a logical backup is in its life
+	// Status Current backup status
 	Status LogicalBackupStatus `json:"status"`
 
 	// VerificationStatus The outcome of the last restore verification of the backup
@@ -1279,7 +1279,7 @@ type LogicalBackupSettings struct {
 	// NotificationTriggers The backup outcomes that send a notification through the database's notifiers
 	NotificationTriggers []LogicalNotificationTrigger `json:"notificationTriggers"`
 
-	// Retention Which logical backups are kept. `policy` picks the rule; the fields of the other rules keep their saved values. GFS selects successful backups using UTC calendar periods anchored to the creation time of the newest successful backup. Weeks start on Monday. Hourly and daily counts include the current period; weekly, monthly and yearly counts reserve completed periods and also protect the current period's newest successful candidate. A backup can represent several levels without duplicate files. A zero count disables its level and candidate. Empty periods are not filled with older backups.
+	// Retention `policy` selects the active rule. Other settings are retained. GFS counts UTC periods from the latest successful backup. Weeks start on Monday. Zero disables a level. Empty periods stay empty. One backup can satisfy several levels.
 	Retention LogicalRetention `json:"retention"`
 
 	// Schedule When recurring work runs; times of day are in UTC
@@ -1298,7 +1298,7 @@ type LogicalBackupStart struct {
 	DatabaseId openapi_types.UUID `json:"databaseId"`
 }
 
-// LogicalBackupStatus Where a logical backup is in its life
+// LogicalBackupStatus Current backup status
 type LogicalBackupStatus string
 
 // LogicalBackupVerificationStatus The outcome of the last restore verification of the backup
@@ -1307,7 +1307,7 @@ type LogicalBackupVerificationStatus string
 // LogicalNotificationTrigger A logical backup outcome that sends a notification, a failed or a successful backup. `BACKUP_FAILED` also covers a storage of the list that keeps failing writes of copies, and the notice that writes into it work again.
 type LogicalNotificationTrigger string
 
-// LogicalRetention Which logical backups are kept. `policy` picks the rule; the fields of the other rules keep their saved values. GFS selects successful backups using UTC calendar periods anchored to the creation time of the newest successful backup. Weeks start on Monday. Hourly and daily counts include the current period; weekly, monthly and yearly counts reserve completed periods and also protect the current period's newest successful candidate. A backup can represent several levels without duplicate files. A zero count disables its level and candidate. Empty periods are not filled with older backups.
+// LogicalRetention `policy` selects the active rule. Other settings are retained. GFS counts UTC periods from the latest successful backup. Weeks start on Monday. Zero disables a level. Empty periods stay empty. One backup can satisfy several levels.
 type LogicalRetention struct {
 	// Count How many of the newest backups `COUNT` keeps; greater than 0 with it
 	Count int `json:"count"`
@@ -1462,7 +1462,7 @@ type PhysicalBackupListRow struct {
 	// CompletedAt completed at
 	CompletedAt *time.Time `json:"completedAt,omitempty"`
 
-	// Copies The copies of the row in the order of the config's current list, then the others. A completed full or incremental backup lists its copies; a WAL range lists one entry per storage of the current list, folded over its segments: `FAILING` when a copy of any segment fails, otherwise `PENDING` when any waits, otherwise `STORED`. Running, failed and canceled backups list none.
+	// Copies Configured destinations come first, in order. Only completed backups list copies. For a WAL range, each configured destination shows `FAILING` if any segment failed, `PENDING` if any are still waiting, otherwise `STORED`.
 	Copies []PhysicalBackupCopy `json:"copies"`
 
 	// CreatedAt created at
@@ -1552,7 +1552,7 @@ type PhysicalBackupSettings struct {
 	// NotificationTriggers The backup outcomes that send a notification through the database's notifiers
 	NotificationTriggers []NotificationTrigger `json:"notificationTriggers"`
 
-	// Retention Which physical backups are kept
+	// Retention Keep chains to preserve incremental backups. Keeping a full backup alone does not protect its incrementals or WAL.
 	Retention PhysicalRetention `json:"retention"`
 
 	// Type Always `PHYSICAL`
@@ -1565,22 +1565,26 @@ type PhysicalBackupSettings struct {
 // PhysicalBackupSettingsType Always `PHYSICAL`
 type PhysicalBackupSettingsType string
 
-// PhysicalBackupStart A request for the scheduler to start a physical backup
+// PhysicalBackupStart Use `AUTO` unless you need a specific backup type.
 type PhysicalBackupStart struct {
 	// DatabaseId The physical PostgreSQL database to back up
 	DatabaseId openapi_types.UUID `json:"databaseId"`
 
-	// Kind The requested kind, or AUTO for the scheduler choice
+	// Kind - `AUTO`: take an incremental backup if possible, otherwise a full backup.
+	// - `FULL`: back up the entire cluster.
+	// - `INCREMENTAL`: back up changes since the previous backup. Without a usable base, this returns `409 no_extendable_chain`.
 	Kind PhysicalBackupStartKind `json:"kind"`
 }
 
-// PhysicalBackupStartKind The requested kind, or AUTO for the scheduler choice
+// PhysicalBackupStartKind - `AUTO`: take an incremental backup if possible, otherwise a full backup.
+// - `FULL`: back up the entire cluster.
+// - `INCREMENTAL`: back up changes since the previous backup. Without a usable base, this returns `409 no_extendable_chain`.
 type PhysicalBackupStartKind string
 
 // PhysicalBackupStatus physical backup status
 type PhysicalBackupStatus string
 
-// PhysicalPointInTimeRestoreTokenCreate A database restored to a target time or its latest restorable moment
+// PhysicalPointInTimeRestoreTokenCreate On timelines above 1, replaying archived WAL requires timeline history in the selected storage. Without it, recovery stops at the latest included backup. You can still restore a specific backup.
 type PhysicalPointInTimeRestoreTokenCreate struct {
 	// DatabaseId The physical database to restore
 	DatabaseId openapi_types.UUID `json:"databaseId"`
@@ -1600,7 +1604,7 @@ type PhysicalRestoreToken struct {
 	// ExpiresAt The expiry time, 15 minutes after issue
 	ExpiresAt time.Time `json:"expiresAt"`
 
-	// PostgresqlVersion The major of the source cluster the restore set comes from, which the restore runs
+	// PostgresqlVersion Use this PostgreSQL major version for recovery.
 	PostgresqlVersion PostgresqlVersion `json:"postgresqlVersion"`
 
 	// Token token
@@ -1612,7 +1616,7 @@ type PhysicalRestoreTokenCreate struct {
 	union json.RawMessage
 }
 
-// PhysicalRetention Which physical backups are kept
+// PhysicalRetention Keep chains to preserve incremental backups. Keeping a full backup alone does not protect its incrementals or WAL.
 type PhysicalRetention struct {
 	// ChainsCount How many of the newest chains, a full backup with its incrementals, are kept; greater than 0 with `CHAINS` and `CHAINS_AND_FULL_BACKUPS`, and 0 with `FULL_BACKUPS`
 	ChainsCount int `json:"chainsCount"`
@@ -1684,7 +1688,7 @@ type PostgresqlSslMode string
 // PostgresqlVersion A PostgreSQL major version
 type PostgresqlVersion string
 
-// Problem An error in the RFC 9457 format. The client chooses its text by `code`
+// Problem Branch on `code`. For `invalid_request`, check `errors` for field corrections when present. Use `detail` for diagnostics. A 401 `unauthenticated` requires a valid credential. A 403 `permission_denied` means the caller lacks permission. A 404 `not_found` can also mean the caller cannot see the workspace.
 type Problem struct {
 	// Code The cause of the error for programs; a value never changes its meaning
 	Code ProblemCode `json:"code"`
@@ -1725,7 +1729,7 @@ type Restore struct {
 	// Id The ID of the restore
 	Id openapi_types.UUID `json:"id"`
 
-	// Status Where a restore is in its life
+	// Status Current restore status
 	Status RestoreStatus `json:"status"`
 }
 
@@ -1747,7 +1751,7 @@ type RestoreStart struct {
 	Target RestoreTarget `json:"target"`
 }
 
-// RestoreStatus Where a restore is in its life
+// RestoreStatus Current restore status
 type RestoreStatus string
 
 // RestoreTarget The database a restore writes into, of the backup's engine; `type` takes the database type of the backup's database
@@ -1836,7 +1840,7 @@ type StorageSwitchedOnTransfer struct {
 // StorageSwitchedOnTransferType Always `SWITCH_TO_STORAGE`
 type StorageSwitchedOnTransferType string
 
-// WalStreamCurrent wal stream current
+// WalStreamCurrent Latest measurements for the source, receiver and WAL archive
 type WalStreamCurrent struct {
 	// ArchiveProgressLsn archive progress lsn
 	ArchiveProgressLsn *string `json:"archiveProgressLsn"`
@@ -1865,10 +1869,10 @@ type WalStreamCurrent struct {
 	// LastArchivedWalAt last archived wal at
 	LastArchivedWalAt *time.Time `json:"lastArchivedWalAt"`
 
-	// LocalQueueBytes local queue bytes
+	// LocalQueueBytes WAL buffered locally for upload
 	LocalQueueBytes int64 `json:"localQueueBytes"`
 
-	// LocalQueuePauseBytes local queue pause bytes
+	// LocalQueuePauseBytes Local buffer size at which the receiver pauses
 	LocalQueuePauseBytes int64 `json:"localQueuePauseBytes"`
 
 	// ReceiverPauses receiver pauses
@@ -1892,10 +1896,10 @@ type WalStreamCurrent struct {
 	// SlotExtraWalSince slot extra wal since
 	SlotExtraWalSince *time.Time `json:"slotExtraWalSince"`
 
-	// SlotLagBytes slot lag bytes
+	// SlotLagBytes WAL the replication slot retains on the source for Databasus
 	SlotLagBytes *int64 `json:"slotLagBytes"`
 
-	// SlotSafeWalSizeBytes slot safe wal size bytes
+	// SlotSafeWalSizeBytes Additional WAL the source can write before the slot risks losing required WAL
 	SlotSafeWalSizeBytes *int64 `json:"slotSafeWalSizeBytes"`
 
 	// SlotWalStatus slot wal status
@@ -1913,7 +1917,7 @@ type WalStreamCurrent struct {
 	// SourceWrittenBytes source written bytes
 	SourceWrittenBytes *int64 `json:"sourceWrittenBytes"`
 
-	// UnarchivedWalBytes unarchived wal bytes
+	// UnarchivedWalBytes WAL still to receive plus WAL buffered locally awaiting storage
 	UnarchivedWalBytes *int64 `json:"unarchivedWalBytes"`
 
 	// WalSegmentSizeBytes wal segment size bytes
@@ -1938,7 +1942,7 @@ type WalStreamHealth struct {
 // WalStreamHealthLevel wal stream health level
 type WalStreamHealthLevel string
 
-// WalStreamKeepingUp wal stream keeping up
+// WalStreamKeepingUp Whether archiving keeps pace with WAL generation on the source
 type WalStreamKeepingUp struct {
 	// ArchiveBytesPerSecond archive bytes per second
 	ArchiveBytesPerSecond *float64 `json:"archiveBytesPerSecond"`
@@ -1952,10 +1956,10 @@ type WalStreamKeepingUp struct {
 	// EstimatedSlotRebuildSeconds estimated slot rebuild seconds
 	EstimatedSlotRebuildSeconds *int64 `json:"estimatedSlotRebuildSeconds"`
 
-	// SlotLagBytes slot lag bytes
+	// SlotLagBytes WAL the replication slot retains on the source for Databasus
 	SlotLagBytes *int64 `json:"slotLagBytes"`
 
-	// SlotLagChangeBytesPerSecond slot lag change bytes per second
+	// SlotLagChangeBytesPerSecond Growth rate of replication slot lag. Negative values mean it is shrinking.
 	SlotLagChangeBytesPerSecond *float64 `json:"slotLagChangeBytesPerSecond"`
 
 	// SlotRebuildLagBytes slot rebuild lag bytes
@@ -1967,10 +1971,10 @@ type WalStreamKeepingUp struct {
 	// State wal stream keeping up state
 	State WalStreamKeepingUpState `json:"state"`
 
-	// UnarchivedWalBytes unarchived wal bytes
+	// UnarchivedWalBytes WAL still to receive plus WAL buffered locally awaiting storage
 	UnarchivedWalBytes *int64 `json:"unarchivedWalBytes"`
 
-	// UnarchivedWalChangeBytesPerSecond unarchived wal change bytes per second
+	// UnarchivedWalChangeBytesPerSecond Growth rate of the archive backlog. Negative values mean it is shrinking.
 	UnarchivedWalChangeBytesPerSecond *float64 `json:"unarchivedWalChangeBytesPerSecond"`
 }
 
@@ -1986,7 +1990,7 @@ type WalStreamLive struct {
 	IsStreamerRunning bool `json:"isStreamerRunning"`
 }
 
-// WalStreamLiveValues wal stream live values
+// WalStreamLiveValues Live WAL positions and backlog at the source and on the receiver
 type WalStreamLiveValues struct {
 	// ArchiveProgressLsn archive progress lsn
 	ArchiveProgressLsn *string `json:"archiveProgressLsn"`
@@ -1997,19 +2001,19 @@ type WalStreamLiveValues struct {
 	// LastArchivedWalAt last archived wal at
 	LastArchivedWalAt *time.Time `json:"lastArchivedWalAt"`
 
-	// LocalQueueBytes local queue bytes
+	// LocalQueueBytes WAL buffered locally for upload
 	LocalQueueBytes int64 `json:"localQueueBytes"`
 
-	// LocalQueuePauseBytes local queue pause bytes
+	// LocalQueuePauseBytes Local buffer size at which the receiver pauses
 	LocalQueuePauseBytes int64 `json:"localQueuePauseBytes"`
 
 	// MeasuredAt measured at
 	MeasuredAt time.Time `json:"measuredAt"`
 
-	// SlotLagBytes slot lag bytes
+	// SlotLagBytes WAL the replication slot retains on the source for Databasus
 	SlotLagBytes *int64 `json:"slotLagBytes"`
 
-	// SlotSafeWalSizeBytes slot safe wal size bytes
+	// SlotSafeWalSizeBytes Additional WAL the source can write before the slot risks losing required WAL
 	SlotSafeWalSizeBytes *int64 `json:"slotSafeWalSizeBytes"`
 
 	// SlotWalStatus slot wal status
@@ -2024,7 +2028,7 @@ type WalStreamLiveValues struct {
 	// SourceState source state
 	SourceState *WalStreamSourceState `json:"sourceState"`
 
-	// UnarchivedWalBytes unarchived wal bytes
+	// UnarchivedWalBytes WAL still to receive plus WAL buffered locally awaiting storage
 	UnarchivedWalBytes *int64 `json:"unarchivedWalBytes"`
 }
 
@@ -2073,7 +2077,7 @@ type WalStreamReasonCode string
 // WalStreamReasonLevel wal stream reason level
 type WalStreamReasonLevel string
 
-// WalStreamSeries wal stream series
+// WalStreamSeries WAL measurements grouped into intervals of `bucketSeconds` seconds
 type WalStreamSeries struct {
 	// BucketSeconds bucket seconds
 	BucketSeconds int64 `json:"bucketSeconds"`
@@ -2091,7 +2095,7 @@ type WalStreamSeries struct {
 	To time.Time `json:"to"`
 }
 
-// WalStreamSeriesPoint wal stream series point
+// WalStreamSeriesPoint Rates and peak values for one interval starting at `startedAt`
 type WalStreamSeriesPoint struct {
 	// ArchiveBytesPerSecond archive bytes per second
 	ArchiveBytesPerSecond *float64 `json:"archiveBytesPerSecond"`
@@ -2102,16 +2106,16 @@ type WalStreamSeriesPoint struct {
 	// HighestConcurrentUploads highest concurrent uploads
 	HighestConcurrentUploads *int `json:"highestConcurrentUploads"`
 
-	// LocalQueuePauseBytes local queue pause bytes
+	// LocalQueuePauseBytes Local buffer size at which the receiver pauses
 	LocalQueuePauseBytes *int64 `json:"localQueuePauseBytes"`
 
 	// MaxLocalQueueBytes max local queue bytes
 	MaxLocalQueueBytes *int64 `json:"maxLocalQueueBytes"`
 
-	// MaxSlotLagBytes max slot lag bytes
+	// MaxSlotLagBytes Peak replication slot lag on the source during this interval
 	MaxSlotLagBytes *int64 `json:"maxSlotLagBytes"`
 
-	// MaxUnarchivedWalBytes max unarchived wal bytes
+	// MaxUnarchivedWalBytes Peak total WAL awaiting receipt or storage during this interval
 	MaxUnarchivedWalBytes *int64 `json:"maxUnarchivedWalBytes"`
 
 	// Pauses pauses
@@ -2147,7 +2151,7 @@ type WalStreamStatistics struct {
 	// Health wal stream health
 	Health WalStreamHealth `json:"health"`
 
-	// KeepingUp wal stream keeping up
+	// KeepingUp Whether archiving keeps pace with WAL generation on the source
 	KeepingUp WalStreamKeepingUp `json:"keepingUp"`
 
 	// LatestRestorableAt The newest reachable time. Archive WAL replay above timeline 1 requires published history; without it, this is the newest included completed backup time.
@@ -2156,7 +2160,7 @@ type WalStreamStatistics struct {
 	// RestorableRanges Reachable intervals using the same prerequisites as restore downloads. Without required timeline history, ranges contain only completed backup points; missing history alone is not a WAL gap.
 	RestorableRanges []WalStreamTimeRange `json:"restorableRanges"`
 
-	// Series wal stream series
+	// Series WAL measurements grouped into intervals of `bucketSeconds` seconds
 	Series WalStreamSeries `json:"series"`
 
 	// StorageRestorability For each storage of the config's current list, in list order, the newest time a restore from that storage alone reaches
@@ -2258,10 +2262,10 @@ type WorkspaceInvitationId = openapi_types.UUID
 
 // ListBackupConfigsParams defines parameters for ListBackupConfigs.
 type ListBackupConfigsParams struct {
-	// WorkspaceId The workspace whose databases' configs to list
+	// WorkspaceId Filter by workspace
 	WorkspaceId *openapi_types.UUID `form:"workspaceId,omitempty" json:"workspaceId,omitempty"`
 
-	// StorageId The storage whose configs to list, the ones whose storage list holds it
+	// StorageId Filter by storage
 	StorageId *openapi_types.UUID `form:"storageId,omitempty" json:"storageId,omitempty"`
 
 	// Limit The largest number of configs on the page
@@ -2845,52 +2849,52 @@ func (t *RestoreTarget) UnmarshalJSON(b []byte) error {
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
-	// ListBackupConfigs List the saved backup configs of a workspace or of a storage
+	// ListBackupConfigs List saved backup configurations
 	// (GET /backup-configs)
 	ListBackupConfigs(c *gin.Context, params ListBackupConfigsParams)
-	// GetBackupConfig Get the backup config of a database
+	// GetBackupConfig Get backup settings
 	// (GET /backup-configs/{databaseId})
 	GetBackupConfig(c *gin.Context, databaseId BackupConfigDatabaseId)
-	// UpdateBackupConfig Save the backup config of a database
+	// UpdateBackupConfig Save backup settings
 	// (PUT /backup-configs/{databaseId})
 	UpdateBackupConfig(c *gin.Context, databaseId BackupConfigDatabaseId)
-	// GetBackupConfigStorageRemovalImpact Count the backups that removing storages from a config's list would delete
+	// GetBackupConfigStorageRemovalImpact Preview backup and WAL loss
 	// (GET /backup-configs/{databaseId}/storage-removal-impacts)
 	GetBackupConfigStorageRemovalImpact(c *gin.Context, databaseId BackupConfigDatabaseId, params GetBackupConfigStorageRemovalImpactParams)
 	// TransferDatabase Move a database to another workspace
 	// (POST /databases/{databaseId}/transfer)
 	TransferDatabase(c *gin.Context, databaseId DatabaseId)
-	// CreateDownloadToken Issue a single-use token to download a backup file
+	// CreateDownloadToken Get a logical backup download token
 	// (POST /download-tokens)
 	CreateDownloadToken(c *gin.Context)
-	// ListLogicalBackups List the logical backups of a database
+	// ListLogicalBackups List logical backups
 	// (GET /logical-backups)
 	ListLogicalBackups(c *gin.Context, params ListLogicalBackupsParams)
-	// StartLogicalBackup Start a backup of a database
+	// StartLogicalBackup Start a logical backup
 	// (POST /logical-backups)
 	StartLogicalBackup(c *gin.Context)
-	// DeleteLogicalBackup Delete a logical backup and its file
+	// DeleteLogicalBackup Delete a logical backup and all copies
 	// (DELETE /logical-backups/{backupId})
 	DeleteLogicalBackup(c *gin.Context, backupId BackupId)
 	// GetLogicalBackup Get a logical backup
 	// (GET /logical-backups/{backupId})
 	GetLogicalBackup(c *gin.Context, backupId BackupId)
-	// CancelLogicalBackup Cancel a running logical backup
+	// CancelLogicalBackup Cancel a logical backup
 	// (POST /logical-backups/{backupId}/cancel)
 	CancelLogicalBackup(c *gin.Context, backupId BackupId)
-	// DownloadLogicalBackup Download the file of a logical backup
+	// DownloadLogicalBackup Download a logical backup
 	// (GET /logical-backups/{backupId}/file)
 	DownloadLogicalBackup(c *gin.Context, backupId BackupId, params DownloadLogicalBackupParams)
-	// ListPhysicalBackups List the physical backups of a database
+	// ListPhysicalBackups List physical backups and WAL ranges
 	// (GET /physical-backups)
 	ListPhysicalBackups(c *gin.Context, params ListPhysicalBackupsParams)
-	// StartPhysicalBackup Request a physical backup
+	// StartPhysicalBackup Queue a physical backup
 	// (POST /physical-backups)
 	StartPhysicalBackup(c *gin.Context)
-	// DeletePhysicalBackup Delete a physical backup and its descendants
+	// DeletePhysicalBackup Delete a physical backup and dependent incrementals
 	// (DELETE /physical-backups/{backupId})
 	DeletePhysicalBackup(c *gin.Context, backupId PhysicalBackupId)
-	// CancelPhysicalBackup Cancel a running physical backup
+	// CancelPhysicalBackup Cancel a physical backup
 	// (POST /physical-backups/{backupId}/cancel)
 	CancelPhysicalBackup(c *gin.Context, backupId PhysicalBackupId)
 	// GetRecoveryScript Get the physical recovery script
@@ -2899,28 +2903,28 @@ type ServerInterface interface {
 	// DownloadPhysicalRestoreSet Download a physical restore set
 	// (GET /physical-restore-sets)
 	DownloadPhysicalRestoreSet(c *gin.Context, params DownloadPhysicalRestoreSetParams)
-	// CreatePhysicalRestoreToken Issue a token for one physical restore set
+	// CreatePhysicalRestoreToken Get a physical restore token
 	// (POST /physical-restore-tokens)
 	CreatePhysicalRestoreToken(c *gin.Context)
-	// ListRestores List the restores of a logical backup
+	// ListRestores List restores for a logical backup
 	// (GET /restores)
 	ListRestores(c *gin.Context, params ListRestoresParams)
-	// StartRestore Restore a logical backup into a target database
+	// StartRestore Restore a logical backup
 	// (POST /restores)
 	StartRestore(c *gin.Context)
-	// GetRestore Get a restore
+	// GetRestore Check restore progress
 	// (GET /restores/{restoreId})
 	GetRestore(c *gin.Context, restoreId RestoreId)
-	// CancelRestore Cancel a running restore
+	// CancelRestore Cancel a restore
 	// (POST /restores/{restoreId}/cancel)
 	CancelRestore(c *gin.Context, restoreId RestoreId)
-	// GetStorageBackupUsage Get the recorded backup usage of a storage
+	// GetStorageBackupUsage Get backup storage usage
 	// (GET /storages/{storageId}/backup-usage)
 	GetStorageBackupUsage(c *gin.Context, storageId StorageId)
-	// GetWalStream Read the current values of a WAL stream
+	// GetWalStream Check WAL streaming
 	// (GET /wal-streams/{databaseId})
 	GetWalStream(c *gin.Context, databaseId DatabaseId)
-	// GetWalStreamStatistics Read the statistics of a WAL stream
+	// GetWalStreamStatistics Get WAL statistics and recovery ranges
 	// (GET /wal-streams/{databaseId}/statistics)
 	GetWalStreamStatistics(c *gin.Context, databaseId DatabaseId, params GetWalStreamStatisticsParams)
 }
@@ -6244,52 +6248,52 @@ func (response GetWalStreamStatisticsdefaultApplicationProblemPlusJSONResponse) 
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
-	// ListBackupConfigs List the saved backup configs of a workspace or of a storage
+	// ListBackupConfigs List saved backup configurations
 	// (GET /backup-configs)
 	ListBackupConfigs(ctx context.Context, request ListBackupConfigsRequestObject) (ListBackupConfigsResponseObject, error)
-	// GetBackupConfig Get the backup config of a database
+	// GetBackupConfig Get backup settings
 	// (GET /backup-configs/{databaseId})
 	GetBackupConfig(ctx context.Context, request GetBackupConfigRequestObject) (GetBackupConfigResponseObject, error)
-	// UpdateBackupConfig Save the backup config of a database
+	// UpdateBackupConfig Save backup settings
 	// (PUT /backup-configs/{databaseId})
 	UpdateBackupConfig(ctx context.Context, request UpdateBackupConfigRequestObject) (UpdateBackupConfigResponseObject, error)
-	// GetBackupConfigStorageRemovalImpact Count the backups that removing storages from a config's list would delete
+	// GetBackupConfigStorageRemovalImpact Preview backup and WAL loss
 	// (GET /backup-configs/{databaseId}/storage-removal-impacts)
 	GetBackupConfigStorageRemovalImpact(ctx context.Context, request GetBackupConfigStorageRemovalImpactRequestObject) (GetBackupConfigStorageRemovalImpactResponseObject, error)
 	// TransferDatabase Move a database to another workspace
 	// (POST /databases/{databaseId}/transfer)
 	TransferDatabase(ctx context.Context, request TransferDatabaseRequestObject) (TransferDatabaseResponseObject, error)
-	// CreateDownloadToken Issue a single-use token to download a backup file
+	// CreateDownloadToken Get a logical backup download token
 	// (POST /download-tokens)
 	CreateDownloadToken(ctx context.Context, request CreateDownloadTokenRequestObject) (CreateDownloadTokenResponseObject, error)
-	// ListLogicalBackups List the logical backups of a database
+	// ListLogicalBackups List logical backups
 	// (GET /logical-backups)
 	ListLogicalBackups(ctx context.Context, request ListLogicalBackupsRequestObject) (ListLogicalBackupsResponseObject, error)
-	// StartLogicalBackup Start a backup of a database
+	// StartLogicalBackup Start a logical backup
 	// (POST /logical-backups)
 	StartLogicalBackup(ctx context.Context, request StartLogicalBackupRequestObject) (StartLogicalBackupResponseObject, error)
-	// DeleteLogicalBackup Delete a logical backup and its file
+	// DeleteLogicalBackup Delete a logical backup and all copies
 	// (DELETE /logical-backups/{backupId})
 	DeleteLogicalBackup(ctx context.Context, request DeleteLogicalBackupRequestObject) (DeleteLogicalBackupResponseObject, error)
 	// GetLogicalBackup Get a logical backup
 	// (GET /logical-backups/{backupId})
 	GetLogicalBackup(ctx context.Context, request GetLogicalBackupRequestObject) (GetLogicalBackupResponseObject, error)
-	// CancelLogicalBackup Cancel a running logical backup
+	// CancelLogicalBackup Cancel a logical backup
 	// (POST /logical-backups/{backupId}/cancel)
 	CancelLogicalBackup(ctx context.Context, request CancelLogicalBackupRequestObject) (CancelLogicalBackupResponseObject, error)
-	// DownloadLogicalBackup Download the file of a logical backup
+	// DownloadLogicalBackup Download a logical backup
 	// (GET /logical-backups/{backupId}/file)
 	DownloadLogicalBackup(ctx context.Context, request DownloadLogicalBackupRequestObject) (DownloadLogicalBackupResponseObject, error)
-	// ListPhysicalBackups List the physical backups of a database
+	// ListPhysicalBackups List physical backups and WAL ranges
 	// (GET /physical-backups)
 	ListPhysicalBackups(ctx context.Context, request ListPhysicalBackupsRequestObject) (ListPhysicalBackupsResponseObject, error)
-	// StartPhysicalBackup Request a physical backup
+	// StartPhysicalBackup Queue a physical backup
 	// (POST /physical-backups)
 	StartPhysicalBackup(ctx context.Context, request StartPhysicalBackupRequestObject) (StartPhysicalBackupResponseObject, error)
-	// DeletePhysicalBackup Delete a physical backup and its descendants
+	// DeletePhysicalBackup Delete a physical backup and dependent incrementals
 	// (DELETE /physical-backups/{backupId})
 	DeletePhysicalBackup(ctx context.Context, request DeletePhysicalBackupRequestObject) (DeletePhysicalBackupResponseObject, error)
-	// CancelPhysicalBackup Cancel a running physical backup
+	// CancelPhysicalBackup Cancel a physical backup
 	// (POST /physical-backups/{backupId}/cancel)
 	CancelPhysicalBackup(ctx context.Context, request CancelPhysicalBackupRequestObject) (CancelPhysicalBackupResponseObject, error)
 	// GetRecoveryScript Get the physical recovery script
@@ -6298,28 +6302,28 @@ type StrictServerInterface interface {
 	// DownloadPhysicalRestoreSet Download a physical restore set
 	// (GET /physical-restore-sets)
 	DownloadPhysicalRestoreSet(ctx context.Context, request DownloadPhysicalRestoreSetRequestObject) (DownloadPhysicalRestoreSetResponseObject, error)
-	// CreatePhysicalRestoreToken Issue a token for one physical restore set
+	// CreatePhysicalRestoreToken Get a physical restore token
 	// (POST /physical-restore-tokens)
 	CreatePhysicalRestoreToken(ctx context.Context, request CreatePhysicalRestoreTokenRequestObject) (CreatePhysicalRestoreTokenResponseObject, error)
-	// ListRestores List the restores of a logical backup
+	// ListRestores List restores for a logical backup
 	// (GET /restores)
 	ListRestores(ctx context.Context, request ListRestoresRequestObject) (ListRestoresResponseObject, error)
-	// StartRestore Restore a logical backup into a target database
+	// StartRestore Restore a logical backup
 	// (POST /restores)
 	StartRestore(ctx context.Context, request StartRestoreRequestObject) (StartRestoreResponseObject, error)
-	// GetRestore Get a restore
+	// GetRestore Check restore progress
 	// (GET /restores/{restoreId})
 	GetRestore(ctx context.Context, request GetRestoreRequestObject) (GetRestoreResponseObject, error)
-	// CancelRestore Cancel a running restore
+	// CancelRestore Cancel a restore
 	// (POST /restores/{restoreId}/cancel)
 	CancelRestore(ctx context.Context, request CancelRestoreRequestObject) (CancelRestoreResponseObject, error)
-	// GetStorageBackupUsage Get the recorded backup usage of a storage
+	// GetStorageBackupUsage Get backup storage usage
 	// (GET /storages/{storageId}/backup-usage)
 	GetStorageBackupUsage(ctx context.Context, request GetStorageBackupUsageRequestObject) (GetStorageBackupUsageResponseObject, error)
-	// GetWalStream Read the current values of a WAL stream
+	// GetWalStream Check WAL streaming
 	// (GET /wal-streams/{databaseId})
 	GetWalStream(ctx context.Context, request GetWalStreamRequestObject) (GetWalStreamResponseObject, error)
-	// GetWalStreamStatistics Read the statistics of a WAL stream
+	// GetWalStreamStatistics Get WAL statistics and recovery ranges
 	// (GET /wal-streams/{databaseId}/statistics)
 	GetWalStreamStatistics(ctx context.Context, request GetWalStreamStatisticsRequestObject) (GetWalStreamStatisticsResponseObject, error)
 }

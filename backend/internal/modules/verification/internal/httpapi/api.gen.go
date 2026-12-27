@@ -407,7 +407,7 @@ type PhysicalVerificationDetails struct {
 	RestoredToAt *time.Time `json:"restoredToAt,omitempty"`
 }
 
-// Problem An error in the RFC 9457 format. The client chooses its text by `code`
+// Problem Branch on `code`. For `invalid_request`, check `errors` for field corrections when present. Use `detail` for diagnostics. A 401 `unauthenticated` requires a valid credential. A 403 `permission_denied` means the caller lacks permission. A 404 `not_found` can also mean the caller cannot see the workspace.
 type Problem struct {
 	// Code The cause of the error for programs; a value never changes its meaning
 	Code ProblemCode `json:"code"`
@@ -452,7 +452,7 @@ type Schedule struct {
 // ScheduleType How often a schedule runs
 type ScheduleType string
 
-// StartVerificationInput What a manual verification restores: exactly one of a backup, logical or physical, and a WAL segment of a physical database. A WAL segment restores the database to the last transaction WAL holds up to the segment's end
+// StartVerificationInput Supply `backupId` for a completed logical or physical backup. To restore through the last transaction available by the end of a WAL segment, supply only `walSegmentId` instead.
 type StartVerificationInput struct {
 	BackupId     *openapi_types.UUID `json:"backupId,omitempty"`
 	WalSegmentId *openapi_types.UUID `json:"walSegmentId,omitempty"`
@@ -482,7 +482,7 @@ type Verification struct {
 	SchemaCount               *int                         `json:"schemaCount,omitempty"`
 	StartedAt                 *time.Time                   `json:"startedAt,omitempty"`
 
-	// Status Verification Status
+	// Status Keep polling while PENDING or RUNNING. COMPLETED means the restore check succeeded. FAILED and CANCELED end the check without confirming that the backup can be restored.
 	Status     VerificationStatus `json:"status"`
 	TableCount *int               `json:"tableCount,omitempty"`
 
@@ -583,7 +583,7 @@ type VerificationDetails struct {
 	SchemaCount               *int                         `json:"schemaCount,omitempty"`
 	StartedAt                 *time.Time                   `json:"startedAt,omitempty"`
 
-	// Status Verification Status
+	// Status Keep polling while PENDING or RUNNING. COMPLETED means the restore check succeeded. FAILED and CANCELED end the check without confirming that the backup can be restored.
 	Status     VerificationStatus      `json:"status"`
 	TableCount *int                    `json:"tableCount,omitempty"`
 	TableStats []VerificationTableStat `json:"tableStats"`
@@ -616,7 +616,7 @@ type VerificationPage struct {
 // VerificationScheduleType Verification Schedule Type
 type VerificationScheduleType string
 
-// VerificationStatus Verification Status
+// VerificationStatus Keep polling while PENDING or RUNNING. COMPLETED means the restore check succeeded. FAILED and CANCELED end the check without confirming that the backup can be restored.
 type VerificationStatus string
 
 // VerificationTableStat Verification Table Stat
@@ -709,13 +709,13 @@ type StartVerificationJSONRequestBody = StartVerificationInput
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
-	// GetVerificationAgentCount Read the number of verification agents
+	// GetVerificationAgentCount Count verification agents
 	// (GET /verification-agent-counts)
 	GetVerificationAgentCount(c *gin.Context)
 	// ListVerificationAgents List verification agents
 	// (GET /verification-agents)
 	ListVerificationAgents(c *gin.Context, params ListVerificationAgentsParams)
-	// CreateVerificationAgent Create a verification agent
+	// CreateVerificationAgent Register a verification agent
 	// (POST /verification-agents)
 	CreateVerificationAgent(c *gin.Context)
 	// DeleteVerificationAgent Delete a verification agent
@@ -724,22 +724,22 @@ type ServerInterface interface {
 	// RotateVerificationAgentToken Rotate a verification agent token
 	// (POST /verification-agents/{agentId}/rotate-token)
 	RotateVerificationAgentToken(c *gin.Context, agentId openapi_types.UUID)
-	// GetVerificationConfig Read the verification config
+	// GetVerificationConfig Get verification settings
 	// (GET /verification-configs/{databaseId})
 	GetVerificationConfig(c *gin.Context, databaseId openapi_types.UUID)
-	// UpdateVerificationConfig Save the verification config
+	// UpdateVerificationConfig Update verification settings
 	// (PUT /verification-configs/{databaseId})
 	UpdateVerificationConfig(c *gin.Context, databaseId openapi_types.UUID)
-	// ListVerifications List the verifications of a database
+	// ListVerifications List restore checks
 	// (GET /verifications)
 	ListVerifications(c *gin.Context, params ListVerificationsParams)
-	// StartVerification Start a manual backup verification
+	// StartVerification Queue a restore check
 	// (POST /verifications)
 	StartVerification(c *gin.Context)
-	// GetVerification Read a verification with table counts
+	// GetVerification Get a restore check result
 	// (GET /verifications/{verificationId})
 	GetVerification(c *gin.Context, verificationId openapi_types.UUID)
-	// CancelVerification Cancel a pending or running verification
+	// CancelVerification Cancel a restore check
 	// (POST /verifications/{verificationId}/cancel)
 	CancelVerification(c *gin.Context, verificationId openapi_types.UUID)
 }
@@ -2111,13 +2111,13 @@ func (response CancelVerificationdefaultApplicationProblemPlusJSONResponse) Visi
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
-	// GetVerificationAgentCount Read the number of verification agents
+	// GetVerificationAgentCount Count verification agents
 	// (GET /verification-agent-counts)
 	GetVerificationAgentCount(ctx context.Context, request GetVerificationAgentCountRequestObject) (GetVerificationAgentCountResponseObject, error)
 	// ListVerificationAgents List verification agents
 	// (GET /verification-agents)
 	ListVerificationAgents(ctx context.Context, request ListVerificationAgentsRequestObject) (ListVerificationAgentsResponseObject, error)
-	// CreateVerificationAgent Create a verification agent
+	// CreateVerificationAgent Register a verification agent
 	// (POST /verification-agents)
 	CreateVerificationAgent(ctx context.Context, request CreateVerificationAgentRequestObject) (CreateVerificationAgentResponseObject, error)
 	// DeleteVerificationAgent Delete a verification agent
@@ -2126,22 +2126,22 @@ type StrictServerInterface interface {
 	// RotateVerificationAgentToken Rotate a verification agent token
 	// (POST /verification-agents/{agentId}/rotate-token)
 	RotateVerificationAgentToken(ctx context.Context, request RotateVerificationAgentTokenRequestObject) (RotateVerificationAgentTokenResponseObject, error)
-	// GetVerificationConfig Read the verification config
+	// GetVerificationConfig Get verification settings
 	// (GET /verification-configs/{databaseId})
 	GetVerificationConfig(ctx context.Context, request GetVerificationConfigRequestObject) (GetVerificationConfigResponseObject, error)
-	// UpdateVerificationConfig Save the verification config
+	// UpdateVerificationConfig Update verification settings
 	// (PUT /verification-configs/{databaseId})
 	UpdateVerificationConfig(ctx context.Context, request UpdateVerificationConfigRequestObject) (UpdateVerificationConfigResponseObject, error)
-	// ListVerifications List the verifications of a database
+	// ListVerifications List restore checks
 	// (GET /verifications)
 	ListVerifications(ctx context.Context, request ListVerificationsRequestObject) (ListVerificationsResponseObject, error)
-	// StartVerification Start a manual backup verification
+	// StartVerification Queue a restore check
 	// (POST /verifications)
 	StartVerification(ctx context.Context, request StartVerificationRequestObject) (StartVerificationResponseObject, error)
-	// GetVerification Read a verification with table counts
+	// GetVerification Get a restore check result
 	// (GET /verifications/{verificationId})
 	GetVerification(ctx context.Context, request GetVerificationRequestObject) (GetVerificationResponseObject, error)
-	// CancelVerification Cancel a pending or running verification
+	// CancelVerification Cancel a restore check
 	// (POST /verifications/{verificationId}/cancel)
 	CancelVerification(ctx context.Context, request CancelVerificationRequestObject) (CancelVerificationResponseObject, error)
 }

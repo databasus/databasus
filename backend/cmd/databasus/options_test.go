@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -25,6 +26,16 @@ func TestSelectCommand(t *testing.T) {
 		expectedConsoleKind app.ConsoleCommandKind
 	}{
 		{name: "serves without command flags", arguments: nil, expectedKind: commandServe},
+		{
+			name:         "issues a token with the selected email",
+			arguments:    []string{"--create-api-token", "--email=owner@example.com"},
+			expectedKind: commandConsole, expectedConsoleKind: app.ConsoleCommandCreateAPIToken,
+		},
+		{
+			name:         "selects password reset before token issuance with an empty password",
+			arguments:    []string{"--new-password=", "--create-api-token", "--email=owner@example.com"},
+			expectedKind: commandConsole, expectedConsoleKind: app.ConsoleCommandResetPassword,
+		},
 		{
 			name:         "probes the storage with --test-storage",
 			arguments:    []string{"--test-storage"},
@@ -115,6 +126,16 @@ func TestSelectCommand(t *testing.T) {
 			expectedError: ErrEmailMissing,
 		},
 		{
+			name:          "refuses token issuance without an email",
+			arguments:     []string{"--create-api-token"},
+			expectedError: ErrEmailMissing,
+		},
+		{
+			name:          "refuses account creation with an empty reset password",
+			arguments:     []string{"--create-user", "--email=ops@example.com", "--role=admin", "--new-password="},
+			expectedError: ErrCreateUserTakesPassword,
+		},
+		{
 			name:          "refuses --new-password without --email",
 			arguments:     []string{"--new-password=secret"},
 			expectedError: ErrEmailMissing,
@@ -185,6 +206,31 @@ func TestRun(t *testing.T) {
 
 			assert.Equal(t, 0, exitCode)
 			assert.Contains(t, errorOutput.String(), "Usage of databasus")
+
+			examples := make(map[string]bool)
+			for line := range strings.Lines(errorOutput.String()) {
+				command, arguments, _ := strings.Cut(strings.TrimSpace(line), " ")
+				if command != "databasus" {
+					continue
+				}
+
+				flag, _, _ := strings.Cut(arguments, " ")
+				flag, _, _ = strings.Cut(flag, "=")
+				if flag == "--create-user" && strings.Contains(arguments, "--password=") {
+					flag = "--create-user with password"
+				}
+
+				examples[flag] = true
+			}
+
+			for _, command := range []string{
+				"--create-user", "--create-user with password", "--create-api-token", "--list-admins", "--new-password",
+				"--disable-2fa", "--reset-2fa", "healthcheck", "--test-storage",
+			} {
+				assert.True(t, examples[command], "missing example: %s", command)
+			}
+
+			assert.Contains(t, errorOutput.String(), "docker exec databasus databasus --help")
 			assert.NotContains(t, standardOutput.String()+errorOutput.String(), "DATABASE_DSN")
 		})
 	}
