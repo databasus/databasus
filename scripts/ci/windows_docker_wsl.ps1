@@ -29,8 +29,20 @@ if ($installed -notcontains $distro) {
             $installArgs += @('--location', $wslLocation)
         }
     }
-    & $wsl @installArgs | Out-Host
-    if ($LASTEXITCODE) { throw "Failed to install $distro (exit $LASTEXITCODE)" }
+    for ($attempt = 1; $attempt -le 4; $attempt++) {
+        $installLog = (& $wsl @installArgs | Out-String) -replace "`0", ''
+        $installExit = $LASTEXITCODE
+        $installLog | Out-Host
+        if ($installExit -eq 0) { break }
+
+        if ($attempt -eq 4 -or $installLog -notmatch 'HTTP_E_STATUS_(SERVICE_UNAVAIL|BAD_GATEWAY|GATEWAY_TIMEOUT|SERVER_ERROR)\b') {
+            throw "Failed to install $distro (exit $installExit)"
+        }
+
+        $delay = 5 * [math]::Pow(2, $attempt - 1)
+        Write-Warning "WSL download failed temporarily. Retrying in $delay seconds."
+        Start-Sleep -Seconds $delay
+    }
 }
 
 $setupScript = @'

@@ -27,6 +27,7 @@ export const accountFixtures = () =>
       },
     }),
     apiResponse({ method: 'get', path: '/users', status: 200, body: { items: [account] } }),
+    apiResponse({ method: 'get', path: '/api-tokens', status: 200, body: { items: [] } }),
     apiResponse({ method: 'get', path: '/verification-agents', status: 200, body: { items: [] } }),
     apiResponse({
       method: 'get',
