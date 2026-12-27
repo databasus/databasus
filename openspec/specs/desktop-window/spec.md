@@ -10,6 +10,11 @@ Defines how users open the local workspace, run scheduled work in the background
 
 Desktop SHALL start its bundled services from a read-only installation and load the existing interface only when the services are ready. Manual launch SHALL show the window. Login startup SHALL keep it hidden unless the user asks to open it. Closing the window SHALL hide it and keep scheduled work running.
 
+#### Scenario: Run Desktop on Windows
+
+- **WHEN** Desktop starts manually or at sign-in, runs in the background or quits
+- **THEN** the backend, PostgreSQL and bundled command-line tools run without opening visible console windows
+
 #### Scenario: Reopen while running
 
 - **WHEN** the user launches Desktop manually again during startup or after hiding the window
