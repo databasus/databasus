@@ -50,7 +50,14 @@ func runObjectStorageFileCycle(reporter testreport.Reporter, run *objectStorageR
 
 	probeLocation := target.getLocation(run.prefix + "probe/")
 	started := time.Now()
-	if err := target.provider.TestConnection(ctx, probeLocation); err != nil {
+	err := target.provider.TestConnection(ctx, probeLocation)
+	if target.service != "" && errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
+		// A second probe must never hide an object or upload left by the timed-out probe.
+		run.inspect(ctx, reporter).requireEmpty(reporter, "timed-out connection test", target)
+		err = target.provider.TestConnection(ctx, probeLocation)
+	}
+
+	if err != nil {
 		phase := "connection"
 		if probe, ok := errors.AsType[*providers.MultipartProbeError](err); ok {
 			phase = probe.Stage

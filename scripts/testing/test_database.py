@@ -21,7 +21,10 @@ CHECK_DATABASE = ["docker", "exec", DATABASE, "pg_isready", "-U", "postgres"]
 
 
 def is_database_ready() -> bool:
-    return subprocess.run(CHECK_DATABASE, capture_output=True, timeout=10).returncode == 0
+    try:
+        return subprocess.run(CHECK_DATABASE, capture_output=True, timeout=10).returncode == 0
+    except subprocess.TimeoutExpired:
+        return False
 
 
 def needs_database_start() -> bool:
