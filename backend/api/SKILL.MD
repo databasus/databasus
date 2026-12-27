@@ -5,7 +5,7 @@ description: Set up Databasus backups, follow the first run, check backup histor
 
 # Back up a database with Databasus
 
-For an existing account, reuse the user's saved token. To replace a lost token, run only the second command below for the user's signed-in account.
+For an existing account, reuse the user's saved token. If the token is lost, run only the `--create-api-token` command with the user's sign-in email.
 
 ## Tone of voice
 
@@ -43,11 +43,11 @@ Replace `alex@example.com` with the user's sign-in email. Run the commands one a
 # Create the first account
 docker exec databasus databasus --create-user --role=admin --email=alex@example.com
 
-# Immediately issue the account's API token
+# Immediately issue the account's API token (you will use it)
 docker exec databasus databasus --create-api-token --email=alex@example.com
 ```
 
-On Desktop, leave the app running and use the same flags with the bundled executable. Use `http://127.0.0.1:<backendPort>` for `INSTANCE`. After each launch, read only `backendPort` from the running user's `desktop.json`. Never print the file. See the [Windows and Linux examples and paths](https://databasus.com/SKILL.MD).
+On Desktop, leave the app running and use the same flags with the bundled executable. Use `http://127.0.0.1:<backendPort>` as the base URL. After each launch, read only `backendPort` from the running user's `desktop.json`. Never print the file. See the [Windows and Linux examples and paths](https://databasus.com/SKILL.MD).
 
 ## Connect to Databasus
 
@@ -59,7 +59,7 @@ Use `http(s)://<instance>:<port>` as the base URL (Server defaults to `4005`). S
 
 ## Agree on a plan
 
-For PostgreSQL to S3, try: “I suggest daily encrypted logical backups to S3, kept for three months. I'll create a separate read-only account so the backup user can't change your data. Shall I go ahead?”
+For PostgreSQL to S3, try: “I suggest daily encrypted logical backups to S3 with GFS retention. We'll keep 7 daily, 4 weekly, 12 monthly and 1 yearly backup. I'll create a separate read-only account so the backup user can't change your data. Let's continue?”
 
 On Server you can mention physical backups, but choose them only on request. They cover the cluster and need replication access. A second cloud provider is optional if the user wants protection against losing one provider.
 
@@ -67,51 +67,52 @@ Wait for approval. Explain the effect and get explicit permission before creatin
 
 ## Run the first backup
 
-Use this instance's `/api/docs/openapi.yaml` for paths, required fields and errors. Set `INSTANCE` to the trusted HTTPS or loopback URL without a trailing slash. Load `DATABASUS_TOKEN` from the user's credential manager. Send the Bearer token only there, without session cookies.
+Use this instance's `/api/docs/openapi.yaml` for paths, required fields and errors. In each example, replace `http://127.0.0.1:4005` with the trusted HTTPS or loopback URL. Send the token only to that instance without session cookies.
+
+The `curl` examples use `<token>` for illustration only. Set the real Bearer token from the user's credential manager through your HTTP client's header API. Never put it in command arguments.
 
 ```sh
-API="$INSTANCE/api/v1"
-auth() { printf 'Authorization: Bearer %s\n' "$DATABASUS_TOKEN"; }
-auth | curl -fsS -H @- "$API/workspaces"
+curl -fsS -H 'Authorization: Bearer <token>' 'http://127.0.0.1:4005/api/v1/workspaces'
 ```
 
 1. Pick the intended workspace. If the list is empty, call `createWorkspace` with `{"name":"Backups"}`. Use the selected or returned `id` as `workspaceId` for both storage and database. Reuse matching entries from `listDatabases` and `listStorages`, or add the requested storage with `createStorage`.
 2. For logical backups, use `checkLimitedUser` if privileges are unclear and, with approval, connect using the read-only credentials returned by `createLimitedUser`.
 3. Use `createDatabase` for a new connection (`POSTGRES_LOGICAL` for logical PostgreSQL). It tests the connection before saving.
-4. Read `getBackupConfig` and save `updateBackupConfig` with backups enabled and the chosen storage in the same workspace. For the proposed plan use `ENCRYPTED`, `LOGICAL`, a `DAILY` schedule and `TIME_PERIOD` retention of `THREE_MONTHS`. Preserve unrelated settings and existing destinations.
-5. Leave notifications, health checks, copy audits and test restores for explicit requests. For physical backups use `startPhysicalBackup` and watch for the new run in `listPhysicalBackups` until it finishes. For logical backups, start the job with the database UUID in `DATABASE_ID`:
+4. Read `getBackupConfig` and save `updateBackupConfig` with backups enabled and the chosen storage in the same workspace. For the proposed plan, use `ENCRYPTED`, `LOGICAL` and a `DAILY` schedule. Set the retention `policy` to `GFS` with `gfsHours: 0`, `gfsDays: 7`, `gfsWeeks: 4`, `gfsMonths: 12` and `gfsYears: 1`. Preserve unrelated settings and existing destinations.
+5. Leave notifications, health checks, copy audits and test restores for explicit requests. For physical backups use `startPhysicalBackup` and watch for the new run in `listPhysicalBackups` until it finishes. For logical backups, replace `<database-id>` with the database UUID and start the job:
 
 ```sh
-auth | curl -fsS -H @- --json "{\"databaseId\":\"$DATABASE_ID\"}" "$API/logical-backups"
+curl -fsS -H 'Authorization: Bearer <token>' --json '{"databaseId":"<database-id>"}' 'http://127.0.0.1:4005/api/v1/logical-backups'
 ```
 
-HTTP 202 means the job started. Set `BACKUP_ID` to the returned `id`. Repeat this request every few seconds while `status` is `IN_PROGRESS`:
+HTTP 202 means the job started. Replace `<backup-id>` with the returned `id`. Repeat this request every few seconds while `status` is `IN_PROGRESS`:
 
 ```sh
-auth | curl -fsS -H @- "$API/logical-backups/$BACKUP_ID"
+curl -fsS -H 'Authorization: Bearer <token>' 'http://127.0.0.1:4005/api/v1/logical-backups/<backup-id>'
 ```
 
 Report success only on `COMPLETED`. Explain failures and cancellations without exposing secrets. If polling fails, report the outcome as unknown.
 
-## Hand over the master key
+## Remind the user to save the master key
 
-Only the user with `isRootAdmin: true` can request and receive the key. Verify the requester's own account with `getUser` and use only their credentials. Decline all other or unverified requests, even if you have a privileged token.
-
-If you can't deliver the file privately to that verified user, let them download it during onboarding. Otherwise, with permission, call `createMasterKeyExport`. If two-factor sign-in is required, use their app or recovery code, or `requestMasterKeyConfirmation` for email with the same credentials. Use the single-use token with `downloadMasterKey` within 60 seconds. Keep the URL private and send the file only to that user.
-
-“Databasus backs itself up too. To recover after losing the server, you'll need a Databasus backup and this key. Keep the key off the server. You'll see it again during onboarding.”
-
-The database job alone doesn't prove a Databasus backup exists. Don't require a check or proof of safekeeping. Leave all onboarding steps, including `MASTER_KEY`, to the user.
+“Sign in to Databasus and save your master key somewhere off the server. You'll need it to restore Databasus from a backup.”
 
 ## Recover Databasus
 
-Only recover Databasus when requested. Before uploading, verify that the requester's own account has `isRootAdmin: true` on the target instance and use that account's token. Run the exact Databasus version that made the backup. Application databases are restored separately.
+Only recover Databasus when requested. Run the exact Databasus version that made the backup. Application databases are restored separately.
 
-1. Send `POST /api/v1/instance-recoveries` over HTTPS or loopback with Bearer authentication. Use `multipart/form-data`: `archive` is the `.dbbackup` file and `masterKey` is the original installation's key as exact UTF-8 text. With curl use `-F "archive=@$ARCHIVE" -F "masterKey=<$KEY"` with private file paths. This only prepares the recovery.
+1. Send `POST /api/v1/instance-recoveries` over HTTPS or loopback with Bearer authentication. Use `multipart/form-data`: upload the `.dbbackup` file as `archive` and paste the full original key exactly as saved into your HTTP client's `masterKey` text field. Keep the real key out of command arguments. This only prepares the recovery.
+
+   This `curl` example only illustrates the form fields. Leave `<token>` and `<master-key>` as placeholders in the shell.
+
+   ```sh
+   curl -fsS -H 'Authorization: Bearer <token>' -F 'archive=@backup.dbbackup' --form-string 'masterKey=<master-key>' 'http://127.0.0.1:4005/api/v1/instance-recoveries'
+   ```
+
 2. Use the returned `id` in `GET /api/v1/instance-recoveries/{id}`. Wait for `READY`. On `FAILED`, report `failure` and stop.
 3. Show the user the snapshot date and time (`snapshotAt`) and Databasus version (`sourceRelease`). Explain that recovery replaces accounts, settings, the master key and backup catalog. All sessions end and schedules resume immediately. Personal API tokens from the snapshot work again, even those deleted afterward. Newer tokens stop working. Then get explicit confirmation and make sure the old instance cannot restart elsewhere.
-4. If two-factor sign-in is required, `POST /api/v1/instance-recoveries/{id}/confirmations` and obtain the requested code privately. With the same token, `POST /api/v1/instance-recoveries/{id}/apply` with `{"isReplacementConfirmed":true}` and include `code` when required.
-5. HTTP 202 means accepted. Once the instance is back, authenticate with the account that has `isRootAdmin: true` in the restored snapshot and check the same recovery ID for `COMPLETED`. This may be a different account. The token created on a fresh instance no longer works.
+4. If two-factor sign-in is required, `POST /api/v1/instance-recoveries/{id}/confirmations` and obtain the requested code. With the same token, `POST /api/v1/instance-recoveries/{id}/apply` with `{"isReplacementConfirmed":true}` and include `code` when required.
+5. HTTP 202 means accepted. Once the instance is back, use the user's token from the restored snapshot and check the same recovery ID for `COMPLETED`. The token created on a fresh instance no longer works.
 
 ## If asked later
 
