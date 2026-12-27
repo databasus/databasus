@@ -63,6 +63,12 @@ class NativeServicesTest(unittest.TestCase):
             ):
                 windows_services.run_check(name, "command")
 
+    def test_rechecks_postgres_when_docker_exec_times_out(self) -> None:
+        responses = [subprocess.TimeoutExpired("docker", 10), subprocess.CompletedProcess([], 0)]
+        with patch.object(subprocess, "run", side_effect=responses) as probe:
+            self.assertTrue(windows_services.wait_for_database(Event()))
+        self.assertEqual(probe.call_count, 2)
+
     def test_waits_until_postgres_accepts_connections_after_compose_returns(self) -> None:
         stopping = Event()
 
