@@ -93,6 +93,34 @@ func RunPromotionContinuesChain(t *testing.T, image string) {
 	insertMarker(t, primaryConn, markerRow{Phase: "before-promotion", Payload: "row-before-promotion"})
 	waitForMarkerOnStandby(t, standbyConn, "before-promotion")
 
+	// Replaying a marker on the standby does not mean its downstream receiver has caught up.
+	slot := team.getSlotName(t)
+	var markerLSN string
+	require.NoError(t, standbyConn.QueryRow(t.Context(), "SELECT pg_last_wal_replay_lsn()::text").Scan(&markerLSN))
+
+	testwait.Until(
+		t,
+		"Databasus streams the standby WAL through the pre-promotion marker",
+		func(ctx context.Context) error {
+			var hasCaughtUp bool
+			err := standbyConn.QueryRow(ctx, `
+			SELECT EXISTS (
+				SELECT 1 FROM pg_replication_slots AS slot
+				JOIN pg_stat_replication AS sender ON sender.pid = slot.active_pid
+				WHERE slot.slot_name = $1 AND sender.sent_lsn >= $2::pg_lsn
+			)`, slot, markerLSN).Scan(&hasCaughtUp)
+			if err != nil {
+				return err
+			}
+
+			if !hasCaughtUp {
+				return fmt.Errorf("slot %s has not sent WAL through %s", slot, markerLSN)
+			}
+
+			return nil
+		},
+	)
+
 	promoteStandby(t, standbyConn)
 	afterPromotion := source.markRecoveryPoint(t, standbyConn, "after-promotion")
 	require.Equal(t, 2, afterPromotion.Timeline)
