@@ -93,7 +93,7 @@ A route mounted among the API operations whose method and path neither contract 
 #### Scenario: An operation is mounted but missing from the contract
 
 - **WHEN** an API route is mounted for a method and path neither contract describes, and a client calls it
-- **THEN** the response is 500 with code `internal`, the handler does not run, and the log names the method and path
+- **THEN** the response is 500 with code `internal`, the handler does not run and the log names the method and path
 
 #### Scenario: A caller guesses another document
 
@@ -221,7 +221,7 @@ Databasus SHALL NOT apply HTTP gzip to the response of any operation in the user
 
 - **WHEN** a client requests an available verification-agent binary for a supported architecture with `Accept-Encoding: gzip`
 - **THEN** the response is `200` without `Content-Encoding`
-- **AND** its body is the binary for that architecture, its `Content-Length` equals the delivered byte count, and its declared download and version headers are present
+- **AND** its body is the binary for that architecture, its `Content-Length` equals the delivered byte count and its declared download and version headers are present
 
 #### Scenario: Verification backup stream of a file that starts like gzip
 
@@ -439,7 +439,7 @@ In development and production, `GET /SKILL.MD` SHALL serve the build's handwritt
 #### Scenario: An agent starts with the instance
 
 - **WHEN** an agent reads the instance skill without visiting the website
-- **THEN** it finds the always-on server recommendation, Compose persistence and restart guidance, Desktop fallback, initial administrator and token commands, and examples using `/api/v1` with a Bearer token placeholder
+- **THEN** it finds the always-on server recommendation, Compose persistence and restart guidance, Desktop fallback, initial administrator and token commands and examples using `/api/v1` with a Bearer token placeholder
 - **AND** it can use that release's instructions even if the website describes a newer release
 
 ### Requirement: Public instructions contain no installation data
@@ -458,7 +458,7 @@ The instance SHALL serve the same skill without authentication or session renewa
 
 ### Requirement: The installation recap covers new and existing accounts
 
-The instance skill SHALL tell the agent to create the first account and immediately issue a personal token. It SHALL direct the agent to save the token in the user's credential manager for future requests on the same instance and account, report where it was saved, and suggest revocation only when no longer needed. It SHALL remind the user to change the generated password after sign-in.
+The instance skill SHALL tell the agent to create the first account and immediately issue a personal token. It SHALL direct the agent to save the token in the user's credential manager for future requests on the same instance and account, report where it was saved and suggest revocation only when no longer needed. It SHALL remind the user to change the generated password after sign-in.
 
 #### Scenario: An agent deploys a new VPS from the recap
 
@@ -474,7 +474,7 @@ The instance skill SHALL tell the agent to create the first account and immediat
 
 ### Requirement: A short path to the first backup
 
-The skill SHALL tell the agent to ask only for essentials and get approval for a simple plan. For PostgreSQL it SHALL recommend daily encrypted logical backups kept for three months. On Server, the agent may mention physical backups but SHALL select them only on request. On Desktop, it SHALL offer only logical backups. The guide SHALL cover connecting the database, choosing storage, saving the schedule and running the first backup to completion.
+The skill SHALL tell the agent to ask only for essentials and get approval for a simple plan. For PostgreSQL it SHALL recommend daily encrypted logical backups with GFS retention for 7 days, 4 weeks, 12 months and 1 year. On Server, the agent may mention physical backups but SHALL select them only on request. On Desktop, it SHALL offer only logical backups. The guide SHALL cover connecting the database, choosing storage, saving the schedule and running the first backup to completion.
 
 #### Scenario: PostgreSQL on Desktop
 
@@ -507,17 +507,12 @@ The guide SHALL recommend a dedicated read-only user for logical backups. It SHA
 - **WHEN** the owner asks to reduce retention
 - **THEN** the guide requires explaining which history would be lost and waiting for explicit confirmation before applying the reduction
 
-### Requirement: Give the existing master key only to root admin
+### Requirement: Remind the user to save the master key
 
-The skill SHALL allow export only on behalf of root admin through the authorized download with any required code. The agent SHALL deliver the file privately only to that same root admin. It SHALL explain briefly that Databasus backs itself up and root admin needs to keep the key off the server for recovery. The agent SHALL NOT complete onboarding, request proof of safekeeping or make setup depend on it.
+The skill SHALL tell the agent to remind the user to sign in to Databasus and save the master key off the server for recovery. The agent SHALL leave the download and onboarding to the user without asking for proof or blocking setup.
 
 #### Scenario: First backup on a new VPS
 
-- **WHEN** the agent hands the key to root admin
-- **THEN** the instructions explain that root admin will see the same key again on first sign-in
-- **AND** they say that restoring Databasus requires a Databasus backup and this key, without asking to configure or check those backups or claiming that a copy already exists
-
-#### Scenario: A workspace owner requests the key
-
-- **WHEN** a workspace owner who is not root admin requests the key and the agent has a root admin token
-- **THEN** the guide directs the agent to neither export the key for that request nor share it with the requester
+- **WHEN** the agent finishes setting up the first backup
+- **THEN** it reminds the user to sign in and save the master key off the server
+- **AND** it explains that the key is needed to restore Databasus from a backup

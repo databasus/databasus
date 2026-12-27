@@ -46,7 +46,7 @@ Run `docker compose up -d` in the same directory. As soon as Databasus is ready,
 
 Replace `alex@example.com` with the user's sign-in email. Run the commands one at a time.
 
-For an existing account, reuse the user's saved token. To replace a lost token, run only the second command for the user's signed-in account.
+For an existing account, reuse the user's saved token. If the token is lost, run only the `--create-api-token` command with the user's sign-in email.
 
 **Docker:**
 
