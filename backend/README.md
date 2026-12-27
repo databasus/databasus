@@ -2,6 +2,10 @@
 
 > mise loads the settings from `.env.example` in the repo root for the backend, frontend and docker compose. To change a value, put only that key into an optional `.env` next to it.
 
+## API documentation
+
+Open `/api/docs` on the running instance. Scripts can fetch the user contract at `/api/docs/openapi.yaml` or read `/app/openapi.yaml` inside the Docker container.
+
 ## Installation mode
 
 **Docker.** The image and `.env.example` set `DATABASUS_INSTALLATION=docker`. For [local development](#run), use `mise run run`. If Desktop starts instead, check `mise env --json | jq .DATABASUS_INSTALLATION` and remove any empty override from `.env`. Outside mise, export `DATABASUS_INSTALLATION=docker` and set `ENV_MODE` and `DATABASE_DSN`. The server listens on port 4005.

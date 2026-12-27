@@ -10,6 +10,9 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     host: true,
-    proxy: { '/api': 'http://localhost:4005' },
+    proxy: {
+      '/api': 'http://localhost:4005',
+      '^/SKILL\\.MD(?:\\?|$)': 'http://localhost:4005',
+    },
   },
 });

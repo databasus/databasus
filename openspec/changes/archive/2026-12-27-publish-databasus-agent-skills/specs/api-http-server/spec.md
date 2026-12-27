@@ -4,7 +4,7 @@
 
 ### Requirement: The running release supplies its own backup skill
 
-In development and production, `GET /skill.md` SHALL serve the build's handwritten English Agent Skill with status 200 and `text/markdown; charset=utf-8`. The skill SHALL be available on GitHub, have its own name and description, briefly recap the website's installation and access instructions and use the installed `/api/docs/openapi.yaml` for exact operations. It SHALL include working `curl` examples for the user API.
+In development and production, `GET /SKILL.MD` SHALL serve the build's handwritten English Agent Skill with status 200 and `text/markdown; charset=utf-8`. The skill SHALL be available on GitHub, have its own name and description, briefly recap the website's installation and access instructions and use the installed `/api/docs/openapi.yaml` for exact operations. It SHALL include working `curl` examples for the user API.
 
 #### Scenario: An agent starts with the instance
 
@@ -26,14 +26,21 @@ The instance SHALL serve the same skill without authentication or session renewa
 - **WHEN** the request carries both credential types
 - **THEN** the response is `400 invalid_request`
 
-### Requirement: The installation recap protects the first account
+### Requirement: The installation recap covers new and existing accounts
 
-The instance skill SHALL require private access from first startup until the intended root admin has claimed the server, including when the agent follows the recap alone.
+The instance skill SHALL tell the agent to create the first account and immediately issue a personal token. It SHALL direct the agent to save the token in the user's credential manager for future requests on the same instance and account, report where it was saved, and suggest revocation only when no longer needed. It SHALL remind the user to change the generated password after sign-in.
 
 #### Scenario: An agent deploys a new VPS from the recap
 
 - **WHEN** an agent follows the instance guide to start a fresh server
-- **THEN** the instructions restrict access before starting the container and create the root admin account before allowing public access
+- **THEN** the agent starts Compose once and creates the intended account as soon as the server is ready
+- **AND** the agent immediately issues a token for the newly created first account
+- **AND** after issuing the token, the guide identifies the sign-in, skill, documentation, OpenAPI and API addresses
+
+#### Scenario: Access for an existing account
+
+- **WHEN** the user returns to an existing account
+- **THEN** the agent reuses the user's saved token or replaces a lost token for their signed-in account using only the token command
 
 ### Requirement: A short path to the first backup
 
@@ -58,7 +65,7 @@ The skill SHALL tell the agent to ask only for essentials and get approval for a
 
 ### Requirement: Limited access and explicit consent
 
-The guide SHALL recommend a dedicated read-only user for logical backups. It SHALL direct the agent to explain consequences and get explicit permission before creating a database user, deleting backups, changing settings that can remove copies, disabling backups or restoring to production. The agent SHALL keep secrets out of messages, logs and examples.
+The guide SHALL recommend a dedicated read-only user for logical backups. It SHALL direct the agent to explain consequences and get explicit permission before creating a database user, deleting backups, changing settings that can remove copies, disabling backups or restoring to production. The agent SHALL keep secrets out of logs and examples. The agent SHALL give the user their sign-in URL, email and generated password.
 
 #### Scenario: A connection permits writes
 

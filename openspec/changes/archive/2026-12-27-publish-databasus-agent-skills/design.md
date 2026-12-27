@@ -14,15 +14,15 @@ The website exports static pages and publishes their Markdown after the build (`
 
 ### Publish the two original files
 
-Keep `website/public/skill.md` and `backend/api/SKILL.md` in GitHub with distinct English Agent Skills `name` and `description` front matter. The website's static export publishes public files directly (`website/AGENTS.md:3,20`). Aim for 30–40 lines on the site. Link to `https://databasus.com/installation/index.md` for commands and to the recovery procedure for a lost server.
+Keep `website/public/SKILL.MD` and `backend/api/SKILL.MD` in GitHub with distinct English Agent Skills `name` and `description` front matter. The website's static export publishes public files directly (`website/AGENTS.md:3,20`). Start with `https://databasus.com/llms.txt`. Give both guides a short “Tone of voice” section with examples. End the website skill with an optional recovery handoff: start the matching release, obtain root admin access and follow the instance skill for the upload, confirmation and result.
 
-Embed the instance guide alongside the user contract. Serve `/skill.md` using the fixed documentation pattern and mixed-credential check (`backend/internal/app/api_docs.go:37-50`). Update `docs/architecture.md:142` per `backend/AGENTS.md`. Forward the exact path in development under `frontend/AGENTS.md`.
+Embed the instance guide alongside the user contract. Serve `/SKILL.MD` using the fixed documentation pattern and mixed-credential check (`backend/internal/app/api_docs.go:37-50`). Update `docs/architecture.md:142` per `backend/AGENTS.md`. Forward the exact path in development under `frontend/AGENTS.md`.
 
 ### Keep the instructions short
 
-In both guides, keep the volume and restart policy from `website/app/(en)/installation/page.tsx:63-71` and enable Docker at boot. Before the first start, replace `4005:4005` with `127.0.0.1:4005:4005` and keep public proxies off. Work on the host or through an SSH tunnel. Create the root admin account before allowing public access. Otherwise a visitor can claim the instance first and the console command can still succeed for an ordinary admin (`backend/internal/app/console_test.go:180-238`).
+Use the standard Compose configuration and a single `docker compose up -d` (`website/app/(en)/installation/page.tsx:63-71`). Create the first account and immediately issue its token. Reuse the user's saved token on return visits. Replace a lost token for the user's signed-in account with the token command alone.
 
-Give the root admin and token commands separately and capture their one-time output privately (`openspec/specs/host-console-commands/spec.md:36-40`, `openspec/specs/root-admin-account/spec.md:598`). Send credentials only to the intended instance.
+Show the account and token commands without variable assignments, with a short comment above each. Give the user their sign-in URL, email and generated password. Save the token in their credential manager and send it only to the intended instance.
 
 Aim for 60–80 lines on the instance, including a 5–10 line installation recap with a link to the site. Give two or three `curl` examples using private environment inputs, such as listing workspaces and starting and following a logical backup. Point to the installed OpenAPI operations for monitoring and recovery. One sentence each is enough for `checkLimitedUser` and `createLimitedUser` together, and for the optional second cloud.
 

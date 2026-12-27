@@ -35,6 +35,10 @@ const apiDocsPage = `<!doctype html>
 </html>`
 
 func registerAPIDocs(router *gin.Engine) {
+	router.GET("/SKILL.MD", users.RefuseMixedCredentials, func(ginContext *gin.Context) {
+		ginContext.Data(http.StatusOK, "text/markdown; charset=utf-8", contract.Skill)
+	})
+
 	docs := router.Group("/api/docs", users.RefuseMixedCredentials)
 	docs.GET("", func(ginContext *gin.Context) {
 		ginContext.Header("Content-Security-Policy",

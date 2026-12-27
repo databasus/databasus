@@ -261,12 +261,18 @@ func TestRouter(t *testing.T) {
 			assert.Equal(t, "application/yaml", document.Header().Get("Content-Type"))
 			assert.Equal(t, contract.OpenAPI, document.Body.Bytes())
 
+			skill := getOKWithoutCookies("/SKILL.MD")
+
+			assert.Equal(t, "text/markdown; charset=utf-8", skill.Header().Get("Content-Type"))
+			assert.Equal(t, contract.Skill, skill.Body.Bytes())
+
 			for _, scenario := range []struct {
 				path                string
 				hasMixedCredentials bool
 				status              int
 				code                string
 			}{
+				{"/SKILL.MD", true, http.StatusBadRequest, "invalid_request"},
 				{"/api/docs", true, http.StatusBadRequest, "invalid_request"},
 				{"/api/docs/openapi.yaml", true, http.StatusBadRequest, "invalid_request"},
 				{"/api/docs/scalar.js", true, http.StatusBadRequest, "invalid_request"},

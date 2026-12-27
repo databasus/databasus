@@ -76,6 +76,8 @@ A file the browser downloads is returned with `Content-Disposition` and with `ap
 
 Design and review the user API for the current release only. Update the frontend and any affected Databasus MCP tools and skills in the same release. Do not add or require aliases, fallback parsing or parallel API versions to keep old scripts working.
 
+For each new or changed user operation, check its `summary`, `description` and error descriptions. Update affected instructions and examples in [the installation skill](../../../website/public/SKILL.MD) and [the instance skill](../../../backend/api/SKILL.MD).
+
 Follow the separate [verification agent compatibility rules](../../../docs/architecture.md#compatibility), including the fixed discovery and download operations.
 
 ## Backend side
