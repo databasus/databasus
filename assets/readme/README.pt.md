@@ -41,19 +41,19 @@
     <a href="https://databasus.com/pt/" target="_blank"><strong>🌐 Site do Databasus</strong></a>
   </p>
 
-  <table align="center">
+  <table align="center" width="100%">
     <tr>
       <th align="center">Para servidores</th>
       <th align="center">Para computadores</th>
     </tr>
     <tr>
-      <td align="center">
+      <td align="center" width="57%">
         <a href="#opção-1-script-de-instalação-automatizada-recomendado-só-linux"><img src="../installers/script.svg" alt="Script" width="80" height="36"/></a>
         <a href="#opção-2-um-docker-run-simples"><img src="../installers/docker.svg" alt="Docker" width="88" height="36"/></a>
         <a href="#opção-3-docker-compose"><img src="../installers/compose.svg" alt="Docker Compose" width="150" height="36"/></a>
         <a href="#opção-4-kubernetes-com-helm"><img src="../installers/helm.svg" alt="Helm" width="76" height="36"/></a>
       </td>
-      <td align="center">
+      <td align="center" width="800">
         <a href="https://databasus.com/pt/installation/?os=windows#desktop-download"><img src="../../website/public/images/installation/windows.svg" alt="Windows" title="Windows" width="30" height="30"/></a>
         <a href="https://databasus.com/pt/installation/?os=ubuntu#desktop-download"><img src="../../website/public/images/installation/ubuntu.svg" alt="Ubuntu" title="Ubuntu" width="30" height="30"/></a>
         <a href="https://databasus.com/pt/installation/?os=debian#desktop-download"><img src="../../website/public/images/installation/debian.svg" alt="Debian" title="Debian" width="30" height="30"/></a>

@@ -41,19 +41,19 @@
     <a href="https://databasus.com/ru/" target="_blank"><strong>🌐 Сайт Databasus</strong></a>
   </p>
 
-  <table align="center">
+  <table align="center" width="100%">
     <tr>
       <th align="center">Для серверов</th>
       <th align="center">Для компьютеров</th>
     </tr>
     <tr>
-      <td align="center">
+      <td align="center" width="57%">
         <a href="#вариант-1-скрипт-установки-рекомендуется-только-linux"><img src="../installers/script.svg" alt="Script" width="80" height="36"/></a>
         <a href="#вариант-2-обычный-docker-run"><img src="../installers/docker.svg" alt="Docker" width="88" height="36"/></a>
         <a href="#вариант-3-docker-compose"><img src="../installers/compose.svg" alt="Docker Compose" width="150" height="36"/></a>
         <a href="#вариант-4-kubernetes-через-helm"><img src="../installers/helm.svg" alt="Helm" width="76" height="36"/></a>
       </td>
-      <td align="center">
+      <td align="center" width="800">
         <a href="https://databasus.com/ru/installation/?os=windows#desktop-download"><img src="../../website/public/images/installation/windows.svg" alt="Windows" title="Windows" width="30" height="30"/></a>
         <a href="https://databasus.com/ru/installation/?os=ubuntu#desktop-download"><img src="../../website/public/images/installation/ubuntu.svg" alt="Ubuntu" title="Ubuntu" width="30" height="30"/></a>
         <a href="https://databasus.com/ru/installation/?os=debian#desktop-download"><img src="../../website/public/images/installation/debian.svg" alt="Debian" title="Debian" width="30" height="30"/></a>

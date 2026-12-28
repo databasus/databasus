@@ -41,19 +41,19 @@
     <a href="https://databasus.com/zh/" target="_blank"><strong>🌐 Databasus 官网</strong></a>
   </p>
 
-  <table align="center">
+  <table align="center" width="100%">
     <tr>
       <th align="center">服务器端</th>
       <th align="center">桌面端</th>
     </tr>
     <tr>
-      <td align="center">
+      <td align="center" width="57%">
         <a href="#方式一自动安装脚本推荐仅限-linux"><img src="../installers/script.svg" alt="Script" width="80" height="36"/></a>
         <a href="#方式二简单的-docker-run"><img src="../installers/docker.svg" alt="Docker" width="88" height="36"/></a>
         <a href="#方式三docker-compose-部署"><img src="../installers/compose.svg" alt="Docker Compose" width="150" height="36"/></a>
         <a href="#方式四kubernetes-配合-helm"><img src="../installers/helm.svg" alt="Helm" width="76" height="36"/></a>
       </td>
-      <td align="center">
+      <td align="center" width="800">
         <a href="https://databasus.com/zh/installation/?os=windows#desktop-download"><img src="../../website/public/images/installation/windows.svg" alt="Windows" title="Windows" width="30" height="30"/></a>
         <a href="https://databasus.com/zh/installation/?os=ubuntu#desktop-download"><img src="../../website/public/images/installation/ubuntu.svg" alt="Ubuntu" title="Ubuntu" width="30" height="30"/></a>
         <a href="https://databasus.com/zh/installation/?os=debian#desktop-download"><img src="../../website/public/images/installation/debian.svg" alt="Debian" title="Debian" width="30" height="30"/></a>

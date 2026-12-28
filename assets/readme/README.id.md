@@ -42,19 +42,19 @@
     <a href="https://databasus.com/id/" target="_blank"><strong>🌐 Situs web Databasus</strong></a>
   </p>
 
-  <table align="center">
+  <table align="center" width="100%">
     <tr>
       <th align="center">Untuk server</th>
       <th align="center">Untuk desktop</th>
     </tr>
     <tr>
-      <td align="center">
+      <td align="center" width="57%">
         <a href="#opsi-1-skrip-instalasi-otomatis-direkomendasikan-khusus-linux"><img src="../installers/script.svg" alt="Script" width="80" height="36"/></a>
         <a href="#opsi-2-docker-run-sederhana"><img src="../installers/docker.svg" alt="Docker" width="88" height="36"/></a>
         <a href="#opsi-3-setup-docker-compose"><img src="../installers/compose.svg" alt="Docker Compose" width="150" height="36"/></a>
         <a href="#opsi-4-kubernetes-dengan-helm"><img src="../installers/helm.svg" alt="Helm" width="76" height="36"/></a>
       </td>
-      <td align="center">
+      <td align="center" width="800">
         <a href="https://databasus.com/id/installation/?os=windows#desktop-download"><img src="../../website/public/images/installation/windows.svg" alt="Windows" title="Windows" width="30" height="30"/></a>
         <a href="https://databasus.com/id/installation/?os=ubuntu#desktop-download"><img src="../../website/public/images/installation/ubuntu.svg" alt="Ubuntu" title="Ubuntu" width="30" height="30"/></a>
         <a href="https://databasus.com/id/installation/?os=debian#desktop-download"><img src="../../website/public/images/installation/debian.svg" alt="Debian" title="Debian" width="30" height="30"/></a>
