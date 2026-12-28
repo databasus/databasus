@@ -458,7 +458,7 @@ The instance SHALL serve the same skill without authentication or session renewa
 
 ### Requirement: The installation recap covers new and existing accounts
 
-The instance skill SHALL tell the agent to create the first account and immediately issue a personal token. It SHALL direct the agent to save the token in the user's credential manager for future requests on the same instance and account, report where it was saved and suggest revocation only when no longer needed. It SHALL remind the user to change the generated password after sign-in.
+The instance skill SHALL tell the agent to create the first account and immediately issue a personal token. It SHALL remind the user to change the generated password after sign-in.
 
 #### Scenario: An agent deploys a new VPS from the recap
 
