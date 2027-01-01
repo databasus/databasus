@@ -1252,6 +1252,7 @@ export const id: typeof en = {
         create: 'Buat token',
         empty: 'Anda belum memiliki token.',
         createTitle: 'Buat token API',
+        namePlaceholder: 'Token untuk Claude',
         created: 'Token API dibuat',
         save: 'Simpan token sekarang. Token ini tidak akan ditampilkan lagi.',
         copy: 'Salin token',

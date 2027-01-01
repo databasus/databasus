@@ -1320,6 +1320,7 @@ export const pt: typeof en = {
         create: 'Criar token',
         empty: 'Você ainda não tem tokens.',
         createTitle: 'Criar token de API',
+        namePlaceholder: 'Token para o Claude',
         created: 'Token de API criado',
         save: 'Salve o token agora. Ele não será exibido novamente.',
         copy: 'Copiar token',

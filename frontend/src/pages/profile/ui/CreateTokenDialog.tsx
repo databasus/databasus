@@ -135,6 +135,7 @@ export function CreateTokenDialog({ onClose, onRefresh }: Props) {
             data-autofocus
             leftSection={<KeyRound aria-hidden size={16} />}
             label={t('users.fields.name')}
+            placeholder={t('users.profile.apiTokens.namePlaceholder')}
             autoComplete="off"
             disabled={isPending}
             value={name}

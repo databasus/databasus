@@ -1334,6 +1334,7 @@ export const fr: typeof en = {
         create: 'Créer un jeton',
         empty: 'Vous n’avez pas encore de jeton.',
         createTitle: 'Créer un jeton API',
+        namePlaceholder: 'Jeton pour Claude',
         created: 'Jeton API créé',
         save: 'Enregistrez ce jeton maintenant. Il ne sera plus affiché.',
         copy: 'Copier le jeton',

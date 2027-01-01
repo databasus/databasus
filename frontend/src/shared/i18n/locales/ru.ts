@@ -1300,6 +1300,7 @@ export const ru: typeof en = {
         create: 'Создать токен',
         empty: 'У вас пока нет токенов.',
         createTitle: 'Создание API-токена',
+        namePlaceholder: 'Токен для Claude',
         created: 'API-токен создан',
         save: 'Сохраните токен в надёжном месте. Он показывается только один раз.',
         copy: 'Скопировать токен',

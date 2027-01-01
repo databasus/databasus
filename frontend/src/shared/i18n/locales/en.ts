@@ -1291,6 +1291,7 @@ export const en = {
         create: 'Create token',
         empty: 'You have no tokens yet.',
         createTitle: 'Create API token',
+        namePlaceholder: 'Token for my Claude',
         created: 'API token created',
         save: "Save this token now. You won't see it again.",
         copy: 'Copy token',

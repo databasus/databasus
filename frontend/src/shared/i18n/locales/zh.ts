@@ -1233,6 +1233,7 @@ export const zh: typeof en = {
         create: '创建令牌',
         empty: '你还没有令牌。',
         createTitle: '创建 API 令牌',
+        namePlaceholder: '给 Claude 用的令牌',
         created: '已创建 API 令牌',
         save: '请立即保存此令牌。此后将无法再次查看。',
         copy: '复制令牌',
