@@ -133,6 +133,7 @@ export default function Index() {
             "@context": "https://schema.org",
             "@type": "Organization",
             name: "Databasus",
+            legalName: "Databasus Inc.",
             url: "https://databasus.com/",
             alternateName: ["databasus", "Databasus"],
             logo: "https://databasus.com/logo.svg",

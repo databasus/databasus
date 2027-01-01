@@ -56,7 +56,7 @@ export const LANDING_LABELS: Record<Locale | "en", LandingLabels> = {
     developer: "Pengembang",
     privacy: "Privasi",
     termsOfUse: "Ketentuan penggunaan",
-    copyright: "© 2026 Databasus™. Hak cipta dilindungi.",
+    copyright: "© 2026 Databasus Inc. Hak cipta dilindungi.",
   },
   en: {
     logoAlt: "Databasus logo",
@@ -74,7 +74,7 @@ export const LANDING_LABELS: Record<Locale | "en", LandingLabels> = {
     developer: "Developer",
     privacy: "Privacy",
     termsOfUse: "Terms of use",
-    copyright: "© 2026 Databasus™. All rights reserved.",
+    copyright: "© 2026 Databasus Inc. All rights reserved.",
   },
   ru: {
     logoAlt: "Логотип Databasus",
@@ -92,7 +92,7 @@ export const LANDING_LABELS: Record<Locale | "en", LandingLabels> = {
     developer: "Разработчик",
     privacy: "Конфиденциальность",
     termsOfUse: "Условия использования",
-    copyright: "© 2026 Databasus™. Все права защищены.",
+    copyright: "© 2026 Databasus Inc. Все права защищены.",
   },
   es: {
     logoAlt: "Logotipo de Databasus",
@@ -110,7 +110,7 @@ export const LANDING_LABELS: Record<Locale | "en", LandingLabels> = {
     developer: "Desarrollador",
     privacy: "Privacidad",
     termsOfUse: "Términos de uso",
-    copyright: "© 2026 Databasus™. Todos los derechos reservados.",
+    copyright: "© 2026 Databasus Inc. Todos los derechos reservados.",
   },
   pt: {
     logoAlt: "Logotipo do Databasus",
@@ -128,7 +128,7 @@ export const LANDING_LABELS: Record<Locale | "en", LandingLabels> = {
     developer: "Desenvolvedor",
     privacy: "Privacidade",
     termsOfUse: "Termos de uso",
-    copyright: "© 2026 Databasus™. Todos os direitos reservados.",
+    copyright: "© 2026 Databasus Inc. Todos os direitos reservados.",
   },
   zh: {
     logoAlt: "Databasus logo",
@@ -146,7 +146,7 @@ export const LANDING_LABELS: Record<Locale | "en", LandingLabels> = {
     developer: "开发者",
     privacy: "隐私政策",
     termsOfUse: "使用条款",
-    copyright: "© 2026 Databasus™。保留所有权利。",
+    copyright: "© 2026 Databasus Inc. 保留所有权利。",
   },
   fr: {
     logoAlt: "Logo Databasus",
@@ -164,6 +164,6 @@ export const LANDING_LABELS: Record<Locale | "en", LandingLabels> = {
     developer: "Développeur",
     privacy: "Confidentialité",
     termsOfUse: "Conditions d'utilisation",
-    copyright: "© 2026 Databasus™. Tous droits réservés.",
+    copyright: "© 2026 Databasus Inc. Tous droits réservés.",
   },
 };
