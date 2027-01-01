@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"strings"
@@ -17,12 +18,17 @@ import (
 )
 
 type Access struct {
-	signIn *signin.Service
-	logger *slog.Logger
+	onAITokenUse func(context.Context)
+	signIn       *signin.Service
+	logger       *slog.Logger
 }
 
 func NewAccess(signIn *signin.Service, logger *slog.Logger) *Access {
-	return &Access{signIn: signIn, logger: logger}
+	return &Access{signIn: signIn, logger: logger, onAITokenUse: nil}
+}
+
+func (a *Access) SubscribeToAITokenUse(handler func(context.Context)) {
+	a.onAITokenUse = handler
 }
 
 func getRequestTokensOrRejectMixedCredentials(ginContext *gin.Context) (requestTokens, bool) {
@@ -80,6 +86,10 @@ func (a *Access) GetAccessMiddleware() gin.HandlerFunc {
 		actor, isSignedIn := a.signInRequest(ginContext, tokens)
 		if !isSignedIn {
 			return
+		}
+
+		if a.onAITokenUse != nil && tokens.bearer != "" && ginContext.GetHeader("X-Databasus-Client") == "ai" {
+			a.onAITokenUse(ginContext.Request.Context())
 		}
 
 		if mark == httpserver.AccessMarkAdmin && !actor.IsAdmin() {

@@ -216,7 +216,7 @@ In Desktop mode `--test-storage` SHALL use the default profile or the directory 
 
 ### Requirement: Account commands use the selected Desktop profile
 
-After validating arguments, account and settings commands SHALL use the same database and master key as the backend. The current user's profile is the default. `--desktop-profile <directory>` selects another directory. Command priority and shutdown order SHALL stay unchanged. Commands SHALL ignore the profile's `.env`. Help SHALL require no profile.
+After validating arguments, account and settings commands SHALL use the same database and master key as the backend. The current user's profile is the default. `--desktop-profile <directory>` selects another directory. Command priority and shutdown order SHALL stay unchanged. Commands SHALL ignore the profile's `.env` except for `IS_DISABLE_ANONYMOUS_TELEMETRY` solely to control local usage flags. Help SHALL require no profile.
 
 #### Scenario: Explicit selection
 
@@ -232,6 +232,12 @@ After validating arguments, account and settings commands SHALL use the same dat
 
 - **WHEN** an administrator runs `--list-admins` with an otherwise valid profile and an unreadable `.env`
 - **THEN** the command lists administrators and succeeds without a telemetry warning.
+
+#### Scenario: Console issues a personal token
+
+- **WHEN** an operator issues a personal token through the console
+- **THEN** the command records issuance locally only if both the process and profile allow reporting
+- **AND** it silently skips collection if the setting cannot be determined and never starts or sends a report
 
 #### Scenario: Unfinished recovery
 

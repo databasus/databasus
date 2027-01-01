@@ -24,7 +24,7 @@ func (a *App) registerMCP(router *gin.Engine) error {
 	server := mcp.NewServer(&mcp.Implementation{Name: "Databasus", Version: a.environment.Config.AppVersion},
 		&mcp.ServerOptions{Instructions: string(contract.Skill), Logger: logger})
 
-	dispatch := mcpDispatch{operations: catalog.operations, router: router}
+	dispatch := mcpDispatch{operations: catalog.operations, router: router, onMCPUse: a.onMCPUse}
 	readOnly := &mcp.ToolAnnotations{ReadOnlyHint: true}
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "search_api", Description: "Find operations by keywords or exact tag.", Annotations: readOnly,

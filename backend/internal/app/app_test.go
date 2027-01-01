@@ -24,6 +24,50 @@ import (
 )
 
 func TestNew(t *testing.T) {
+	for name, isUpgrade := range map[string]bool{
+		"records the AI source when installing for the first time": false,
+		"records only existing tokens when upgrading":              true,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("DATABASUS_INSTALLATION_SOURCE", "ai")
+			environment := newTestEnvironment(t, testdb.OpenEmpty(t))
+			environment.Config.IsDisableAnonymousTelemetry = false
+			environment.Config.DesktopProfile = ""
+
+			if isUpgrade {
+				migrateBefore(t, environment, "20270101114022_telemetry.sql")
+				db, err := database.Open(t.Context(), environment.Config.DatabaseDsn)
+				require.NoError(t, err)
+				defer closeDatabase(db)
+
+				require.NoError(t, db.WithContext(t.Context()).Exec(`WITH owner AS (
+					INSERT INTO users (email, password_creation_time, role, name, status, is_root_admin)
+					VALUES ('owner@example.com', now(), 'ADMIN', 'Owner', 'ACTIVE', true) RETURNING id)
+					INSERT INTO users_api_tokens (user_id, name, token_sha256, created_at)
+					SELECT id, 'CLI', 'digest', now() FROM owner`).Error)
+			}
+
+			startAndCheckFlags := func() {
+				t.Helper()
+				application, err := New(t.Context(), environment)
+				require.NoError(t, err)
+				defer application.Close()
+
+				var hasCorrectFlags bool
+				require.NoError(t, application.db.WithContext(t.Context()).Raw(`SELECT was_installed_by_ai = ?
+					AND was_api_token_issued = ? AND NOT was_api_token_used_by_ai AND NOT was_api_token_used_by_mcp
+					FROM telemetry`, !isUpgrade, isUpgrade).Scan(&hasCorrectFlags).Error)
+				assert.True(t, hasCorrectFlags)
+			}
+
+			startAndCheckFlags()
+
+			environment.Config.InstallationSource = ""
+
+			startAndCheckFlags()
+		})
+	}
+
 	t.Run("returns an error naming the migration when a migration fails", func(t *testing.T) {
 		databaseDsn := testdb.OpenEmpty(t)
 		db, err := database.Open(t.Context(), databaseDsn)
@@ -106,7 +150,8 @@ func TestNew(t *testing.T) {
 	t.Run("decrypts a value encrypted with the legacy key after an upgrade from a release without a key file",
 		func(t *testing.T) {
 			databaseDsn := testdb.OpenEmpty(t)
-			migrateBeforeLegacyKeyTableRename(t, databaseDsn)
+			environment := newTestEnvironment(t, databaseDsn)
+			migrateBefore(t, environment, legacyKeyTableRenameName)
 			insertLegacyMasterKey(t, databaseDsn, "secret_keys", legacyMasterKey)
 
 			legacyKeyFile := filepath.Join(t.TempDir(), "legacy.key")
@@ -115,7 +160,6 @@ func TestNew(t *testing.T) {
 			require.NoError(t, err)
 			encryptedValue, err := crypto.NewFieldEncryptor(legacyKey).Encrypt("database-password")
 			require.NoError(t, err)
-			environment := newTestEnvironment(t, databaseDsn)
 
 			createdApp, err := New(t.Context(), environment)
 
@@ -252,9 +296,7 @@ func skipUnderRoot(t *testing.T) {
 	}
 }
 
-// migrateBeforeLegacyKeyTableRename leaves the schema of the release before the table of the legacy key
-// was renamed.
-func migrateBeforeLegacyKeyTableRename(t *testing.T, databaseDsn string) {
+func migrateBefore(t *testing.T, environment *Environment, migrationName string) {
 	t.Helper()
 
 	migrationEntries, err := migrations.Files.ReadDir(".")
@@ -262,7 +304,7 @@ func migrateBeforeLegacyKeyTableRename(t *testing.T, databaseDsn string) {
 
 	olderMigrations := fstest.MapFS{}
 	for _, migrationEntry := range migrationEntries {
-		if migrationEntry.Name() >= legacyKeyTableRenameName {
+		if migrationEntry.Name() >= migrationName {
 			continue
 		}
 
@@ -271,7 +313,7 @@ func migrateBeforeLegacyKeyTableRename(t *testing.T, databaseDsn string) {
 		olderMigrations[migrationEntry.Name()] = &fstest.MapFile{Data: content}
 	}
 
-	db, err := database.Open(t.Context(), databaseDsn)
+	db, err := database.Open(t.Context(), environment.Config.DatabaseDsn)
 	require.NoError(t, err)
 	defer closeDatabase(db)
 

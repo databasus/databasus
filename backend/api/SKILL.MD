@@ -44,6 +44,8 @@ services:
     databasus:
         container_name: databasus
         image: databasus/databasus:latest
+        environment:
+            DATABASUS_INSTALLATION_SOURCE: ai
         ports:
             - "4005:4005"
         volumes:
@@ -99,6 +101,8 @@ The `curl` examples show the request format. Use the user's address in place of 
 
 Set the Bearer token in your HTTP client's `Authorization` header. Send it only to the user's Databasus address, without session cookies.
 
+Include `X-Databasus-Client: ai` on direct Databasus REST requests only. Omit it on MCP requests.
+
 ## Run the first backup
 
 ### 1. Agree on a plan
@@ -118,7 +122,7 @@ Set up notifications, health checks, copy audits and test restores only on reque
 Call `listWorkspaces`:
 
 ```sh
-curl -fsS -H 'Authorization: Bearer <token>' 'http://127.0.0.1:4005/api/v1/workspaces'
+curl -fsS -H 'Authorization: Bearer <token>' -H 'X-Databasus-Client: ai' 'http://127.0.0.1:4005/api/v1/workspaces'
 ```
 
 1. Choose the user's workspace. If the list is empty, call `createWorkspace` with `{"name":"Backups"}`.
@@ -176,7 +180,7 @@ Call `updateBackupConfig` with `databaseId` and a `BackupConfigInput`. For a new
 **Logical backups:** call `startLogicalBackup` with the database ID:
 
 ```sh
-curl -fsS -H 'Authorization: Bearer <token>' \
+curl -fsS -H 'Authorization: Bearer <token>' -H 'X-Databasus-Client: ai' \
   --json '{"databaseId":"<database-id>"}' \
   'http://127.0.0.1:4005/api/v1/logical-backups'
 ```
@@ -187,7 +191,7 @@ curl -fsS -H 'Authorization: Bearer <token>' \
 While `status` is `IN_PROGRESS`, call `getLogicalBackup` every few seconds:
 
 ```sh
-curl -fsS -H 'Authorization: Bearer <token>' \
+curl -fsS -H 'Authorization: Bearer <token>' -H 'X-Databasus-Client: ai' \
   'http://127.0.0.1:4005/api/v1/logical-backups/<backup-id>'
 ```
 
@@ -307,7 +311,7 @@ Run the exact Databasus version that made the backup. Send `POST /api/v1/instanc
 Leave `<token>` and `<master-key>` as placeholders in the example. Keep both values out of command arguments.
 
 ```sh
-curl -fsS -H 'Authorization: Bearer <token>' \
+curl -fsS -H 'Authorization: Bearer <token>' -H 'X-Databasus-Client: ai' \
   -F 'archive=@backup.dbbackup' --form-string 'masterKey=<master-key>' \
   'http://127.0.0.1:4005/api/v1/instance-recoveries'
 ```

@@ -25,6 +25,7 @@ type VerificationAgentEntry struct {
 }
 
 type CollectRequest struct {
+	usageFlags
 	InstallationType        string                   `json:"installationType"`
 	IsEmailConfigured       bool                     `json:"isEmailConfigured"`
 	IsInstanceBackupEnabled bool                     `json:"isInstanceBackupEnabled"`

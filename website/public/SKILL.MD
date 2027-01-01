@@ -40,6 +40,8 @@ services:
   databasus:
     container_name: databasus
     image: databasus/databasus:latest
+    environment:
+      DATABASUS_INSTALLATION_SOURCE: ai
     ports:
       - "4005:4005"
     volumes:
@@ -116,6 +118,7 @@ Use the user's Databasus address. For example, on a server with the default port
 - `/api/v1` — send API requests
 
 For API calls such as `GET /api/v1/workspaces`, send `Authorization: Bearer <token>` only to that Databasus address.
+Include `X-Databasus-Client: ai` on direct Databasus REST requests only. Omit it on MCP requests.
 
 ## Recover Databasus
 

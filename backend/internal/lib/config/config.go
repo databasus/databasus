@@ -12,6 +12,7 @@ import (
 
 type Config struct {
 	InstallationType     string  `env:"-"`
+	InstallationSource   string  `env:"DATABASUS_INSTALLATION_SOURCE"`
 	DesktopProfile       string  `env:"-"`
 	ServerAddress        string  `env:"-"`
 	EmbeddedPostgresPort int     `env:"-"`

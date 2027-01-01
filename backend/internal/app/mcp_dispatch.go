@@ -17,6 +17,7 @@ import (
 )
 
 type mcpDispatch struct {
+	onMCPUse   func(context.Context)
 	operations map[string]mcpOperation
 	router     http.Handler
 }
@@ -70,6 +71,15 @@ type operationCall struct {
 }
 
 func (d mcpDispatch) execute(ctx context.Context, call operationCall) (*mcp.CallToolResult, any, error) {
+	reply, output, err := d.runOperation(ctx, call)
+	if err == nil && !reply.IsError && d.onMCPUse != nil {
+		d.onMCPUse(ctx)
+	}
+
+	return reply, output, err
+}
+
+func (d mcpDispatch) runOperation(ctx context.Context, call operationCall) (*mcp.CallToolResult, any, error) {
 	entry, hasOperation := d.operations[call.ID]
 	if !hasOperation {
 		return nil, nil, errUnknownOperation

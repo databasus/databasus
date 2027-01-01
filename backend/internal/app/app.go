@@ -35,6 +35,7 @@ import (
 )
 
 type App struct {
+	onMCPUse           func(context.Context)
 	usersModule        users.Module
 	workspacesModule   workspaces.Module
 	notifiersModule    notifiers.Module
@@ -318,6 +319,7 @@ func New(ctx context.Context, environment *Environment) (*App, error) {
 	}
 
 	telemetryModule := telemetry.New(telemetry.Deps{
+		Usage:                   telemetry.UsageRepository{DB: db},
 		InstallationType:        environment.Config.InstallationType,
 		IsEmailConfigured:       environment.Mailer.IsConfigured,
 		IsInstanceBackupEnabled: instanceBackupsModule.IsInstanceBackupEnabled,
@@ -334,6 +336,15 @@ func New(ctx context.Context, environment *Environment) (*App, error) {
 		IdentityPath:            environment.Config.TelemetryInstancePath,
 		IsDisabled:              environment.Config.IsDisableAnonymousTelemetry,
 	})
+
+	var onMCPUse func(context.Context)
+	if !environment.Config.IsDisableAnonymousTelemetry {
+		isAIInstallation := environment.Config.InstallationSource == "ai" && environment.Config.DesktopProfile == ""
+		telemetryModule.InitializeUsage(ctx, appliedMigrations, isAIInstallation)
+		usersModule.SubscribeToAPITokenIssued(telemetryModule.OnAPITokenIssued)
+		usersModule.SubscribeToAITokenUse(telemetryModule.OnAITokenUse)
+		onMCPUse = telemetryModule.OnMCPUse
+	}
 
 	subscribeToWorkspaceDeleting(workspacesModule, databasesModule, notifiersModule, storagesModule)
 	subscribeToUserSigningUpByInvitation(usersModule, workspacesModule)
@@ -360,6 +371,7 @@ func New(ctx context.Context, environment *Environment) (*App, error) {
 	runner := background.NewRunner(background.RunnerDeps{Logger: appLogger, Clock: environment.Clock}, jobs...)
 
 	return &App{
+		onMCPUse:           onMCPUse,
 		usersModule:        usersModule,
 		workspacesModule:   workspacesModule,
 		notifiersModule:    notifiersModule,

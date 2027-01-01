@@ -28,6 +28,7 @@ type Deps struct {
 }
 
 type Service struct {
+	onTokenIssued func(context.Context)
 	repository    *userRepository
 	transactor    *database.Transactor
 	clock         clock.Source
@@ -40,6 +41,7 @@ type Service struct {
 
 func NewService(deps Deps) *Service {
 	return &Service{
+		onTokenIssued: nil,
 		repository:    deps.Repositories.users,
 		transactor:    deps.Transactor,
 		clock:         deps.Clock,
