@@ -62,14 +62,16 @@ export const es: typeof en = {
       title: 'Confirmación',
       actionCountdown: '{{action}} ({{seconds}})',
     },
-  },
-  app: {
-    update: {
+    command: {
       or: 'o',
       copy: 'Copiar {{name}}',
       prompt: 'Copiar solicitud',
       copied: 'Copiado',
-      failed: 'No se pudo copiar. Selecciona el texto y cópialo manualmente.',
+      failed: 'No se pudo copiar. Seleccione el texto y cópielo manualmente.',
+    },
+  },
+  app: {
+    update: {
       downloading: 'Descargando',
       install: 'Actualizar ahora',
       unavailable: 'La descarga automática no está disponible.',
@@ -96,6 +98,7 @@ export const es: typeof en = {
       profile: 'Perfil',
       databasusSettings: 'Ajustes de Databasus',
       users: 'Usuarios',
+      connectAi: 'Conectar IA',
       docs: 'Documentación',
       documentation: 'Documentación',
       community: 'Comunidad',
@@ -415,6 +418,7 @@ export const es: typeof en = {
     create: {
       title: 'Añadir una base de datos para copias de seguridad',
       namePlaceholder: 'Mi base de datos favorita',
+      orSetUpWithAi: 'o configure con IA',
       creating: 'Creando la base de datos...',
       finishing: 'Terminando de configurar la base de datos...',
       createdButNotFinished:
@@ -1322,6 +1326,8 @@ export const es: typeof en = {
       updated: 'Perfil actualizado',
       signOut: 'Cerrar sesión',
       apiTokens: {
+        askYourAgent: 'Pídaselo a su agente de IA',
+        orCopy: 'o copie el token',
         createdAt: 'Creado el {{date}}',
         title: 'Tokens de API',
         description:
@@ -1331,7 +1337,7 @@ export const es: typeof en = {
         createTitle: 'Crear token de API',
         namePlaceholder: 'Token para Claude',
         created: 'Token de API creado',
-        save: 'Guarde el token ahora. No volverá a mostrarse.',
+        save: 'Este token solo se muestra una vez.',
         copy: 'Copiar token',
         copied: 'Copiado',
         copyFailed: 'No se pudo copiar el token. Cópielo manualmente.',

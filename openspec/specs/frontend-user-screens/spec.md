@@ -346,10 +346,21 @@ The profile SHALL list tokens separately from devices with each token's name and
 
 The profile SHALL let the user copy the secret immediately after creation and explain that it cannot be shown again. The application SHALL NOT retain the secret in persistent browser storage, the token list or the next user's session.
 
+#### Scenario: Copying the token for an AI agent
+
+- **WHEN** the user copies the “Ask your agent” prompt above the token field in the creation result
+- **THEN** the clipboard contains an English prompt to follow the instructions at the current origin's `/SKILL.MD` to save the API token for future requests to that server, followed by `Token: ` and the new secret
+- **AND** the separate “Copy token” button copies only the secret
+
 #### Scenario: The browser refuses to copy
 
 - **WHEN** the user tries to copy the new token and the clipboard write fails
 - **THEN** a notification suggests copying manually and the result stays open with the same selectable secret
+
+#### Scenario: Preventing accidental dismissal
+
+- **WHEN** the user clicks outside the token creation result or presses Escape
+- **THEN** the token and prompt stay visible until the user closes the result with the header close icon
 
 #### Scenario: The result is closed
 

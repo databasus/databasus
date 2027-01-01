@@ -47,7 +47,7 @@ describe('Update card', () => {
 
     await user.click(copy);
 
-    expect(await screen.findByText(DICTIONARIES.en.app.update.copied)).toBeTruthy();
+    expect(await screen.findByText(DICTIONARIES.en.common.command.copied)).toBeTruthy();
     expect(await BrowserClipboard.readFromClipboard()).toBe(
       [
         'helm upgrade databasus',
@@ -62,7 +62,7 @@ describe('Update card', () => {
 
     await user.click(copy);
 
-    expect(await screen.findByText(DICTIONARIES.en.app.update.failed)).toBeTruthy();
+    expect(await screen.findByText(DICTIONARIES.en.common.command.failed)).toBeTruthy();
   });
 
   it('replaces progress with the installer action when the download finishes with the card open', async () => {

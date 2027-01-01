@@ -14,11 +14,13 @@ afterAll(() => vi.unstubAllEnvs());
 afterEach(() => vi.restoreAllMocks());
 
 describe('OAuthSignInButtons', () => {
-  it.each(['GitHub', 'Google'])(
-    'binds an unpredictable tab record when %s sign-in is started',
-    async (provider) => {
+  it.each([
+    { provider: 'GitHub', returnPath: '/workspaces/team-id/databases/shop-id/config' },
+    { provider: 'Google', returnPath: '/profile?get-token' },
+  ])(
+    'binds an unpredictable tab record when $provider sign-in is started from $returnPath',
+    async ({ provider, returnPath }) => {
       const navigate = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
-      const returnPath = '/workspaces/team-id/databases/shop-id/config';
       window.history.replaceState(null, '', returnPath);
       const { user } = renderScreen(<OAuthSignInButtons />, { route: returnPath });
       const button = screen.getByRole('button', { name: `Continue with ${provider}` });

@@ -92,10 +92,8 @@ export const EditDatabaseBaseInfoComponent = ({
 
   return (
     <div>
-      <div className="mb-3 flex items-center">
-        <label className="mr-3" htmlFor={nameFieldId}>
-          {t('common.fields.name')}
-        </label>
+      <div className="mb-3 flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
+        <label htmlFor={nameFieldId}>{t('common.fields.name')}</label>
         <TextInput
           id={nameFieldId}
           value={editingName}

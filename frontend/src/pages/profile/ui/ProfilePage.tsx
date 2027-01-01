@@ -16,6 +16,7 @@ import { useFeedback } from '@/shared/lib/feedback';
 import { LoadFailure } from '@/shared/ui';
 
 interface Props {
+  onCloseAgentTokenDialog?: () => void;
   isAuthenticatorAppRequired?: boolean;
   isAuthenticatorAppSetupRequested?: boolean;
   onUserChanged?: (user: User) => void;
@@ -25,6 +26,7 @@ interface Props {
 const MIN_PASSWORD_LENGTH = 8;
 
 export function ProfilePage({
+  onCloseAgentTokenDialog,
   isAuthenticatorAppRequired = false,
   isAuthenticatorAppSetupRequested = false,
   onUserChanged,
@@ -282,7 +284,7 @@ export function ProfilePage({
                   </div>
                 </div>
 
-                <ApiTokensSection />
+                <ApiTokensSection onCloseAgentTokenDialog={onCloseAgentTokenDialog} />
 
                 <AuthenticatorAppSection
                   user={user}

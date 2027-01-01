@@ -75,7 +75,33 @@ For PostgreSQL on Desktop, offer only logical backups. The computer must be awak
 
 ## Connect to Databasus
 
-**Remote MCP:** Reuse the configured connection to the intended instance. You can ask for a personal token in chat or pass it as a tool argument. To connect, use a trusted Streamable HTTP client that can reach `http://<instance>:<port>/mcp`. Set `Authorization: Bearer <personal-token>` in its secret settings, without session cookies. Use HTTPS for remote connections.
+Reuse an authenticated MCP connection to the intended instance if available. Otherwise, use a personal Databasus API token for that origin.
+
+### Find or request a personal token
+
+Before making authenticated requests, check the current user's token file on the machine running the agent:
+
+- Linux and macOS: `~/.databasus/tokens`
+- Windows: `%USERPROFILE%\.databasus\tokens`
+
+Use the entry for the requested origin only. Never send a token to a different origin. If the user just supplied a token for this instance, use it in place of the saved one.
+
+If there is no token or the server rejects it with `401`, ask the user to create one and paste it into this chat. Send a clickable link to `<origin>/profile?get-token` using the user's actual Databasus address. For example, for `http://localhost:5173`:
+
+> [Create an API token](http://localhost:5173/profile?get-token), then copy it and paste it here. I'll save it locally for next time.
+
+When the user supplies a personal token, save it in the file above. Keep one line per origin in the following format, replacing only the matching line:
+
+```text
+http://localhost:5173 - <token>
+https://backups.example.com - <token>
+```
+
+Never store database passwords here. After saving, tell the user in chat which origin and file you saved it to. If you cannot save it privately, use it for this session only
+
+### Remote MCP
+
+Use a Streamable HTTP client that can reach `<origin>/mcp`. Set `Authorization: Bearer <personal-token>` in its secret settings, without session cookies.
 
 The client inherits all the user's current permissions, including admin access. It can create other non-expiring tokens that remain valid after the connection token is revoked. This is expected by design.
 
@@ -83,11 +109,9 @@ Use `search_api` with `query` or `tag`, then `describe_operation` with `operatio
 
 Resolve `download` links only against the connected instance. Give the user tokenized links without opening them: each works once. The public recovery script link is reusable. For uploads, omit `body` and follow the returned HTTP multipart instructions. Keep files and master keys out of tool arguments.
 
-**Direct HTTP:**
+### Direct HTTP
 
 **New account:** show the sign-in URL, email and generated password directly in chat. Recommend changing the password after sign-in.
-
-**Existing account:** reuse the saved token. If it's lost, run only `--create-api-token` with the user's sign-in email.
 
 Use the user's Databasus address. Add the path for the task:
 

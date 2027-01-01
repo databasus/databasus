@@ -6,6 +6,7 @@ export { BrandNavbar } from '@/shared/ui/BrandNavbar';
 export { ClipboardPasteBlockComponent } from '@/shared/ui/ClipboardPasteBlockComponent';
 export { ClipboardPasteModalComponent } from '@/shared/ui/ClipboardPasteModalComponent';
 export { ConfirmationComponent } from '@/shared/ui/ConfirmationComponent';
+export { CopyableCommand } from '@/shared/ui/CopyableCommand';
 export { InlineCodeComponent } from '@/shared/ui/InlineCodeComponent';
 export { LanguageSelectorComponent } from '@/shared/ui/LanguageSelectorComponent';
 export { LanguageThemeControlComponent } from '@/shared/ui/LanguageThemeControlComponent';

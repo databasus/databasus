@@ -466,8 +466,6 @@ export const DatabasesComponent = ({
           withCloseButton={!hasConnectionError}
           size={hasConnectionError || isWideStep ? 640 : 420}
         >
-          <div className="mt-5" />
-
           <CreateDatabaseComponent
             workspaceId={workspace.id}
             onCreated={rememberDatabaseCreatedInWizard}
@@ -475,9 +473,6 @@ export const DatabasesComponent = ({
             onConnectionErrorChange={setHasConnectionError}
             onWideStepChange={setIsWideStep}
           />
-          <div className="mt-5 flex flex-wrap justify-end gap-2">
-            <div />
-          </div>
         </Dialog>
       )}
     </div>

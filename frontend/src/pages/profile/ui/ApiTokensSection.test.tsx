@@ -9,6 +9,7 @@ import { DICTIONARIES, formatDateTime, useLocale } from '@/shared/i18n';
 import { BrowserClipboard } from '@/shared/lib/BrowserClipboard';
 import { buildProblem, mockApi, setUpMockApi } from '@/shared/lib/test/mockApi';
 import { renderScreen } from '@/shared/lib/test/renderScreen';
+import { stubClipboardWrite } from '@/shared/lib/test/stubClipboard';
 import { getUserClockFormat } from '@/shared/time';
 
 const server = setUpMockApi();
@@ -54,6 +55,67 @@ async function openForm() {
 }
 
 describe('ApiTokensSection', () => {
+  it('copies the English prompt with the new token when the user chooses the AI option', async () => {
+    const submit = await openForm();
+    server.use(mockApi.post('/api-tokens', 201, issued));
+    const writeToClipboard = vi.fn().mockResolvedValue(undefined);
+    stubClipboardWrite(writeToClipboard);
+
+    fireEvent.click(submit);
+    fireEvent.click(await screen.findByText(text.copy));
+
+    await screen.findByText(text.copied);
+    expect(writeToClipboard).toHaveBeenLastCalledWith(issued.token);
+
+    fireEvent.click(screen.getByText('Switch language'));
+
+    const russian = DICTIONARIES.ru;
+    await screen.findByText(russian.users.profile.apiTokens.askYourAgent);
+    expect(screen.getByText(russian.users.profile.apiTokens.orCopy)).toBeTruthy();
+
+    const prompt = screen.getByText(/Read .*\/SKILL\.MD/).textContent;
+
+    expect(prompt).toBe(
+      `Read ${window.location.origin}/SKILL.MD and follow the instructions to save the API token below for future requests to this Databasus server.\n\nToken: ${issued.token}`,
+    );
+
+    const copyPrompt = screen.getByRole('button', { name: russian.common.command.prompt });
+    const tokenField = screen.getByDisplayValue(issued.token);
+
+    expect(copyPrompt.compareDocumentPosition(tokenField)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+
+    fireEvent.click(copyPrompt);
+
+    await screen.findByText(russian.users.profile.apiTokens.copy);
+    expect(writeToClipboard).toHaveBeenLastCalledWith(prompt);
+
+    fireEvent.click(screen.getByRole('button', { name: russian.common.actions.close }));
+
+    expect(screen.queryByText(/Read .*\/SKILL\.MD/)).toBeNull();
+  });
+
+  it('keeps the new token visible when the user clicks outside or presses Escape', async () => {
+    const submit = await openForm();
+    server.use(mockApi.post('/api-tokens', 201, issued));
+
+    fireEvent.click(submit);
+
+    await screen.findByDisplayValue(issued.token);
+
+    fireEvent.click(document.querySelector('.mantine-Modal-overlay')!);
+
+    expect(screen.getByDisplayValue(issued.token)).toBeTruthy();
+
+    fireEvent.keyDown(screen.getByRole('button', { name: text.copy }), { key: 'Escape' });
+
+    expect(screen.getByDisplayValue(issued.token)).toBeTruthy();
+    expect(screen.queryByText('Close')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('creates one token when submitted twice and keeps it selectable when copying fails', async () => {
     const submit = await openForm();
     const creation = mockApi.pending('post', '/api-tokens');
@@ -85,7 +147,7 @@ describe('ApiTokensSection', () => {
     expect(copy).toHaveBeenCalledWith(issued.token);
     await screen.findByText(text.copied);
 
-    fireEvent.click(screen.getByText('Close'));
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
 
     expect(screen.queryByDisplayValue(issued.token)).toBeNull();
     expect(posts()).toHaveLength(1);
@@ -160,6 +222,7 @@ describe('ApiTokensSection', () => {
 
     localStorage.setItem('databasus_user_id', 'next');
 
+    fireEvent.click(screen.getByRole('button', { name: DICTIONARIES.en.common.command.prompt }));
     fireEvent.click(screen.getByText(text.copy));
 
     expect(copy).not.toHaveBeenCalled();

@@ -16,14 +16,14 @@ const ATTEMPT_TTL_MS = 10 * 60 * 1000;
 export const createOAuthSignInAttempt = (provider: OAuthProvider): OAuthSignInAttempt => {
   const bytes = new Uint8Array(32);
   crypto.getRandomValues(bytes);
+
+  const returnPath = window.location.pathname + window.location.search;
   const attempt = {
     provider,
     state: Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join(''),
     createdAt: Date.now(),
     redirectUri: getOAuthRedirectUri(),
-    returnPath: parseApplicationPath(window.location.pathname)
-      ? window.location.pathname
-      : undefined,
+    returnPath: parseApplicationPath(returnPath) ? returnPath : undefined,
   };
 
   beginAuthIntent();

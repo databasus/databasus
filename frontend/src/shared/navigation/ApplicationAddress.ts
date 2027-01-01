@@ -9,13 +9,18 @@ export type ApplicationSection =
 
 export interface ApplicationAddress {
   section: ApplicationSection;
+  isAgentTokenRequested?: boolean;
   workspaceId?: string;
   databaseId?: string;
   databaseTab?: string;
 }
 
+const AGENT_TOKEN_PATH = '/profile?get-token';
+
 export const parseApplicationPath = (path: string): ApplicationAddress | undefined => {
   if (path === '/') return { section: 'databases' };
+
+  if (path === AGENT_TOKEN_PATH) return { section: 'profile', isAgentTokenRequested: true };
 
   if (path === '/profile' || path === '/users' || path === '/databasus-settings')
     return { section: path.slice(1) as ApplicationSection };
@@ -35,6 +40,8 @@ export const parseApplicationPath = (path: string): ApplicationAddress | undefin
 };
 
 export const getApplicationPath = (address: ApplicationAddress): string => {
+  if (address.section === 'profile' && address.isAgentTokenRequested) return AGENT_TOKEN_PATH;
+
   if (['profile', 'users', 'databasus-settings'].includes(address.section))
     return `/${address.section}`;
 

@@ -43,7 +43,9 @@ export const ApplicationScreen = () => {
   const location = useLocation();
   const navigationIntent = useNavigationIntent();
   const navigate = useNavigate();
-  const address = parseApplicationPath(location.pathname) ?? { section: 'databases' as const };
+  const address = parseApplicationPath(location.pathname + location.search) ?? {
+    section: 'databases' as const,
+  };
   const selectedTab = address.section;
   const [isCreateWorkspaceDialogOpen, setShowCreateWorkspaceDialog] = useState(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -290,6 +292,11 @@ export const ApplicationScreen = () => {
               />
               {selectedTab === 'profile' && (
                 <ProfilePage
+                  onCloseAgentTokenDialog={
+                    address.isAgentTokenRequested
+                      ? () => void navigate(location.pathname, { replace: true })
+                      : undefined
+                  }
                   isAuthenticatorAppRequired={
                     globalSettings?.twoFactorRequirement === TwoFactorRequirement.AUTHENTICATOR_APP
                   }

@@ -2,9 +2,11 @@ import { ActionIcon } from '@mantine/core';
 import { MenuIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 
 import { useIsMobile, useScreenHeight } from '@/shared/hooks';
 import { getWebsitePageUrl, useLocale } from '@/shared/i18n';
+import { getApplicationPath } from '@/shared/navigation';
 import { LanguageThemeControlComponent } from '@/shared/ui';
 import { CommunityMenuComponent } from '@/shared/ui/CommunityMenuComponent';
 import { StarButtonComponent } from '@/shared/ui/StarButtonComponent';
@@ -49,6 +51,12 @@ export const AppShell = ({
         <div className="min-w-0 flex-1 md:w-[260px] md:flex-none">{workspaceSelector}</div>
         {!isMobile && (
           <div className="ml-auto flex max-w-full min-w-0 flex-wrap items-center justify-end gap-x-5 gap-y-2">
+            <Link
+              className="font-normal whitespace-nowrap !text-content"
+              to={getApplicationPath({ section: 'profile', isAgentTokenRequested: true })}
+            >
+              {t('app.navigation.connectAi')}
+            </Link>
             <a
               className="font-normal !text-content"
               href={getWebsitePageUrl('installation', locale)}

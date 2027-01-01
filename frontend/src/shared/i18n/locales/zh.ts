@@ -62,14 +62,16 @@ export const zh: typeof en = {
       title: '确认',
       actionCountdown: '{{action}}（{{seconds}}）',
     },
-  },
-  app: {
-    update: {
+    command: {
       or: '或',
       copy: '复制 {{name}}',
       prompt: '复制提示词',
       copied: '已复制',
       failed: '无法复制。请选择文本并手动复制。',
+    },
+  },
+  app: {
+    update: {
       downloading: '正在下载',
       install: '立即更新',
       unavailable: '无法自动下载。',
@@ -96,6 +98,7 @@ export const zh: typeof en = {
       profile: '个人资料',
       databasusSettings: 'Databasus 设置',
       users: '用户',
+      connectAi: '连接 AI',
       docs: '文档',
       documentation: '文档',
       community: '社区',
@@ -381,6 +384,7 @@ export const zh: typeof en = {
     create: {
       title: '添加要备份的数据库',
       namePlaceholder: '我最爱的数据库',
+      orSetUpWithAi: '或使用 AI 配置',
       creating: '正在创建数据库…',
       finishing: '正在完成数据库设置…',
       createdButNotFinished: '数据库已创建，但设置尚未完成。原因：{{reason}}',
@@ -1227,6 +1231,8 @@ export const zh: typeof en = {
       updated: '个人资料已更新',
       signOut: '退出登录',
       apiTokens: {
+        askYourAgent: '请你的 AI 智能体帮忙',
+        orCopy: '或复制令牌',
         createdAt: '创建时间：{{date}}',
         title: 'API 令牌',
         description: '使用令牌，AI 智能体可以代表你直接管理 Databasus。',
@@ -1235,7 +1241,7 @@ export const zh: typeof en = {
         createTitle: '创建 API 令牌',
         namePlaceholder: '给 Claude 用的令牌',
         created: '已创建 API 令牌',
-        save: '请立即保存此令牌。此后将无法再次查看。',
+        save: '此令牌仅显示一次。',
         copy: '复制令牌',
         copied: '已复制',
         copyFailed: '无法复制令牌。请手动复制。',
