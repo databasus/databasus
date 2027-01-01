@@ -15,7 +15,7 @@ type ServerProps = {
 };
 
 export function ServerInstallation({ texts, lang, versions, isGuide }: ServerProps) {
-  const [selectedMethod, setSelectedMethod] = useState<InstallMethod>("Automated Script");
+  const [selectedMethod, setSelectedMethod] = useState<InstallMethod>(methods[0]);
   const [selectedVariant, setSelectedVariant] = useState(0);
   const [selectedVersion, setSelectedVersion] = useState("latest");
 
@@ -25,6 +25,10 @@ export function ServerInstallation({ texts, lang, versions, isGuide }: ServerPro
     typeof installation.code === "string"
       ? installation.code
       : installation.code[selectedVariant].code;
+
+  const guidePath = isGuide ? "" : getLocalizedHref(lang, "installation");
+  const guideAnchor =
+    selectedMethod === "AI" ? "#option-5-ai" : isGuide ? "#server-installation" : "";
 
   return (
     <div className="@container/panel flex min-w-0 flex-col gap-5 self-stretch border-b border-white/10 p-4 @[660px]:border-r @[660px]:border-b-0 @[950px]:p-7 @[1100px]:p-8">
@@ -37,7 +41,7 @@ export function ServerInstallation({ texts, lang, versions, isGuide }: ServerPro
       />
       <div className="flex flex-1 flex-col gap-5">
         <div className="min-w-0">
-          <div className="grid grid-cols-2 gap-2 @[375px]/panel:grid-cols-4 @[470px]/panel:gap-3">
+          <div className="flex flex-wrap gap-2 *:flex-[1_1_28%] @[390px]/panel:grid @[390px]/panel:grid-cols-5 @[470px]/panel:gap-3">
             {methods.map((method) => (
               <InstallationTile
                 key={method}
@@ -58,9 +62,7 @@ export function ServerInstallation({ texts, lang, versions, isGuide }: ServerPro
         <div className="min-w-0 flex-1 rounded-xl bg-[#090b0f]">
           <div className="flex flex-wrap items-center gap-1 border-b border-white/8 px-2 py-2">
             {typeof installation.code === "string" ? (
-              <span className="px-2 font-mono text-sm text-gray-400">
-                {installation.language === "yaml" ? "docker-compose.yml" : "bash"}
-              </span>
+              <span className="px-2 font-mono text-sm text-gray-400">{installation.codeLabel}</span>
             ) : (
               installation.code.map((variant, index) => (
                 <button
@@ -87,7 +89,7 @@ export function ServerInstallation({ texts, lang, versions, isGuide }: ServerPro
           </pre>
         </div>
         <a
-          href={isGuide ? "#server-installation" : getLocalizedHref(lang, "installation")}
+          href={`${guidePath}${guideAnchor}`}
           className="flex w-fit items-center gap-1 text-sm font-medium text-blue-400 transition-colors hover:text-blue-300"
         >
           {texts.readMore}

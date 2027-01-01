@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { OG_LOCALES, getLanguageAlternates, getLocalizedUrl } from "@/app/i18n";
+import { AiInstallationPrompt } from "@/app/components/AiInstallationPrompt";
 import InstallationComponent from "@/app/components/InstallationComponent";
 import { InstallationComparison } from "@/app/components/InstallationComparison";
 import { CopyButton } from "@/app/components/CopyButton";
@@ -158,6 +159,11 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
             step: [
               {
                 "@type": "HowToStep",
+                name: "Установка с помощью ИИ-агента",
+                text: "Отправьте промпт ИИ-агенту и разрешите ему подключиться к серверу по SSH.",
+              },
+              {
+                "@type": "HowToStep",
                 name: "Автоматический скрипт установки",
                 text: "Запустите скрипт установки: он поставит Docker и настроит Databasus с автозапуском.",
                 itemListElement: [
@@ -226,10 +232,9 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
 
               <h2 id="server-installation">Установка Databasus Server</h2>
               <p className="text-lg text-gray-400">
-                Databasus можно установить несколькими способами: автоматическим
-                скриптом (рекомендуется), простым docker run, через Docker
-                Compose, Helm для Kubernetes или Docker Compose с Caddy для
-                продакшена.
+                Для установки используйте ИИ-агента, скрипт (рекомендуется), Docker,
+                Docker Compose или Helm для Kubernetes. Для настройки HTTPS в продакшене
+                см. раздел <a href="#caddy-reverse-proxy">про Docker Compose с Caddy</a>.
               </p>
 
               <h2 id="system-requirements">Системные требования</h2>
@@ -253,8 +258,11 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
                 </li>
               </ul>
 
+              <h2 id="option-5-ai">Способ 1: установка с помощью ИИ-агента</h2>
+              <AiInstallationPrompt lang="ru" />
+
               <h2 id="option-1-automated-script">
-                Способ 1: скрипт установки (рекомендуется, только Linux)
+                Способ 2: скрипт установки (рекомендуется, только Linux)
               </h2>
 
               <p>Скрипт установки:</p>
@@ -284,7 +292,7 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
 
               <p>По умолчанию используется <code>latest</code>. Чтобы установить версию 3.85.0, укажите в конце команды <code>sudo bash -s -- --version 3.85.0</code>. Для Docker и Docker Compose используйте образ <code>databasus/databasus:v3.85.0</code>.</p>
 
-              <h2 id="option-2-docker-run">Способ 2: простой docker run</h2>
+              <h2 id="option-2-docker-run">Способ 3: простой docker run</h2>
 
               <p>Самый быстрый способ запустить Databasus:</p>
 
@@ -311,7 +319,7 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
               </ul>
 
               <h2 id="option-3-docker-compose">
-                Способ 3: настройка через Docker Compose
+                Способ 4: настройка через Docker Compose
               </h2>
 
               <p>
@@ -341,7 +349,7 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
 
               <p>Учтите, что запуск может занять до 2-х минут.</p>
 
-              <h2 id="option-4-helm">Способ 4: Kubernetes с Helm</h2>
+              <h2 id="option-4-helm">Способ 5: Kubernetes с Helm</h2>
 
               <p>
                 Для Kubernetes устанавливайте напрямую из OCI-реестра. Выберите

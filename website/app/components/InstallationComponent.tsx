@@ -21,10 +21,12 @@ const INSTALLATION_TEXTS = {
     composeDescription: "Save this as docker-compose.yml, then run docker compose up -d.",
     helmDescription:
       "Install the Helm chart from the OCI registry. Choose how to access Databasus in Kubernetes.",
+    aiDescription: "Send this prompt to your AI agent. It will ask for SSH access to your server.",
+    prompt: "Prompt",
     withSudo: "With sudo",
     withoutSudo: "Without sudo",
     readMore: "Installation guide",
-    copyFailed: "Select and copy the command manually.",
+    copyFailed: "Select and copy the text manually.",
     latestRelease: "Latest release",
     chooseSystem: "Choose your system",
     version: "Version",
@@ -46,10 +48,12 @@ const INSTALLATION_TEXTS = {
       "Сохраните конфигурацию в docker-compose.yml и выполните docker compose up -d.",
     helmDescription:
       "Установите Helm-чарт из OCI-реестра. Выберите способ доступа к Databasus в Kubernetes.",
+    aiDescription: "Отправьте этот промпт ИИ-агенту. Он попросит доступ к серверу по SSH.",
+    prompt: "Промпт",
     withSudo: "С sudo",
     withoutSudo: "Без sudo",
     readMore: "Инструкция по установке",
-    copyFailed: "Выделите команду и скопируйте ее вручную.",
+    copyFailed: "Выделите текст и скопируйте его вручную.",
     latestRelease: "Последняя версия",
     chooseSystem: "Выберите систему",
     version: "Версия",
@@ -71,10 +75,12 @@ const INSTALLATION_TEXTS = {
       "Guarde esta configuración en docker-compose.yml y ejecute docker compose up -d.",
     helmDescription:
       "Instale el chart de Helm desde el registro OCI. Elija cómo acceder a Databasus en Kubernetes.",
+    aiDescription: "Envíe este mensaje a su agente de IA. Le pedirá acceso al servidor por SSH.",
+    prompt: "Mensaje",
     withSudo: "Con sudo",
     withoutSudo: "Sin sudo",
     readMore: "Guía de instalación",
-    copyFailed: "Seleccione y copie el comando manualmente.",
+    copyFailed: "Seleccione y copie el texto manualmente.",
     latestRelease: "Última versión",
     chooseSystem: "Elija su sistema",
     version: "Versión",
@@ -96,10 +102,13 @@ const INSTALLATION_TEXTS = {
       "Salve a configuração em docker-compose.yml e execute docker compose up -d.",
     helmDescription:
       "Instale o chart do Helm pelo registro OCI. Escolha como acessar o Databasus no Kubernetes.",
+    aiDescription:
+      "Envie este prompt ao seu agente de IA. Ele vai pedir acesso ao servidor por SSH.",
+    prompt: "Prompt",
     withSudo: "Com sudo",
     withoutSudo: "Sem sudo",
     readMore: "Guia de instalação",
-    copyFailed: "Selecione e copie o comando manualmente.",
+    copyFailed: "Selecione e copie o texto manualmente.",
     latestRelease: "Última versão",
     chooseSystem: "Escolha seu sistema",
     version: "Versão",
@@ -121,10 +130,13 @@ const INSTALLATION_TEXTS = {
       "Enregistrez cette configuration dans docker-compose.yml, puis lancez docker compose up -d.",
     helmDescription:
       "Installez le chart Helm depuis le registre OCI. Choisissez le mode d’accès à Databasus dans Kubernetes.",
+    aiDescription:
+      "Envoyez ce message à votre agent IA. Il vous demandera un accès SSH au serveur.",
+    prompt: "Message",
     withSudo: "Avec sudo",
     withoutSudo: "Sans sudo",
     readMore: "Guide d’installation",
-    copyFailed: "Sélectionnez et copiez la commande manuellement.",
+    copyFailed: "Sélectionnez et copiez le texte manuellement.",
     latestRelease: "Dernière version",
     chooseSystem: "Choisissez votre système",
     version: "Version",
@@ -144,10 +156,12 @@ const INSTALLATION_TEXTS = {
       "这条命令会启动 Databasus，将数据保存在 ./databasus-data 目录下，并设置容器开机自启。",
     composeDescription: "将配置保存为 docker-compose.yml，然后运行 docker compose up -d。",
     helmDescription: "从 OCI 仓库安装 Helm Chart，选择在 Kubernetes 中访问 Databasus 的方式。",
+    aiDescription: "将这段提示词发给 AI 智能体。它会请求通过 SSH 访问你的服务器。",
+    prompt: "提示词",
     withSudo: "使用 sudo",
     withoutSudo: "不使用 sudo",
     readMore: "安装指南",
-    copyFailed: "请手动选中并复制命令。",
+    copyFailed: "请手动选中并复制文本。",
     latestRelease: "最新版本",
     chooseSystem: "请选择系统",
     version: "版本",
@@ -169,10 +183,12 @@ const INSTALLATION_TEXTS = {
       "Simpan konfigurasi ini sebagai docker-compose.yml, lalu jalankan docker compose up -d.",
     helmDescription:
       "Instal chart Helm dari registri OCI. Pilih cara mengakses Databasus di Kubernetes.",
+    aiDescription: "Kirim prompt ini ke agen AI. Agen akan meminta akses SSH ke server kamu.",
+    prompt: "Prompt",
     withSudo: "Dengan sudo",
     withoutSudo: "Tanpa sudo",
     readMore: "Panduan instalasi",
-    copyFailed: "Pilih dan salin perintah secara manual.",
+    copyFailed: "Pilih dan salin teks secara manual.",
     latestRelease: "Versi terbaru",
     chooseSystem: "Pilih sistem operasi",
     version: "Versi",
@@ -182,6 +198,10 @@ const INSTALLATION_TEXTS = {
     releases: "Semua versi",
   },
 };
+
+export function getAiInstallationDescription(lang: Locale | "en") {
+  return INSTALLATION_TEXTS[lang].aiDescription;
+}
 
 export default function InstallationComponent({
   lang = "en",

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { OG_LOCALES, getLanguageAlternates, getLocalizedUrl } from "@/app/i18n";
+import { AiInstallationPrompt } from "@/app/components/AiInstallationPrompt";
 import InstallationComponent from "@/app/components/InstallationComponent";
 import { InstallationComparison } from "@/app/components/InstallationComparison";
 import { CopyButton } from "@/app/components/CopyButton";
@@ -157,6 +158,11 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
             step: [
               {
                 "@type": "HowToStep",
+                name: "使用 AI 智能体安装",
+                text: "将提示词发给 AI 智能体，并允许它通过 SSH 访问服务器。",
+              },
+              {
+                "@type": "HowToStep",
                 name: "自动化安装脚本",
                 text: "运行自动化安装脚本：它会安装 Docker 并配置 Databasus 开机自启。",
                 itemListElement: [
@@ -225,9 +231,9 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
 
               <h2 id="server-installation">安装 Databasus Server</h2>
               <p className="text-lg text-gray-400">
-                你可以通过多种方式安装 Databasus：自动化脚本（推荐）、简单的
-                docker run、Docker Compose、面向 Kubernetes 的 Helm，或在生产
-                环境使用 Docker Compose 搭配 Caddy。
+                你可以使用 AI 智能体、安装脚本（推荐）、Docker、Docker Compose 或适用于 Kubernetes 的
+                Helm 安装 Databasus。在生产环境中配置 HTTPS，请参阅
+                <a href="#caddy-reverse-proxy">使用 Docker Compose 搭配 Caddy</a>。
               </p>
 
               <h2 id="system-requirements">系统要求</h2>
@@ -250,8 +256,11 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
                 </li>
               </ul>
 
+              <h2 id="option-5-ai">方式 1：使用 AI 智能体安装</h2>
+              <AiInstallationPrompt lang="zh" />
+
               <h2 id="option-1-automated-script">
-                方式 1：安装脚本（推荐，仅限 Linux）
+                方式 2：安装脚本（推荐，仅限 Linux）
               </h2>
 
               <p>安装脚本会：</p>
@@ -278,7 +287,7 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
 
               <p>默认版本为 <code>latest</code>。如需安装 3.85.0 版，请将命令末尾的 sudo bash 替换为 <code>sudo bash -s -- --version 3.85.0</code>。使用 Docker 或 Docker Compose 时，请指定镜像 <code>databasus/databasus:v3.85.0</code>。</p>
 
-              <h2 id="option-2-docker-run">方式 2：简单的 docker run</h2>
+              <h2 id="option-2-docker-run">方式 3：简单的 docker run</h2>
 
               <p>运行 Databasus 最简单的方法：</p>
 
@@ -301,7 +310,7 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
                 <li>✅ 系统重启后自动重启容器</li>
               </ul>
 
-              <h2 id="option-3-docker-compose">方式 3：Docker Compose 部署</h2>
+              <h2 id="option-3-docker-compose">方式 4：Docker Compose 部署</h2>
 
               <p>
                 创建 <code>docker-compose.yml</code> 文件，写入以下配置：
@@ -329,7 +338,7 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
 
               <p>请注意，启动可能需要最多约 2 分钟。</p>
 
-              <h2 id="option-4-helm">方式 4：Kubernetes 与 Helm</h2>
+              <h2 id="option-4-helm">方式 5：Kubernetes 与 Helm</h2>
 
               <p>
                 在 Kubernetes 上部署时，可直接从 OCI 仓库安装。根据你的环境

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { OG_LOCALES, getLanguageAlternates, getLocalizedUrl } from "@/app/i18n";
+import { AiInstallationPrompt } from "@/app/components/AiInstallationPrompt";
 import InstallationComponent from "@/app/components/InstallationComponent";
 import { InstallationComparison } from "@/app/components/InstallationComparison";
 import { CopyButton } from "@/app/components/CopyButton";
@@ -140,6 +141,11 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
             step: [
               {
                 "@type": "HowToStep",
+                name: "Instalasi dengan agen AI",
+                text: "Kirim prompt ke agen AI dan izinkan agen mengakses server melalui SSH.",
+              },
+              {
+                "@type": "HowToStep",
                 name: "Script instalasi otomatis",
                 text: "Jalankan script instalasi otomatis untuk memasang Docker dan menyiapkan Databasus agar berjalan otomatis saat sistem dinyalakan.",
                 itemListElement: [
@@ -203,9 +209,9 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
 
               <h2 id="server-installation">Memasang Databasus Server</h2>
               <p className="text-lg text-gray-400">
-                Ada beberapa cara memasang Databasus: script otomatis (direkomendasikan), Docker
-                run, Docker Compose, Helm untuk Kubernetes, atau Docker Compose dengan Caddy untuk
-                deployment production.
+                Gunakan agen AI, skrip instalasi (disarankan), Docker, Docker Compose, atau
+                Helm untuk Kubernetes. Untuk mengatur HTTPS di lingkungan produksi,
+                lihat <a href="#caddy-reverse-proxy">Docker Compose dengan Caddy</a>.
               </p>
               <h2 id="system-requirements">Kebutuhan sistem</h2>
               <p>
@@ -226,8 +232,11 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
                   <strong>Docker</strong>: Docker Engine 20.10+ dan Docker Compose v2.0+
                 </li>
               </ul>
+              <h2 id="option-5-ai">Opsi 1: instalasi dengan agen AI</h2>
+              <AiInstallationPrompt lang="id" />
+
               <h2 id="option-1-automated-script">
-                Opsi 1: script instalasi (direkomendasikan, khusus Linux)
+                Opsi 2: script instalasi (direkomendasikan, khusus Linux)
               </h2>
               <p>Script instalasi akan:</p>
               <ul>
@@ -248,7 +257,7 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
               </p>
               <p>Versi default adalah <code>latest</code>. Untuk memasang versi 3.85.0, akhiri perintah dengan <code>sudo bash -s -- --version 3.85.0</code>. Untuk Docker dan Docker Compose, gunakan image <code>databasus/databasus:v3.85.0</code>.</p>
 
-              <h2 id="option-2-docker-run">Opsi 2: Docker run sederhana</h2>
+              <h2 id="option-2-docker-run">Opsi 3: Docker run sederhana</h2>
               <p>Cara paling mudah menjalankan Databasus:</p>
               <div className="relative my-6">
                 <pre className="overflow-x-auto rounded-lg bg-gray-900 p-4 text-sm text-gray-100">
@@ -266,7 +275,7 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
                 </li>
                 <li>✅ Menjalankan ulang Databasus secara otomatis setelah sistem dimulai ulang</li>
               </ul>
-              <h2 id="option-3-docker-compose">Opsi 3: pengaturan Docker Compose</h2>
+              <h2 id="option-3-docker-compose">Opsi 4: pengaturan Docker Compose</h2>
               <p>
                 Buat file <code>docker-compose.yml</code> dengan konfigurasi berikut:
               </p>
@@ -288,7 +297,7 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
                 </div>
               </div>
               <p>Proses awal menjalankan layanan bisa memakan waktu hingga ~2 menit.</p>
-              <h2 id="option-4-helm">Opsi 4: Kubernetes dengan Helm</h2>
+              <h2 id="option-4-helm">Opsi 5: Kubernetes dengan Helm</h2>
               <p>
                 Untuk deployment Kubernetes, pasang langsung dari OCI registry. Pilih metode akses
                 yang sesuai dengan lingkungan kamu.
