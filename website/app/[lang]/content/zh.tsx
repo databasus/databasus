@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import FeatureCard from "@/app/components/FeatureCard";
 import LandingFooterComponent from "@/app/components/LandingFooterComponent";
 import LandingHeaderComponent from "@/app/components/LandingHeaderComponent";
 import { OG_LOCALES, getLanguageAlternates, getLocalizedUrl, getLocalizedHref } from "@/app/i18n";
@@ -125,6 +126,9 @@ export default function Index() {
               "保留策略：按时间段、数量、GFS 和大小限制",
               "基于 WAL 归档的时间点恢复（PITR）",
               "恢复验证：在真实数据库 Docker 容器中自动测试恢复",
+              "通过 SSH 隧道访问内网数据库",
+              "供 AI 智能体使用的 REST API 和内置 MCP 服务器",
+              "适用于 Windows、Linux 和 macOS 的原生桌面应用",
             ],
             screenshot: "https://databasus.com/images/index/dashboard.png",
             softwareVersion: "latest",
@@ -179,7 +183,7 @@ export default function Index() {
                 name: "怎样以最快的方式安装 Databasus？",
                 acceptedAnswer: {
                   "@type": "Answer",
-                  text: "最直接的方式是运行单行 cURL 安装脚本。它会拉取最新的 Docker 镜像，启动一个 PostgreSQL 容器，然后创建 docker-compose.yml 并启动服务，服务器重启后也会自动重新启动。在一台普通的 VPS 上，整个过程通常不到两分钟。",
+                  text: "把安装提示词发给 AI 智能体即可。Databasus 原生支持 AI 智能体。智能体会请求通过 SSH 访问你的服务器，然后安装并启动 Databasus。在 Linux 上，我们也推荐使用自动安装脚本。只需一条 curl 命令就能运行脚本。服务器端还可以使用 Docker、Docker Compose 或适用于 Kubernetes 的官方 Helm Chart。如果要在电脑上运行 Databasus，请下载适用于你所用操作系统的 Databasus Desktop 安装包。",
                 },
               },
               {
@@ -251,7 +255,7 @@ export default function Index() {
                 name: "Databasus 的普及程度如何？",
                 acceptedAnswer: {
                   "@type": "Answer",
-                  text: "Databasus 拥有超过 260 万次 Docker 拉取和 9.2k GitHub star。作为对比，pgBackRest 约 4.5k star，WAL-G 约 4.3k star，Barman 约 3.3k star，这使 Databasus 成为 GitHub 上最受欢迎的数据库备份工具。PostgreSQL 官方 Wiki 和 CNCF Landscape 都将 Databasus 列为 PostgreSQL 备份工具。",
+                  text: "Databasus 在 Docker Hub 上的拉取次数已超过 350 万，在 GitHub 上获得了 1 万颗星。作为对比，pgBackRest 约 4.5k star，WAL-G 约 4.3k star，Barman 约 3.3k star，这使 Databasus 成为 GitHub 上最受欢迎的数据库备份工具。PostgreSQL 官方 Wiki 和 CNCF Landscape 都将 Databasus 列为 PostgreSQL 备份工具。",
                 },
               },
               {
@@ -771,6 +775,34 @@ export default function Index() {
                   </p>
                 </div>
               </div>
+
+              <FeatureCard feature="ssh" title="SSH 隧道">
+                备份内网数据库时，你可以按需启用内置的 SSH
+                隧道，连接到数据库服务器或堡垒机，无需向公网开放数据库端口。
+              </FeatureCard>
+
+              <FeatureCard feature="mcp" title="面向 AI 智能体的 API 和 MCP">
+                把{" "}
+                <a
+                  href="/SKILL.MD"
+                  className="text-blue-500 hover:text-blue-600 font-medium"
+                >
+                  SKILL.MD
+                </a>{" "}
+                发给 AI 智能体，让它安装 Databasus。智能体可以用 curl 调用 REST
+                API，也可以使用内置的 MCP 服务器来启动备份和查看备份状态。
+              </FeatureCard>
+
+              <FeatureCard feature="desktop" title="原生桌面应用">
+                在 Windows、Linux 或 macOS 上安装 Databasus
+                Desktop，即可直接在电脑上设置定时备份，无需单独配置服务器。
+                <a
+                  href="#desktop-download"
+                  className="text-blue-500 hover:text-blue-600 font-medium"
+                >
+                  下载桌面版 →
+                </a>
+              </FeatureCard>
             </div>
           </div>
         </section>
@@ -1280,7 +1312,41 @@ export default function Index() {
               <FaqItem
                 number="2"
                 question="怎样以最快的方式安装 Databasus？"
-                answer="Databasus 支持多种安装方式：自动脚本、Docker、Docker Compose 以及使用 Helm 的 Kubernetes。最快的方式是运行单行 cURL 安装脚本，它会拉取最新的 Docker 镜像，创建 docker-compose.yml 并启动服务，服务器重启后也会自动重启。在 Kubernetes 环境中，可使用官方 Helm chart 进行生产级部署。在一台普通的 VPS 上，整个过程通常不到两分钟。"
+                answer={
+                  <>
+                    把
+                    <a
+                      href={`${getLocalizedHref("zh", "installation")}#option-5-ai`}
+                      className="text-blue-500 hover:text-blue-600"
+                    >
+                      安装提示词
+                    </a>
+                    发给 AI 智能体即可。Databasus 原生支持 AI
+                    智能体。智能体会请求通过 SSH 访问你的服务器，然后安装并启动
+                    Databasus。
+                    <br />
+                    <br />在 Linux 上，我们也推荐使用
+                    <a
+                      href={`${getLocalizedHref("zh", "installation")}#option-1-automated-script`}
+                      className="text-blue-500 hover:text-blue-600"
+                    >
+                      自动安装脚本
+                    </a>
+                    。只需一条 curl 命令就能运行脚本。服务器端还可以使用
+                    Docker、Docker Compose 或适用于 Kubernetes 的官方 Helm
+                    Chart。
+                    <br />
+                    <br />
+                    如果要在电脑上运行 Databasus，请下载适用于你所用操作系统的{" "}
+                    <a
+                      href="#desktop-download"
+                      className="text-blue-500 hover:text-blue-600"
+                    >
+                      Databasus Desktop 安装包
+                    </a>
+                    。
+                  </>
+                }
               />
               <FaqItem
                 number="3"
@@ -1357,7 +1423,7 @@ export default function Index() {
                 question="Databasus 的普及程度如何？"
                 answer={
                   <>
-                    Databasus 拥有超过 260 万次 Docker 拉取和 9.2k GitHub star。作为对比，pgBackRest 约 4.5k star，WAL-G 约 4.3k star，Barman 约 3.3k star，这使 Databasus 成为 GitHub 上最受欢迎的数据库备份工具。
+                    Databasus 在 Docker Hub 上的拉取次数已超过 350 万，在 GitHub 上获得了 1 万颗星。作为对比，pgBackRest 约 4.5k star，WAL-G 约 4.3k star，Barman 约 3.3k star，这使 Databasus 成为 GitHub 上最受欢迎的数据库备份工具。
                     <br />
                     <br />
                     <a
@@ -1391,8 +1457,8 @@ export default function Index() {
                     原生的、经过验证的实现，而不是为边界情况构建自己的变通方案。
                     <br />
                     <br />
-                    我们的目标是成为 PostgreSQL 17
-                    及以上版本的标准备份工具。Databasus 是第一个构建在 PostgreSQL
+                    我们的目标是让 Databasus 继续成为 PostgreSQL 17
+                    及更高版本备份的首选工具。Databasus 是第一个构建在 PostgreSQL
                     原生、高效且如今已成为标准的备份协议之上的备份工具，而不是编写自己的实现。
                   </>
                 }
@@ -1579,7 +1645,7 @@ export default function Index() {
                     或更高版本；更旧的版本只能使用逻辑备份。这是有意为之：大多数生产数据库已经运行在
                     PostgreSQL 17
                     及以上版本，而更旧的版本大约两年内就会到达生命周期终点。Databasus
-                    的目标是成为 PostgreSQL 17 起的标准备份工具。
+                    仍是 PostgreSQL 17 及更高版本备份的首选工具。
                     <br />
                     <br />
                     如果你要求非公开连接，所有这些备份都可以通过 SSH

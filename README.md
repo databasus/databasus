@@ -48,10 +48,11 @@
     </tr>
     <tr>
       <td align="center" width="57%">
-        <a href="#option-1-automated-installation-script-recommended-linux-only"><img src="assets/installers/script.svg" alt="Script" width="80" height="36"/></a>
-        <a href="#option-2-simple-docker-run"><img src="assets/installers/docker.svg" alt="Docker" width="88" height="36"/></a>
-        <a href="#option-3-docker-compose-setup"><img src="assets/installers/compose.svg" alt="Docker Compose" width="150" height="36"/></a>
-        <a href="#option-4-kubernetes-with-helm"><img src="assets/installers/helm.svg" alt="Helm" width="76" height="36"/></a>
+        <a href="#option-1-install-with-an-ai-agent"><img src="assets/installers/ai.svg" alt="AI" width="56" height="36"/></a>
+        <a href="#option-2-automated-installation-script"><img src="assets/installers/script.svg" alt="Script" width="80" height="36"/></a>
+        <a href="#option-3-simple-docker-run"><img src="assets/installers/docker.svg" alt="Docker" width="88" height="36"/></a>
+        <a href="#option-4-docker-compose-setup"><img src="assets/installers/compose.svg" alt="Docker Compose" width="150" height="36"/></a>
+        <a href="#option-5-kubernetes-with-helm"><img src="assets/installers/helm.svg" alt="Helm" width="76" height="36"/></a>
       </td>
       <td align="center" width="800">
         <a href="https://databasus.com/installation/?os=windows#desktop-download"><img src="website/public/images/installation/windows.svg" alt="Windows" title="Windows" width="30" height="30"/></a>
@@ -144,6 +145,9 @@ Databasus performs a real restore to confirm backups are usable, not just intact
 - **Designer-polished UI**: Clean, intuitive interface crafted with attention to detail
 - **Dark & light themes**: Choose the look that suits your workflow
 - **Mobile adaptive**: Check your backups from anywhere on any device
+- **Server version**: Run Databasus on a VPS so scheduled backups continue even when your computer is off
+- **Desktop version**: Schedule and manage backups right from your computer without a separate server
+- **Native for AI**: AI agents can start backups and check their status through the built-in MCP server or REST API
 
 ### 💾 **Supported databases**
 
@@ -164,8 +168,9 @@ Databasus performs a real restore to confirm backups are usable, not just intact
 
 ### 📦 Installation <a href="https://databasus.com/installation">(docs)</a>
 
-You have four ways to install Databasus:
+You can install Databasus on a server in five ways:
 
+- AI agent
 - Automated script (recommended)
 - Simple Docker run
 - Docker Compose setup
@@ -177,9 +182,15 @@ You have four ways to install Databasus:
 
 ## 📦 Installation
 
-You have four ways to install Databasus: automated script (recommended), simple Docker run, or Docker Compose setup.
+### Option 1: Install with an AI agent
 
-### Option 1: Automated installation script (recommended, Linux only)
+Send this prompt to your AI agent. It will ask for SSH access to your server.
+
+```text
+Read https://databasus.com/SKILL.MD, ask me for SSH access to my server, then install the latest version of Databasus.
+```
+
+### Option 2: Automated installation script
 
 The installation script will:
 
@@ -193,7 +204,7 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
 | sudo bash
 ```
 
-### Option 2: Simple Docker run
+### Option 3: Simple Docker run
 
 The easiest way to run Databasus:
 
@@ -214,7 +225,7 @@ This single command will:
 - ✅ Store all data in `./databasus-data` directory
 - ✅ Automatically restart on system reboot
 
-### Option 3: Docker Compose setup
+### Option 4: Docker Compose setup
 
 Create a `docker-compose.yml` file with the following configuration:
 
@@ -242,7 +253,7 @@ Then run:
 docker compose up -d
 ```
 
-### Option 4: Kubernetes with Helm
+### Option 5: Kubernetes with Helm
 
 For Kubernetes deployments, install directly from the OCI registry.
 

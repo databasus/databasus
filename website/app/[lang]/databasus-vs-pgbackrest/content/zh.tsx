@@ -201,6 +201,13 @@ export default function DatabasusVsPgBackRestPage() {
                       ❌ 不适合（需要文件系统访问）
                     </td>
                   </tr>
+                  <tr>
+                    <td>原生支持 AI 智能体</td>
+                    <td data-label="Databasus">
+                      ✅ 内置 MCP 服务器，也可通过 curl 调用 REST API
+                    </td>
+                    <td data-label="pgBackRest">❌ 无内置 MCP 服务器</td>
+                  </tr>
                 </tbody>
               </table>
 

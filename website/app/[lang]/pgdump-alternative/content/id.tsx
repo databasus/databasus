@@ -177,6 +177,13 @@ export default function PgDumpAlternativePage() {
                     <td data-label="pg_dump">✅ Ya (CLI)</td>
                     <td data-label="Databasus">✅ Ya</td>
                   </tr>
+                  <tr>
+                    <td>Dukungan bawaan untuk agen AI</td>
+                    <td data-label="pg_dump">❌ Tanpa server MCP bawaan</td>
+                    <td data-label="Databasus">
+                      ✅ Server MCP bawaan dan REST API melalui curl
+                    </td>
+                  </tr>
                 </tbody>
               </table>
               <h2 id="what-is-pgdump">Apa itu pg_dump?</h2>

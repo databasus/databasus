@@ -197,6 +197,13 @@ export default function PgDumpAlternativePage() {
                     <td data-label="pg_dump">✅ Yes (CLI)</td>
                     <td data-label="Databasus">✅ Yes</td>
                   </tr>
+                  <tr>
+                    <td>AI-native</td>
+                    <td data-label="pg_dump">❌ No built-in MCP server</td>
+                    <td data-label="Databasus">
+                      ✅ Built-in MCP server and REST API via curl
+                    </td>
+                  </tr>
                 </tbody>
               </table>
 

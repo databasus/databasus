@@ -224,6 +224,13 @@ export default function DatabasusVsWalGPage() {
                       ❌ Solo respaldo (sin restauración a la nube)
                     </td>
                   </tr>
+                  <tr>
+                    <td>Soporte nativo para agentes de IA</td>
+                    <td data-label="Databasus">
+                      ✅ Servidor MCP integrado y API REST mediante curl
+                    </td>
+                    <td data-label="WAL-G">❌ Sin servidor MCP integrado</td>
+                  </tr>
                 </tbody>
               </table>
 

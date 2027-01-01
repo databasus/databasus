@@ -177,6 +177,13 @@ export default function DatabasusVsWalGPage() {
                     <td data-label="Databasus">✅ Ya (RDS, Cloud SQL, Azure)</td>
                     <td data-label="WAL-G">❌ Hanya backup (tidak bisa restore ke cloud)</td>
                   </tr>
+                  <tr>
+                    <td>Dukungan bawaan untuk agen AI</td>
+                    <td data-label="Databasus">
+                      ✅ Server MCP bawaan dan REST API melalui curl
+                    </td>
+                    <td data-label="WAL-G">❌ Tanpa server MCP bawaan</td>
+                  </tr>
                 </tbody>
               </table>
               <h2 id="database-focus">Cakupan database</h2>

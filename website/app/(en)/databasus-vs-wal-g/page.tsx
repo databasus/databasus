@@ -209,6 +209,13 @@ export default function DatabasusVsWalGPage() {
                       ❌ Backup only (no restore to cloud)
                     </td>
                   </tr>
+                  <tr>
+                    <td>AI-native</td>
+                    <td data-label="Databasus">
+                      ✅ Built-in MCP server and REST API via curl
+                    </td>
+                    <td data-label="WAL-G">❌ No built-in MCP server</td>
+                  </tr>
                 </tbody>
               </table>
 

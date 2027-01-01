@@ -212,6 +212,13 @@ export default function DatabasusVsWalGPage() {
                       ❌ Только бекап (без восстановления в облако)
                     </td>
                   </tr>
+                  <tr>
+                    <td>Встроенная поддержка ИИ-агентов</td>
+                    <td data-label="Databasus">
+                      ✅ Встроенный MCP-сервер и REST API через curl
+                    </td>
+                    <td data-label="WAL-G">❌ Нет встроенного MCP-сервера</td>
+                  </tr>
                 </tbody>
               </table>
 

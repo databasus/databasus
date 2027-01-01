@@ -188,6 +188,15 @@ export default function DatabasusVsPgBackWebPage() {
                     <td data-label="Databasus">✅ Да</td>
                     <td data-label="PgBackWeb">❌ Нет</td>
                   </tr>
+                  <tr>
+                    <td>Встроенная поддержка ИИ-агентов</td>
+                    <td data-label="Databasus">
+                      ✅ Встроенный MCP-сервер и REST API через curl
+                    </td>
+                    <td data-label="PgBackWeb">
+                      ❌ Нет встроенного MCP-сервера
+                    </td>
+                  </tr>
                 </tbody>
               </table>
 

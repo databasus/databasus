@@ -227,6 +227,15 @@ export default function DatabasusVsPgBackRestPage() {
                       ❌ Нет (нужен доступ к файловой системе)
                     </td>
                   </tr>
+                  <tr>
+                    <td>Встроенная поддержка ИИ-агентов</td>
+                    <td data-label="Databasus">
+                      ✅ Встроенный MCP-сервер и REST API через curl
+                    </td>
+                    <td data-label="pgBackRest">
+                      ❌ Нет встроенного MCP-сервера
+                    </td>
+                  </tr>
                 </tbody>
               </table>
 

@@ -159,6 +159,13 @@ export default function DatabasusVsPgBackWebPage() {
                     <td data-label="Databasus">✅ Ya</td>
                     <td data-label="PgBackWeb">❌ Tidak tersedia</td>
                   </tr>
+                  <tr>
+                    <td>Dukungan bawaan untuk agen AI</td>
+                    <td data-label="Databasus">
+                      ✅ Server MCP bawaan dan REST API melalui curl
+                    </td>
+                    <td data-label="PgBackWeb">❌ Tanpa server MCP bawaan</td>
+                  </tr>
                 </tbody>
               </table>
               <h2 id="backup-features">Fitur backup</h2>

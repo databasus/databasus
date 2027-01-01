@@ -192,6 +192,13 @@ export default function PgDumpAlternativePage() {
                     <td data-label="pg_dump">✅ 有（命令行）</td>
                     <td data-label="Databasus">✅ 有</td>
                   </tr>
+                  <tr>
+                    <td>原生支持 AI 智能体</td>
+                    <td data-label="pg_dump">❌ 无内置 MCP 服务器</td>
+                    <td data-label="Databasus">
+                      ✅ 内置 MCP 服务器，也可通过 curl 调用 REST API
+                    </td>
+                  </tr>
                 </tbody>
               </table>
 

@@ -48,10 +48,11 @@
     </tr>
     <tr>
       <td align="center" width="57%">
-        <a href="#opção-1-script-de-instalação-automatizada-recomendado-só-linux"><img src="../installers/script.svg" alt="Script" width="80" height="36"/></a>
-        <a href="#opção-2-um-docker-run-simples"><img src="../installers/docker.svg" alt="Docker" width="88" height="36"/></a>
-        <a href="#opção-3-docker-compose"><img src="../installers/compose.svg" alt="Docker Compose" width="150" height="36"/></a>
-        <a href="#opção-4-kubernetes-com-helm"><img src="../installers/helm.svg" alt="Helm" width="76" height="36"/></a>
+        <a href="#opção-1-instalação-com-um-agente-de-ia"><img src="../installers/ai.svg" alt="AI" width="56" height="36"/></a>
+        <a href="#opção-2-script-de-instalação-automatizada"><img src="../installers/script.svg" alt="Script" width="80" height="36"/></a>
+        <a href="#opção-3-um-docker-run-simples"><img src="../installers/docker.svg" alt="Docker" width="88" height="36"/></a>
+        <a href="#opção-4-docker-compose"><img src="../installers/compose.svg" alt="Docker Compose" width="150" height="36"/></a>
+        <a href="#opção-5-kubernetes-com-helm"><img src="../installers/helm.svg" alt="Helm" width="76" height="36"/></a>
       </td>
       <td align="center" width="800">
         <a href="https://databasus.com/pt/installation/?os=windows#desktop-download"><img src="../../website/public/images/installation/windows.svg" alt="Windows" title="Windows" width="30" height="30"/></a>
@@ -144,6 +145,9 @@ O Databasus faz uma restauração de verdade para confirmar que os backups serve
 - **UI cuidada por designer**: interface limpa e intuitiva, feita com atenção aos detalhes
 - **Tema claro e escuro**: escolha o visual que combina com o seu trabalho
 - **Adaptada para celular**: confira os seus backups de onde estiver, em qualquer dispositivo
+- **Versão para servidores**: instale o Databasus em um VPS para que os backups agendados continuem rodando mesmo com o computador desligado
+- **Versão para desktop**: agende e gerencie backups direto do seu computador, sem precisar de um servidor separado
+- **Suporte nativo à IA**: os agentes de IA podem iniciar backups e consultar o status de cada um pelo servidor MCP integrado ou pela API REST
 
 ### 💾 **Bases de dados suportadas**
 
@@ -164,8 +168,9 @@ O Databasus faz uma restauração de verdade para confirmar que os backups serve
 
 ### 📦 Instalação <a href="https://databasus.com/pt/installation/">(docs)</a>
 
-Você tem quatro formas de instalar o Databasus:
+Você pode instalar o Databasus em um servidor de cinco formas:
 
+- agente de IA
 - script automatizado (recomendado)
 - um `docker run` simples
 - Docker Compose
@@ -177,9 +182,15 @@ Você tem quatro formas de instalar o Databasus:
 
 ## 📦 Instalação
 
-Você tem quatro formas de instalar o Databasus: script automatizado (recomendado), um `docker run` simples ou Docker Compose.
+### Opção 1: instalação com um agente de IA
 
-### Opção 1: script de instalação automatizada (recomendado, só Linux)
+Envie este prompt ao seu agente de IA. Ele vai pedir acesso SSH ao seu servidor.
+
+```text
+Read https://databasus.com/SKILL.MD, ask me for SSH access to my server, then install the latest version of Databasus.
+```
+
+### Opção 2: script de instalação automatizada
 
 O script de instalação vai:
 
@@ -193,7 +204,7 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
 | sudo bash
 ```
 
-### Opção 2: um `docker run` simples
+### Opção 3: um `docker run` simples
 
 A forma mais fácil de rodar o Databasus:
 
@@ -214,7 +225,7 @@ Esse único comando vai:
 - ✅ guardar todos os dados no diretório `./databasus-data`
 - ✅ reiniciar automaticamente quando o sistema for reiniciado
 
-### Opção 3: Docker Compose
+### Opção 4: Docker Compose
 
 Crie um arquivo `docker-compose.yml` com esta configuração:
 
@@ -242,7 +253,7 @@ Depois rode:
 docker compose up -d
 ```
 
-### Opção 4: Kubernetes com Helm
+### Opção 5: Kubernetes com Helm
 
 Para implantações em Kubernetes, instale direto do registry OCI.
 
