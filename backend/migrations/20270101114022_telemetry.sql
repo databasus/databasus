@@ -14,3 +14,6 @@ ALTER TABLE telemetry
 ALTER TABLE telemetry
     ADD CONSTRAINT telemetry_singleton
     CHECK (id = '00000000-0000-0000-0000-000000000000');
+
+-- +goose Down
+DROP TABLE telemetry;
