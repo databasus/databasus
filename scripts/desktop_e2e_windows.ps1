@@ -93,6 +93,31 @@ function Get-FreePort {
     return $port
 }
 
+function Start-LocalS3($accessKey) {
+    $start = [System.Diagnostics.ProcessStartInfo]::new()
+    $start.FileName = Join-Path $PSScriptRoot 'node.exe'
+    $start.WorkingDirectory = $PSScriptRoot
+    $start.Arguments = "driver/local-s3.mjs s3 $accessKey"
+    $start.UseShellExecute = $false
+    $start.CreateNoWindow = $true
+    $start.RedirectStandardOutput = $true
+    return [System.Diagnostics.Process]::Start($start)
+}
+
+function Get-LocalS3Endpoint($process) {
+    $ready = $process.StandardOutput.ReadLineAsync()
+    if (!$ready.Wait([TimeSpan]::FromMinutes(2))) {
+        throw "local-s3 (PID $($process.Id)) did not report a listening endpoint"
+    }
+
+    if ($ready.Result -notmatch '^http://127\.0\.0\.1:\d+$') {
+        if ($process.WaitForExit(1000)) { throw "local-s3 exited early with $($process.ExitCode)" }
+        throw 'Invalid local-s3 endpoint'
+    }
+
+    return $ready.Result
+}
+
 function Get-DirectoryHashes($directory) {
     $root = (Resolve-Path $directory).Path.TrimEnd('\') + '\'
     $hashes = @{}
@@ -277,16 +302,8 @@ if ($Account) {
         $sourceSnapshot = Get-OrdersSnapshot $pgBin $pgPort $pgPassword 'orders'
         if (!$sourceSnapshot) { throw 'Empty orders source snapshot' }
 
-        $s3Ready = Join-Path $PSScriptRoot 's3-ready.json'
-        $s3Process = Start-Process "$PSScriptRoot\node.exe" -WorkingDirectory $PSScriptRoot -PassThru -WindowStyle Hidden `
-            -ArgumentList "driver\local-s3.mjs", "$PSScriptRoot\s3", $s3Access, $s3Ready
-        $s3Deadline = (Get-Date).AddSeconds(15)
-        while (!(Test-Path $s3Ready) -and (Get-Date) -lt $s3Deadline) {
-            if ($s3Process.HasExited) { throw "local-s3 exited early with $($s3Process.ExitCode)" }
-            Start-Sleep -Milliseconds 100
-        }
-        if (!(Test-Path $s3Ready)) { throw 'local-s3 did not become ready' }
-        $s3Endpoint = (Get-Content $s3Ready -Raw | ConvertFrom-Json).endpoint
+        $s3Process = Start-LocalS3 $s3Access
+        $s3Endpoint = Get-LocalS3Endpoint $s3Process
 
         $basePayload = @{
             baselineVersion = $versions.baseline_version
@@ -386,7 +403,11 @@ if ($Account) {
         throw
     } finally {
         if ($decoy -and !$decoy.HasExited) { Stop-Process -Id $decoy.Id -Force -ErrorAction SilentlyContinue }
-        if ($s3Process -and !$s3Process.HasExited) { Stop-Process -Id $s3Process.Id -Force -ErrorAction SilentlyContinue }
+        if ($s3Process) {
+            if (!$s3Process.HasExited) { $s3Process.Kill() }
+            $s3Process.WaitForExit()
+            $s3Process.Dispose()
+        }
         if ($pgBin -and (Test-Path $pgDataDir)) {
             Start-Process (Join-Path $pgBin 'pg_ctl.exe') -Credential $credentialA -LoadUserProfile -WorkingDirectory "$PSScriptRoot\pgdata" -Wait -WindowStyle Hidden `
                 -ArgumentList "stop -D `"$pgDataDir`" -m immediate" -ErrorAction SilentlyContinue
