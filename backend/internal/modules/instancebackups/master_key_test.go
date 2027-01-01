@@ -24,7 +24,22 @@ func TestCreateMasterKeyExport(t *testing.T) {
 
 	t.Run("accepts the emailed code only with the requesting personal token", func(t *testing.T) {
 		t.Parallel()
-		owner := newTwoFactorInstanceOwner(t)
+
+		logs := &capturedLogs{}
+		handler := slog.NewJSONHandler(
+			logs,
+			&slog.HandlerOptions{ReplaceAttr: func(_ []string, attr slog.Attr) slog.Attr {
+				// Generated IDs and timestamps can contain the same six digits as the code.
+				if attr.Key == "time" || strings.HasSuffix(attr.Key, "_id") || attr.Key == "duration_ms" ||
+					attr.Key == "response_bytes" {
+					return slog.Attr{}
+				}
+				return attr
+			}},
+		)
+
+		owner := newInstanceOwner(t, apptest.WithLogSink(handler))
+		requireTwoFactorSignIn(t, owner.RootAdmin)
 		other := owner.RootAdmin
 		first := apiclient.CreateAPIToken(t, owner.RootAdmin.Client).JSON201
 		second := apiclient.CreateAPIToken(t, owner.RootAdmin.Client).JSON201
@@ -38,6 +53,38 @@ func TestCreateMasterKeyExport(t *testing.T) {
 		requireProblemCode(t, refused.StatusCode(), refused.Body, 400, apiclient.ProblemCodeIdentityProofInvalid)
 
 		require.Equal(t, 201, createMasterKeyExport(t, owner.RootAdmin, &code).StatusCode())
+
+		client := owner.App.ConnectMCP(t, first.Token)
+		export := apptest.MCPArguments{"operationId": "createMasterKeyExport", "body": apptest.MCPArguments{}}
+		admin := owner.OtherAdmin.ConnectMCPWithNewToken(t)
+
+		require.Equal(t, 403, admin.Invoke(t, "api_write", export).Status)
+		require.Equal(t, 400, client.Invoke(t, "api_write", export).Status)
+
+		owner.App.Clock.Advance(time.Minute)
+		code = requireMasterKeyCode(t, owner)
+		export["body"] = apiclient.MasterKeyExportCreate{Code: &code}
+		wrongToken := owner.App.ConnectMCP(t, second.Token)
+
+		require.Equal(t, 400, wrongToken.Invoke(t, "api_write", export).Status)
+
+		token := client.Invoke(t, "api_write", export).GetIssuedToken(t)
+		link := client.Invoke(t, "api_read", apptest.MCPArguments{
+			"operationId": "downloadMasterKey",
+			"query":       apptest.MCPArguments{"token": token},
+		})
+
+		download := downloadMasterKey(t, owner.App, token)
+		key := owner.App.ReadMasterKeyFile(t)
+
+		link.RequireDownload(t, download.HTTPResponse)
+		require.True(t, bytes.Equal(key, download.Body))
+
+		for _, secret := range []string{first.Token, second.Token, token, code, strings.TrimSpace(string(key))} {
+			if strings.Contains(logs.String(), secret) {
+				t.Fatal("export credentials reached the log")
+			}
+		}
 	})
 
 	t.Run("downloads exactly the installed key once without a code when two-factor sign-in is off", func(t *testing.T) {

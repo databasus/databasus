@@ -61,6 +61,10 @@ func New(deps Deps) *Module {
 	}
 }
 
+func (m *Module) RequirePersonalToken(ginContext *gin.Context) {
+	m.access.RequirePersonalToken(ginContext)
+}
+
 func (m *Module) GetAccessMiddleware() gin.HandlerFunc {
 	return m.access.GetAccessMiddleware()
 }

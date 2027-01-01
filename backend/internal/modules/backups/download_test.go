@@ -142,6 +142,25 @@ func TestDownloadLogicalBackup(t *testing.T) {
 
 		requireProblem(t, repeatedResponse.StatusCode(), repeatedResponse.Body, http.StatusUnauthorized,
 			apiclient.ProblemCodeUnauthenticated)
+
+		client := tm.owner.ConnectMCPWithNewToken(t)
+		backup := apptest.MCPArguments{"backupId": database.backup.Id}
+
+		token := client.Invoke(t, "api_write", apptest.MCPArguments{
+			"operationId": "createDownloadToken",
+			"body":        backup,
+		}).GetIssuedToken(t)
+
+		link := client.Invoke(t, "api_read", apptest.MCPArguments{
+			"operationId": "downloadLogicalBackup",
+			"path":        backup,
+			"query":       apptest.MCPArguments{"token": token},
+		})
+
+		download := requestBackupDownload(t, tm, database.backup.Id, token)
+
+		link.RequireDownload(t, download.HTTPResponse)
+		require.True(t, bytes.Equal(response.Body, download.Body))
 	})
 
 	t.Run("serves the file to exactly one of two requests racing with one token", func(t *testing.T) {

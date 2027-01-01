@@ -243,12 +243,30 @@ func TestUpdateWorkspace(t *testing.T) {
 		t.Parallel()
 
 		tm := newTeam(t)
-		workspaceAdmin, _ := tm.addMember(t, apiclient.AssignableWorkspaceRoleWORKSPACEADMIN)
+		workspaceAdmin, membership := tm.addMember(t, apiclient.AssignableWorkspaceRoleWORKSPACEADMIN)
 
 		response := renameWorkspace(t, workspaceAdmin, tm.workspace.Id, "Renamed")
 
 		require.Equal(t, http.StatusOK, response.StatusCode(), string(response.Body))
 		assert.Equal(t, "Renamed", getWorkspace(t, tm.owner, tm.workspace.Id).JSON200.Name)
+
+		client := workspaceAdmin.ConnectMCPWithNewToken(t)
+		edit := apptest.MCPArguments{
+			"operationId": "updateWorkspace",
+			"path":        apptest.MCPArguments{"workspaceId": tm.workspace.Id},
+			"body":        apptest.MCPArguments{"name": "Edited"},
+		}
+
+		require.Equal(t, 200, client.Invoke(t, "api_write", edit).Status)
+		require.Equal(t, "Edited", getWorkspace(t, tm.owner, tm.workspace.Id).JSON200.Name)
+
+		changeRole(t, tm.owner, membership.Id, apiclient.AssignableWorkspaceRoleWORKSPACEVIEWER)
+
+		require.Equal(t, 403, client.Invoke(t, "api_write", edit).Status)
+
+		removeMember(t, tm.owner, membership.Id)
+
+		require.Equal(t, 404, client.Invoke(t, "api_write", edit).Status)
 	})
 
 	roleCases := []struct {

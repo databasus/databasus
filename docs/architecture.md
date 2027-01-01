@@ -137,24 +137,26 @@ Each provider owns its behavior and settings. Common fields live in a parent row
 
 ## HTTP API
 
-We generate server interfaces and client types from two OpenAPI contracts, [one for the browser](../backend/api/openapi.yaml) and [one for verification agents](../backend/api/agent.yaml). The server rejects requests to routes missing from their contract so they cannot bypass access checks.
+We generate REST routes and clients from the [user](../backend/api/openapi.yaml) and [verification agent](../backend/api/agent.yaml) contracts. The server rejects undeclared operations.
 
-Only [fixed public documentation resources](../backend/internal/app/api_docs.go) sit outside the generated API routes so their addresses stay stable across API versions. They reject mixed credentials without signing users in or renewing sessions. Interactive requests go directly to the same instance and follow the usual API access checks.
+Only [documentation](../backend/internal/app/api_docs.go) and `/mcp` sit outside generated routes. Both reject mixed credentials. Documentation requests never renew sessions.
+
+MCP is a second user interface. It inherits all current permissions of the personal token's owner without additional restrictions. It checks the origin and token on every request and calls the same router for authorization, confirmations and audit. Files transfer directly over HTTP to preserve single-use links.
 
 Modules implement operations by tag. The `system` tag belongs to `app` because it describes the running installation. Transport adapters pass the HTTP request context to application code. Gin reuses its own contexts after requests finish, so those stay inside adapters and middleware.
 
 - **User requests** use the browser session cookie or a [personal API token](glossary.md) as Bearer. After the cross-site check, `users` rejects requests carrying both, even on public routes. On protected routes it resolves the active account and current role and enforces instance admin requirements. [Workspace authorization](#authorization-and-audit) stays with `workspaces`. Emailed confirmations bind to the requesting credential's digest. Only browser sessions have a device and renew a cookie.
-- **Agent requests** use a separate route group. The verification module authenticates each request with the agent's token.
+- **Verification agent requests** use a separate route group. The verification module authenticates each request with the agent's token.
 
-Clients use stable error codes for translation. Internal errors stay on the server. The [API guide](../.agents/skills/api-design/SKILL.md) describes the contract conventions.
+The frontend uses error codes for translation. Internal errors stay on the server. The [API guide](../.agents/skills/api-design/SKILL.md) describes the contract conventions.
 
 Long operations normally return a resource the client can follow. A physical backup start returns an empty `202` because it records a request. One dispatcher handles every trigger and can wait for an earlier process to finish before creating the next backup.
 
 ### Compatibility
 
-The frontend ships with the backend, so a change can update both sides of the user API together. Installed agents update independently. Their discovery and download paths, `/api/v1/system/version` and `/api/v1/system/verification-agent`, must remain stable.
+The user API serves only the bundled frontend and AI agents. It can change completely between releases. Agents must use the installed contract.
 
-Keep agent operations compatible with the previous release unless an approved proposal explicitly allows a breaking request change. An older agent may then lose contact until its next update.
+The verification protocol can also change between releases. Agents [update themselves](../backend/internal/agent/upgrade/upgrader.go) to match the server. Only the version check and binary download must remain compatible for self-update.
 
 ## Long-running work
 

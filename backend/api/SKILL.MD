@@ -41,14 +41,14 @@ Set Docker to start when the server boots. Save this as `docker-compose.yml`:
 
 ```yaml
 services:
-  databasus:
-    container_name: databasus
-    image: databasus/databasus:latest
-    ports:
-      - "4005:4005"
-    volumes:
-      - ./databasus-data:/databasus-data
-    restart: unless-stopped
+    databasus:
+        container_name: databasus
+        image: databasus/databasus:latest
+        ports:
+            - "4005:4005"
+        volumes:
+            - ./databasus-data:/databasus-data
+        restart: unless-stopped
 ```
 
 Run `docker compose up -d` in the same directory. Once Databasus is ready, create the first account and immediately issue its API token.
@@ -72,6 +72,16 @@ docker exec databasus databasus --create-api-token --email=alex@example.com
 For PostgreSQL on Desktop, offer only logical backups. The computer must be awake when a backup is due.
 
 ## Connect to Databasus
+
+**Remote MCP:** Reuse the configured connection to the intended instance. You can ask for a personal token in chat or pass it as a tool argument. To connect, use a trusted Streamable HTTP client that can reach `http://<instance>:<port>/mcp`. Set `Authorization: Bearer <personal-token>` in its secret settings, without session cookies. Use HTTPS for remote connections.
+
+The client inherits all the user's current permissions, including admin access. It can create other non-expiring tokens that remain valid after the connection token is revoked. This is expected by design.
+
+Use `search_api` with `query` or `tag`, then `describe_operation` with `operationId` for the exact fields. Skip lookup when you already know the operation. Use `api_read` for GET and `api_write` for POST, PUT or DELETE. Always send `operationId` as a string. Add `path` and `query` objects as needed, and `body` for JSON writes. Use arrays for repeated query parameters. Check `status` and any `body`. An empty 202 means accepted. Check progress before reporting completion.
+
+Resolve `download` links only against the connected instance. Give the user tokenized links without opening them: each works once. The public recovery script link is reusable. For uploads, omit `body` and follow the returned HTTP multipart instructions. Keep files and master keys out of tool arguments.
+
+**Direct HTTP:**
 
 **New account:** show the sign-in URL, email and generated password directly in chat. Recommend changing the password after sign-in.
 
@@ -138,26 +148,26 @@ Call `updateBackupConfig` with `databaseId` and a `BackupConfigInput`. For a new
 
 ```json
 {
-  "isBackupsEnabled": true,
-  "storages": [{ "storageId": "<storage-id>" }],
-  "encryption": "ENCRYPTED",
-  "settings": {
-    "type": "LOGICAL",
-    "schedule": { "type": "DAILY", "timeOfDay": "00:00" },
-    "retention": {
-      "policy": "GFS",
-      "period": "THREE_MONTHS",
-      "count": 100,
-      "gfsHours": 0,
-      "gfsDays": 7,
-      "gfsWeeks": 4,
-      "gfsMonths": 12,
-      "gfsYears": 1
-    },
-    "isRetryIfFailed": true,
-    "maxFailedTriesCount": 3,
-    "notificationTriggers": ["BACKUP_FAILED"]
-  }
+    "isBackupsEnabled": true,
+    "storages": [{ "storageId": "<storage-id>" }],
+    "encryption": "ENCRYPTED",
+    "settings": {
+        "type": "LOGICAL",
+        "schedule": { "type": "DAILY", "timeOfDay": "00:00" },
+        "retention": {
+            "policy": "GFS",
+            "period": "THREE_MONTHS",
+            "count": 100,
+            "gfsHours": 0,
+            "gfsDays": 7,
+            "gfsWeeks": 4,
+            "gfsMonths": 12,
+            "gfsYears": 1
+        },
+        "isRetryIfFailed": true,
+        "maxFailedTriesCount": 3,
+        "notificationTriggers": ["BACKUP_FAILED"]
+    }
 }
 ```
 

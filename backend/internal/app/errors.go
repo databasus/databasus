@@ -7,6 +7,11 @@ import (
 )
 
 var (
+	errMissingSearch           = errors.New("provide a query or tag")
+	errUnknownOperation        = errors.New("unknown user API operation")
+	errWrongTool               = errors.New("operation does not match the selected tool")
+	errInvalidParameters       = errors.New("check the declared path and query parameters with describe_operation")
+	errUnexpectedBody          = errors.New("operation does not accept a JSON body")
 	ErrUnknownConsoleCommand   = errors.New("unknown console command")
 	ErrFatalClientTools        = errors.New("required client tools are broken")
 	ErrDevSeedNotDevelopment   = errors.New("the dev seed runs only in development")

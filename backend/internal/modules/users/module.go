@@ -99,6 +99,7 @@ func RefuseMixedCredentials(ginContext *gin.Context) {
 type Module interface {
 	// The contract guard must run first to set each operation's access mark.
 	GetAccessMiddleware() gin.HandlerFunc
+	RequirePersonalToken(*gin.Context)
 	RegisterRoutes(routes gin.IRouter, hooks *apierror.Hooks)
 	GetJobs() []background.Job
 	// SubscribeToUserSigningUpByInvitation is called by internal/app while it builds the

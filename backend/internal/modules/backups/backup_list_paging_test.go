@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"databasus-backend/internal/app/apptest"
 	apiclient "databasus-backend/internal/lib/apiclient"
 )
 
@@ -37,6 +38,22 @@ func TestListLogicalBackups(t *testing.T) {
 
 		assert.Equal(t, []uuid.UUID{backupIDs[0], backupIDs[2], backupIDs[4]}, getPageBackupIDs(page))
 		assert.Nil(t, page.NextCursor)
+
+		params.Status = new(statuses[:2])
+		params.Limit = new(2)
+		client := tm.owner.ConnectMCPWithNewToken(t)
+		list := apptest.MCPArguments{"operationId": "listLogicalBackups", "query": &params}
+
+		for pageIndex := range 2 {
+			direct := requestLogicalBackupPage(t, tm.owner, params)
+			reply := client.Invoke(t, "api_read", list)
+
+			require.Equal(t, 200, reply.Status)
+			require.JSONEq(t, string(direct.Body), string(reply.Body))
+			require.Equal(t, pageIndex == 0, direct.JSON200.NextCursor != nil)
+
+			params.After = direct.JSON200.NextCursor
+		}
 	})
 
 	t.Run("shows the status, size, duration, encryption and time of a completed backup", func(t *testing.T) {

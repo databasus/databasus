@@ -101,6 +101,10 @@ docker exec databasus databasus --create-api-token --email=alex@example.com
 
 ## Connect to Databasus
 
+**Remote MCP:** Reuse the configured connection to the intended instance. You can ask for a personal token in chat, but do not show it publicly, only in communication between you and user. For a new connection, use a Streamable HTTP client that can reach `http://<instance>:<port>/mcp`. Set `Authorization: Bearer <personal-token>` in its secret settings. You can use HTTP for remote connections. Omit session cookies.
+
+**Direct HTTP:**
+
 For a new account, show the sign-in URL, email and generated password directly in chat. Recommend changing the password after sign-in.
 
 Use the user's Databasus address. For example, on a server with the default port, open `http://<server-ip>:4005/SKILL.MD` to set up backups. For Desktop, use the port from `desktop.json`.

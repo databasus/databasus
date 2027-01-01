@@ -44,6 +44,25 @@ func RefuseMixedCredentials(ginContext *gin.Context) {
 	}
 }
 
+func (a *Access) RequirePersonalToken(ginContext *gin.Context) {
+	tokens, isValid := getRequestTokensOrRejectMixedCredentials(ginContext)
+	if !isValid {
+		return
+	}
+
+	if tokens.bearer == "" {
+		apierror.Write(ginContext, errUnauthenticated)
+		return
+	}
+
+	// Only the selected user API route may attach an actor to its context.
+	request := ginContext.Request
+	if _, isSignedIn := a.signInRequest(ginContext, tokens); isSignedIn {
+		ginContext.Request = request
+		ginContext.Next()
+	}
+}
+
 func (a *Access) GetAccessMiddleware() gin.HandlerFunc {
 	return func(ginContext *gin.Context) {
 		tokens, isValid := getRequestTokensOrRejectMixedCredentials(ginContext)
