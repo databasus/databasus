@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { buffer } from "node:stream/consumers";
@@ -159,11 +159,9 @@ export async function startLocalS3({ rootDir, accessKey }) {
 }
 
 if (import.meta.main) {
-  const [rootDir, accessKey, readyFile] = process.argv.slice(2);
-  if (!rootDir || !accessKey || !readyFile) throw new Error("Missing S3 fixture arguments");
+  const [rootDir, accessKey] = process.argv.slice(2);
+  if (!rootDir || !accessKey) throw new Error("Missing S3 fixture arguments");
 
   const { endpoint } = await startLocalS3({ rootDir, accessKey });
-
-  writeFileSync(readyFile + ".tmp", JSON.stringify({ endpoint }));
-  renameSync(readyFile + ".tmp", readyFile);
+  process.stdout.write(`${endpoint}\n`);
 }
