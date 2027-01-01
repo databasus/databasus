@@ -62,14 +62,16 @@ export const fr: typeof en = {
       title: 'Confirmation',
       actionCountdown: '{{action}} ({{seconds}})',
     },
-  },
-  app: {
-    update: {
+    command: {
       or: 'ou',
       copy: 'Copier {{name}}',
       prompt: 'Copier la demande',
       copied: 'Copié',
       failed: 'Échec de la copie. Sélectionnez le texte et copiez-le manuellement.',
+    },
+  },
+  app: {
+    update: {
       downloading: 'Téléchargement',
       install: 'Mettre à jour',
       unavailable: 'Téléchargement automatique indisponible.',
@@ -96,6 +98,7 @@ export const fr: typeof en = {
       profile: 'Profil',
       databasusSettings: 'Paramètres de Databasus',
       users: 'Utilisateurs',
+      connectAi: 'Connecter une IA',
       docs: 'Documentation',
       documentation: 'Documentation',
       community: 'Communauté',
@@ -414,6 +417,7 @@ export const fr: typeof en = {
     create: {
       title: 'Ajouter une base de données à sauvegarder',
       namePlaceholder: 'Ma base préférée',
+      orSetUpWithAi: 'ou configurez avec l’IA',
       creating: 'Création de la base de données...',
       finishing: 'Finalisation de la configuration de la base de données...',
       createdButNotFinished:
@@ -1328,14 +1332,17 @@ export const fr: typeof en = {
       updated: 'Profil mis à jour',
       signOut: 'Se déconnecter',
       apiTokens: {
+        askYourAgent: 'Demandez à votre agent IA',
+        orCopy: 'ou copiez le jeton',
         createdAt: 'Créé le {{date}}',
         title: 'Jetons API',
         description: 'Avec un jeton, un agent IA peut gérer Databasus directement en votre nom.',
         create: 'Créer un jeton',
         empty: 'Vous n’avez pas encore de jeton.',
         createTitle: 'Créer un jeton API',
+        namePlaceholder: 'Jeton pour Claude',
         created: 'Jeton API créé',
-        save: 'Enregistrez ce jeton maintenant. Il ne sera plus affiché.',
+        save: 'Ce jeton ne s’affiche qu’une seule fois.',
         copy: 'Copier le jeton',
         copied: 'Copié',
         copyFailed: 'Impossible de copier le jeton. Copiez-le manuellement.',

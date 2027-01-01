@@ -41,19 +41,20 @@
     <a href="https://databasus.com/zh/" target="_blank"><strong>🌐 Databasus 官网</strong></a>
   </p>
 
-  <table align="center">
+  <table align="center" width="100%">
     <tr>
       <th align="center">服务器端</th>
       <th align="center">桌面端</th>
     </tr>
     <tr>
-      <td align="center">
-        <a href="#方式一自动安装脚本推荐仅限-linux"><img src="../installers/script.svg" alt="Script" width="80" height="36"/></a>
-        <a href="#方式二简单的-docker-run"><img src="../installers/docker.svg" alt="Docker" width="88" height="36"/></a>
-        <a href="#方式三docker-compose-部署"><img src="../installers/compose.svg" alt="Docker Compose" width="150" height="36"/></a>
-        <a href="#方式四kubernetes-配合-helm"><img src="../installers/helm.svg" alt="Helm" width="76" height="36"/></a>
+      <td align="center" width="57%">
+        <a href="#方式一使用-ai-智能体安装"><img src="../installers/ai.svg" alt="AI" width="56" height="36"/></a>
+        <a href="#方式二自动安装脚本"><img src="../installers/script.svg" alt="Script" width="80" height="36"/></a>
+        <a href="#方式三简单的-docker-run"><img src="../installers/docker.svg" alt="Docker" width="88" height="36"/></a>
+        <a href="#方式四docker-compose-部署"><img src="../installers/compose.svg" alt="Docker Compose" width="150" height="36"/></a>
+        <a href="#方式五kubernetes-配合-helm"><img src="../installers/helm.svg" alt="Helm" width="76" height="36"/></a>
       </td>
-      <td align="center">
+      <td align="center" width="800">
         <a href="https://databasus.com/zh/installation/?os=windows#desktop-download"><img src="../../website/public/images/installation/windows.svg" alt="Windows" title="Windows" width="30" height="30"/></a>
         <a href="https://databasus.com/zh/installation/?os=ubuntu#desktop-download"><img src="../../website/public/images/installation/ubuntu.svg" alt="Ubuntu" title="Ubuntu" width="30" height="30"/></a>
         <a href="https://databasus.com/zh/installation/?os=debian#desktop-download"><img src="../../website/public/images/installation/debian.svg" alt="Debian" title="Debian" width="30" height="30"/></a>
@@ -144,6 +145,9 @@ Databasus 会真正执行一次恢复，确认备份可用，而不只是检查�
 - **设计师打磨的 UI**：干净直观，细节到位
 - **深色与浅色主题**：挑一个顺手的
 - **移动端自适应**：随时随地在任何设备上查看备份
+- **服务器版**：在 VPS 上运行 Databasus，即使电脑关机，备份也会按计划执行
+- **桌面版**：直接在电脑上设置备份计划、管理备份，无需单独配置服务器
+- **原生支持 AI**：AI 智能体可以通过内置的 MCP 服务器或 REST API 启动备份并查看备份状态
 
 ### 💾 **支持的数据库**
 
@@ -164,8 +168,9 @@ Databasus 会真正执行一次恢复，确认备份可用，而不只是检查�
 
 ### 📦 安装 <a href="https://databasus.com/zh/installation/">(文档)</a>
 
-安装 Databasus 有四种方式：
+在服务器上安装 Databasus 有五种方式：
 
+- AI 智能体
 - 自动安装脚本（推荐）
 - 简单的 Docker run
 - Docker Compose 部署
@@ -177,9 +182,15 @@ Databasus 会真正执行一次恢复，确认备份可用，而不只是检查�
 
 ## 📦 安装
 
-安装 Databasus 有四种方式：自动安装脚本（推荐）、简单的 Docker run，或者 Docker Compose 部署。
+### 方式一：使用 AI 智能体安装
 
-### 方式一：自动安装脚本（推荐，仅限 Linux）
+把这段提示词发给 AI 智能体。它会请求通过 SSH 访问你的服务器。
+
+```text
+Read https://databasus.com/SKILL.MD, ask me for SSH access to my server, then install the latest version of Databasus.
+```
+
+### 方式二：自动安装脚本
 
 安装脚本会：
 
@@ -193,7 +204,7 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
 | sudo bash
 ```
 
-### 方式二：简单的 Docker run
+### 方式三：简单的 Docker run
 
 运行 Databasus 最简单的办法：
 
@@ -214,7 +225,7 @@ _同一个镜像也发布在 GitHub 的镜像仓库上，如果 Docker Hub 对�
 - ✅ 把所有数据存到 `./databasus-data` 目录
 - ✅ 系统重启后自动拉起
 
-### 方式三：Docker Compose 部署
+### 方式四：Docker Compose 部署
 
 创建一个 `docker-compose.yml` 文件，内容如下：
 
@@ -242,7 +253,7 @@ services:
 docker compose up -d
 ```
 
-### 方式四：Kubernetes 配合 Helm
+### 方式五：Kubernetes 配合 Helm
 
 在 Kubernetes 上部署时，直接从 OCI 仓库安装。
 

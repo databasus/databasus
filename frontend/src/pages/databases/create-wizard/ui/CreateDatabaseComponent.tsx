@@ -1,6 +1,6 @@
-import { Alert, Button } from '@mantine/core';
+import { Alert, Button, Divider } from '@mantine/core';
 import { CircleAlert } from 'lucide-react';
-import { useEffect, useEffectEvent, useState } from 'react';
+import { type ReactNode, useEffect, useEffectEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { type LogicalBackupConfigInput, backupConfigApi } from '@/entities/backup-configs';
@@ -32,6 +32,7 @@ import { useSessionMutation } from '@/shared/api';
 import { useSessionGuard } from '@/shared/auth';
 import { translateApiError } from '@/shared/i18n';
 import { useFeedback } from '@/shared/lib/feedback';
+import { CopyableCommand } from '@/shared/ui';
 
 interface Props {
   workspaceId: string;
@@ -54,6 +55,8 @@ const getPhysicalBackupType = (
   draft: DatabaseCreateDraft,
 ): PhysicalDatabaseBackupType | undefined =>
   draft.settings.type === DatabaseType.POSTGRES_PHYSICAL ? draft.settings.backupType : undefined;
+
+const withStepSpacing = (content: ReactNode) => <div className="py-5">{content}</div>;
 
 export const CreateDatabaseComponent = ({
   workspaceId,
@@ -221,8 +224,10 @@ export const CreateDatabaseComponent = ({
   );
 
   if (step === 'base-info') {
+    const origin = window.location.origin;
+
     return (
-      <div>
+      <div className="pt-2">
         <EditDatabaseBaseInfoComponent
           name={draft.name}
           type={draft.settings.type}
@@ -236,12 +241,25 @@ export const CreateDatabaseComponent = ({
             );
           }}
         />
+        <Divider
+          mt="md"
+          mb="sm"
+          label={
+            <span className="min-w-0 text-center text-sm text-balance whitespace-normal">
+              {t('databases.create.orSetUpWithAi')}
+            </span>
+          }
+        />
+        <CopyableCommand
+          // eslint-disable-next-line i18next/no-literal-string -- Fixed English prompt for the agent.
+          text={`Please add my database to Databasus at ${origin}.\n\nRead /SKILL.MD first. Ask me for database credentials or access.`}
+        />
       </div>
     );
   }
 
   if (step === 'postgres-backup-type') {
-    return (
+    return withStepSpacing(
       <ChoosePostgresBackupTypeComponent
         type={draft.settings.type}
         continueButtonText={t('common.actions.continue')}
@@ -250,12 +268,12 @@ export const CreateDatabaseComponent = ({
           setDraft(acceptDatabaseType(type));
           setStep('db-settings');
         }}
-      />
+      />,
     );
   }
 
   if (step === 'db-settings') {
-    return (
+    return withStepSpacing(
       <DatabaseConnectionForm
         draft={draft}
         onDraftChange={setDraft}
@@ -281,12 +299,12 @@ export const CreateDatabaseComponent = ({
           resetPhysicalBackupConfigIfTypeChanged();
           setStep('create-limited-user');
         }}
-      />
+      />,
     );
   }
 
   if (step === 'create-limited-user') {
-    return (
+    return withStepSpacing(
       <CreateLimitedUserComponent
         draft={draft}
         onLimitedUserCreated={(limitedUser) => {
@@ -299,12 +317,12 @@ export const CreateDatabaseComponent = ({
         onGoBack={() => setStep('db-settings')}
         onSkipped={() => setStep('backup-config')}
         onLimitedUserNotSuggested={() => setStep('backup-config')}
-      />
+      />,
     );
   }
 
   if (step === 'backup-config') {
-    return (
+    return withStepSpacing(
       <>
         {completionAlert}
 
@@ -344,18 +362,20 @@ export const CreateDatabaseComponent = ({
             }}
           />
         )}
-      </>
+      </>,
     );
   }
 
   if (step === 'notifiers') {
     if (isCompleting) {
-      return (
-        <div>{t(createdDatabase ? 'databases.create.finishing' : 'databases.create.creating')}</div>
+      return withStepSpacing(
+        <div>
+          {t(createdDatabase ? 'databases.create.finishing' : 'databases.create.creating')}
+        </div>,
       );
     }
 
-    return (
+    return withStepSpacing(
       <>
         {completionAlert}
 
@@ -378,7 +398,7 @@ export const CreateDatabaseComponent = ({
             void completeWizard(completedDraft);
           }}
         />
-      </>
+      </>,
     );
   }
 };

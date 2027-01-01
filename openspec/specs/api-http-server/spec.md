@@ -458,7 +458,7 @@ The instance SHALL serve the same skill without authentication or session renewa
 
 ### Requirement: The installation recap covers new and existing accounts
 
-The instance skill SHALL tell the agent to create the first account and immediately issue a personal token. It SHALL direct the agent to save the token in the user's credential manager for future requests on the same instance and account, report where it was saved and suggest revocation only when no longer needed. It SHALL remind the user to change the generated password after sign-in.
+The instance skill SHALL tell the agent to create the first account and immediately issue a personal token. It SHALL remind the user to change the generated password after sign-in.
 
 #### Scenario: An agent deploys a new VPS from the recap
 
@@ -470,7 +470,15 @@ The instance skill SHALL tell the agent to create the first account and immediat
 #### Scenario: Access for an existing account
 
 - **WHEN** the user returns to an existing account
-- **THEN** the agent reuses the user's saved token or replaces a lost token for their signed-in account using only the token command
+- **THEN** the guide directs the agent to reuse a configured MCP connection or look up a personal token for the exact Databasus origin before making authenticated requests
+- **AND** if the token is missing or rejected with `401`, the agent gives the user a clickable link to that origin's `/profile?get-token` and asks them to paste the token into chat
+
+#### Scenario: The user supplies a personal token in chat
+
+- **WHEN** the user supplies a token for the requested origin
+- **THEN** the guide directs the agent to save one `<origin> - <token>` line per origin in `~/.databasus/tokens` on Linux and macOS or `%USERPROFILE%\.databasus\tokens` on Windows, preserving other origins
+- **AND** the agent restricts access to the current user and confirms the location in chat without repeating the token
+- **AND** if private storage is unavailable, the agent explains that the connection lasts only for this session
 
 ### Requirement: A short path to the first backup
 

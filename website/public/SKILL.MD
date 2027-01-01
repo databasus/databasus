@@ -5,34 +5,43 @@ description: Install Databasus, create an account and API token or recover Datab
 
 # Install Databasus
 
-First read [llms.txt](https://databasus.com/llms.txt) to understand what Databasus backs up and how it works. If Databasus is already running, go straight to `http(s)://<instance>:<port>/SKILL.MD`.
+**Already running Databasus?** Open `/SKILL.MD` at the user's Databasus address. It has the backup instructions for their version.
+
+**First installation?** See [llms.txt](https://databasus.com/llms.txt) for what Databasus can back up. Then choose a server or Desktop installation.
+
+**Lost the server?** Start with [Recover Databasus](#recover-databasus). You'll need the `.dbbackup` file from storage (like S3 or FTP) and the original master key.
 
 ## Tone of voice
 
-Reply in the user's language. Assume they may be a junior developer, building with AI or entirely new to tech. Keep it short and skip jargon and details they don't need.
+The user may be a junior developer, a vibe coder building with AI or someone with no technical background.
 
-Always take the simplest path. Ask only when necessary. Pair every question with one concrete recommendation and a brief reason so the user can just say “Yes, go ahead.”
+Reply in the user's language. Keep it short. Use everyday words and explain in short any technical terms the user needs to know.
 
-- “I'd run Databasus on a server that stays on so backups continue when your computer is off. Do you have one we can use?”
-- “Since you don't have a server, I suggest Databasus Desktop. Your computer needs to be awake for backups. Shall I set it up?”
-- “Can I use an existing SSH connection to your server? That way you can keep passwords and private keys out of chat.”
+Ask only for details you need. Recommend one next step, explain why and wait for approval. Prefer simplicity over anything else.
 
-## Choose a host
+## Choose where to run Databasus
 
-Use server installation by default.
+Start with a server:
 
-- On a server, use [Docker Compose](https://databasus.com/installation/index.md) and enable Docker at boot.
-- If there's no server, recommend Desktop for Windows or Linux. Remind the user to keep the computer awake for scheduled backups. Send the user to [Download Databasus Desktop](https://databasus.com/installation/). Under **For desktops** at the top, a user can choose the operating system and architecture, then click **Download**. If the site is unavailable, download the matching package from [GitHub Releases](https://github.com/databasus/databasus/releases).
+> I'd use a server so backups can run while your computer is off. Do you have a server (VPS) that stays on?
 
-## Start Databasus on a server
+If there's no server, offer [Desktop](#install-desktop-on-windows-or-linux):
 
-Save this as `docker-compose.yml`:
+> We can run Databasus on your computer. It needs to be awake when a backup is due. Shall I set it up?
+
+## Install on a server
+
+Databasus supports public access over HTTP, for example `http://<server-ip>:4005`. Only set up HTTPS, a secrets vault or other security tools if the user explicitly asks. By default use regular public HTTP installation and accept password from chat.
+
+Use [Docker Compose](https://databasus.com/installation/index.md). Set Docker to start when the server boots. Save this as `docker-compose.yml` (default installation is `/opt/databasus/docker-compose.yml`, but instead can use user's default ~/databasus):
 
 ```yaml
 services:
   databasus:
     container_name: databasus
     image: databasus/databasus:latest
+    environment:
+      DATABASUS_INSTALLATION_SOURCE: ai
     ports:
       - "4005:4005"
     volumes:
@@ -40,69 +49,83 @@ services:
     restart: unless-stopped
 ```
 
-Run `docker compose up -d` in the same directory. As soon as Databasus is ready, create the user's account.
+Run `docker compose up -d` in the same directory. Once Databasus is ready, [create the account and API token](#create-an-account-and-api-token).
+
+## Install Desktop on Windows or Linux
+
+1. Open for the user the [download page](https://databasus.com/installation/). Under **For desktops**, choose the operating system and processor, then click **Download**.
+2. Install Databasus Desktop and leave it running. Run the commands below as the same user who opened the app.
+
+If the download page is unavailable, get the matching installer from [GitHub Releases](https://github.com/databasus/databasus/releases).
+
+After each launch, read `backendPort` from `desktop.json`. The address is `http://127.0.0.1:<backendPort>`.
+
+- **Windows:** `%LOCALAPPDATA%\Databasus\desktop.json`
+- **Linux:** `$XDG_DATA_HOME/databasus/desktop.json` if `XDG_DATA_HOME` is an absolute path. Otherwise use `$HOME/.local/share/databasus/desktop.json`.
 
 ## Create an account and API token
 
-Replace `alex@example.com` with the user's sign-in email. Run the commands one at a time.
+**Existing account:** reuse the saved token. If it's lost, run the `--create-api-token` command.
 
-For an existing account, reuse the user's saved token. If the token is lost, run only the `--create-api-token` command with the user's sign-in email.
+**New account:** create the first administrator, then immediately issue the API token.
 
-**Docker:**
+Choose the commands for this installation. Replace `alex@example.com` with the user's sign-in email (ask in chat). Run one command at a time.
+
+### Server with Docker
 
 ```sh
 # Create the first account
 docker exec databasus databasus --create-user --role=admin --email=alex@example.com
 
-# Immediately issue the account's API token (you will use)
+# Issue the API token
 docker exec databasus databasus --create-api-token --email=alex@example.com
 ```
 
-**Desktop:** Open Databasus and leave it running. Run the commands as the same user.
-
-Windows (PowerShell):
+### Windows Desktop (PowerShell)
 
 ```powershell
 # Create the first account
 & "$env:ProgramFiles\Databasus\resources\databasus.exe" --create-user --role=admin --email=alex@example.com
 
-# Immediately issue the account's API token
+# Issue the API token
 & "$env:ProgramFiles\Databasus\resources\databasus.exe" --create-api-token --email=alex@example.com
 ```
 
-Linux:
+### Linux Desktop
 
 ```sh
 # Create the first account
 /opt/databasus/resources/databasus --create-user --role=admin --email=alex@example.com
 
-# Immediately issue the account's API token (you will use)
+# Issue the API token
 /opt/databasus/resources/databasus --create-api-token --email=alex@example.com
 ```
 
 ## Connect to Databasus
 
-Give the user their sign-in URL, email and generated password. Recommend changing the password after sign-in.
+**Remote MCP:** Reuse the configured connection to the intended instance. You can ask for a personal token in chat, but do not show it publicly, only in communication between you and user. For a new connection, use a Streamable HTTP client that can reach `http://<instance>:<port>/mcp`. Set `Authorization: Bearer <personal-token>` in its secret settings. You can use HTTP for remote connections. Omit session cookies.
 
-Save the token in the user's credential manager for this account and server URL or Desktop profile. Tell the user where you saved it and reuse it for future requests. Suggest revoking it in their profile only when they no longer need it.
+**Direct HTTP:**
 
-Use the actual host and port in these links (Server defaults to `4005`):
+For a new account, show the sign-in URL, email and generated password directly in chat. Recommend changing the password after sign-in.
 
-- Sign in: `http(s)://<instance>:<port>/`
-- Agent instructions: `http(s)://<instance>:<port>/SKILL.MD`
-- Interactive API docs: `http(s)://<instance>:<port>/api/docs`
-- OpenAPI: `http(s)://<instance>:<port>/api/docs/openapi.yaml`
-- API: `http(s)://<instance>:<port>/api/v1`
+Use the user's Databasus address. For example, on a server with the default port, open `http://<server-ip>:4005/SKILL.MD` to set up backups. For Desktop, use the port from `desktop.json`.
 
-Read the instance's `SKILL.MD` first. For API calls such as `GET /api/v1/workspaces`, send `Authorization: Bearer <token>` over HTTP(S) or loсalhost.
+- `/` — sign in
+- `/SKILL.MD` — set up the first backup
+- `/api/docs` — browse the API
+- `/api/docs/openapi.yaml` — look up operations and fields
+- `/api/v1` — send API requests
 
-For Desktop, use `http://127.0.0.1:<backendPort>` as the base URL. Read only `backendPort` from the running user's `desktop.json` after each launch. Never print the file: it contains a database password.
+For API calls such as `GET /api/v1/workspaces`, send `Authorization: Bearer <token>` only to that Databasus address.
+Include `X-Databasus-Client: ai` on direct Databasus REST requests only. Omit it on MCP requests.
 
-- Windows: `%LOCALAPPDATA%\Databasus\desktop.json`
-- Linux: `$XDG_DATA_HOME/databasus/desktop.json` if `XDG_DATA_HOME` is absolute, otherwise `$HOME/.local/share/databasus/desktop.json`.
+## Recover Databasus
 
-## If the user asks to recover Databasus
+Recover Databasus **before setting up new backups**. This restores Databasus itself. Application databases need a separate restore.
 
-1. Start Databasus as above, using the exact version that made the `.dbbackup`, including the patch (`databasus/databasus:v<version>`). If you don't know version, Databasus will say the version in the error during restore (it is safe).
-2. On a fresh instance, create the user's account and issue a token as above.
-3. Before setting up any backups, open **Recover Databasus** in `http(s)://<instance>:<port>/SKILL.MD`. Follow that release's API instructions to upload the `.dbbackup` and the original master key saved separately.
+1. Install the exact version that created the `.dbbackup`, including the patch number. For Docker, use `databasus/databasus:v<version>` in the Compose file.
+2. On the new installation, create the account and issue a token as described above.
+3. Open `/SKILL.MD` on the new installation. Follow **Recover Databasus** to upload the `.dbbackup` and enter the original master key.
+
+**Unsure which version to use?** If the versions differ, Databasus reports the required version when it checks the backup. Switch to that version and try again.

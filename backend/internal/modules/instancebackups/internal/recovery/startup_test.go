@@ -64,6 +64,7 @@ func TestStartupRecovery(t *testing.T) {
 		t.Parallel()
 		source := newSourceArchive(t)
 		initializedTarget := newInitializedTarget(t)
+		initializedTarget.execute(t, `INSERT INTO telemetry DEFAULT VALUES`)
 		generatedKey := initializedTarget.readKey(t)
 
 		err := initializedTarget.newStartup(t, source).OpenForServer(t.Context())

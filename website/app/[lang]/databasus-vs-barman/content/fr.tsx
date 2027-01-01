@@ -223,6 +223,13 @@ export default function DatabasusVsBarmanPage() {
                       ❌ Non (accès au système de fichiers requis)
                     </td>
                   </tr>
+                  <tr>
+                    <td>Prise en charge native des agents IA</td>
+                    <td data-label="Databasus">
+                      ✅ Serveur MCP intégré et API REST via curl
+                    </td>
+                    <td data-label="Barman">❌ Pas de serveur MCP intégré</td>
+                  </tr>
                 </tbody>
               </table>
 

@@ -18,6 +18,7 @@ The application SHALL provide the following addresses. Once navigation has resol
 | Workspace notifiers | `/workspaces/:workspaceId/notifiers` |
 | Workspace settings | `/workspaces/:workspaceId/settings` |
 | Profile | `/profile` |
+| Create a personal API token for an AI agent | `/profile?get-token` |
 | Instance users | `/users` |
 | Instance settings | `/databasus-settings` |
 
@@ -26,6 +27,18 @@ Database tabs SHALL be `backups`, `config`, `verifications` and `monitoring`, su
 The databases address without a database selection SHALL show the list on mobile. On desktop it SHALL select the available remembered database or the first available database, replacing the address with that database's Backups address. With no databases, it SHALL keep the workspace databases address and show the existing empty-list experience. Explicit database addresses SHALL open details directly on every viewport.
 
 With no accessible workspaces, `/` SHALL show the existing empty-workspace experience, including creation only when permitted. Profile and permitted instance screens SHALL remain reachable.
+
+#### Scenario: Connect AI from the application
+
+- **WHEN** a signed-in user selects “Connect AI” before the documentation link in the desktop header or mobile menu
+- **THEN** the application opens `/profile?get-token` in the same tab and closes the mobile menu if open
+
+#### Scenario: An agent links to the token dialog
+
+- **WHEN** a user opens `/profile?get-token`, signing in if needed
+- **THEN** the profile opens the existing creation dialog with the editable name `AI agent` and waits for submission before issuing a token
+- **AND** closing the dialog replaces the address with `/profile`
+- **AND** opening the dialog from the profile's create button still starts with an empty name
 
 #### Scenario: Reload restores the selected tab
 

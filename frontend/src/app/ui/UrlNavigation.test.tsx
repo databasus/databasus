@@ -14,6 +14,7 @@ import {
 import { userApi } from '@/entities/users';
 import { type Workspace, workspaceApi } from '@/entities/workspaces';
 import { activateSession, getSessionSnapshot, invalidateSession } from '@/shared/auth';
+import { DICTIONARIES } from '@/shared/i18n';
 import { finishApiResponse } from '@/shared/lib/test/finishApiResponse';
 import { buildProblem, mockApi, setUpMockApi } from '@/shared/lib/test/mockApi';
 import { createPendingApiResponse } from '@/shared/lib/test/pendingApiResponse';
@@ -101,6 +102,90 @@ const prepareNavigation = (databases: Database[] = [database]) => {
 };
 
 describe('Application URL navigation', () => {
+  it.each([
+    { layout: 'desktop', width: 1280 },
+    { layout: 'mobile', width: 320 },
+  ])(
+    'opens the agent token form when the user selects Connect AI on $layout',
+    async ({ width }) => {
+      vi.stubGlobal('innerWidth', width);
+      prepareNavigation([]);
+      window.history.replaceState(null, '', `/workspaces/${workspace.id}/databases`);
+      renderApp();
+
+      if (width === 320) {
+        fireEvent.click(
+          await screen.findByRole('button', { name: DICTIONARIES.en.app.navigation.menu }),
+        );
+      }
+
+      const connectAi = await screen.findByRole('link', { name: 'Connect AI' });
+      expect(connectAi.getAttribute('href')).toBe('/profile?get-token');
+
+      fireEvent.click(connectAi);
+
+      const dialog = within(await screen.findByRole('dialog', { name: 'Create API token' }));
+      expect(dialog.getByRole('textbox')).toHaveProperty('value', 'AI agent');
+      expect(screen.getAllByRole('dialog')).toHaveLength(1);
+      expect(window.location.pathname + window.location.search).toBe('/profile?get-token');
+    },
+  );
+
+  it('opens the agent token form and waits for submission before issuing a token when the user signs in through the agent link', async () => {
+    prepareNavigation();
+    invalidateSession();
+    server.use(
+      mockApi.post('/sessions', 200, { outcome: 'COMPLETED', userId: 'owner-id' }),
+      mockApi.post('/api-tokens', 201, {
+        id: 'token-id',
+        name: 'AI agent',
+        token: 'one-time-value',
+        createdAt: workspace.createdAt,
+      }),
+    );
+
+    const getTokenCreationRequests = () =>
+      server
+        .getRequests()
+        .filter((request) => request.method === 'POST' && request.url.endsWith('/api-tokens'));
+
+    window.history.replaceState(null, '', '/profile?get-token');
+    renderApp({ isStrictMode: true });
+
+    fireEvent.change(await screen.findByPlaceholderText('your@email.com'), {
+      target: { value: 'owner@example.com' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('********'), {
+      target: { value: 'password-value' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'Create API token' }));
+    expect(dialog.getByText(DICTIONARIES.en.users.profile.apiTokens.description)).toBeTruthy();
+    expect(dialog.getByRole('textbox')).toHaveProperty('value', 'AI agent');
+    expect(getTokenCreationRequests()).toHaveLength(0);
+
+    fireEvent.click(dialog.getByRole('button', { name: 'Create token' }));
+
+    await screen.findByDisplayValue('one-time-value');
+    expect(getTokenCreationRequests()).toHaveLength(1);
+    expect(await getTokenCreationRequests()[0].json()).toEqual({ name: 'AI agent' });
+
+    fireEvent.click(dialog.getByRole('button', { name: 'Close' }));
+
+    await waitFor(() => expect(window.location.search).toBe(''));
+    expect(window.location.pathname).toBe('/profile');
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create token' }));
+
+    const manualDialog = within(await screen.findByRole('dialog'));
+    expect(manualDialog.getByRole('textbox')).toHaveProperty('value', '');
+    expect(
+      manualDialog.queryByText(DICTIONARIES.en.users.profile.apiTokens.description),
+    ).toBeNull();
+  });
+
   it.each([
     { isEmptyWorkspace: true, shouldReturnToSource: false },
     { isEmptyWorkspace: false, shouldReturnToSource: false },
@@ -1234,6 +1319,7 @@ describe('Application URL navigation', () => {
     '/auth/callback',
     '/storages/google-oauth',
     '/profile?token=secret',
+    '/profile?get-token&token=secret',
     '/%2f%2foutside.example',
     '/workspaces/%252foutside/databases',
   ])('rejects an unsafe OAuth return destination %s', async (returnPath) => {

@@ -71,6 +71,7 @@ func TestRunConsoleCommand(t *testing.T) {
 	})
 
 	t.Run("issues a personal token only when the account is active", func(t *testing.T) {
+		t.Setenv("IS_DISABLE_ANONYMOUS_TELEMETRY", "false")
 		testApp := newTestApp(t)
 		serverURL := newConsoleTestServer(t, testApp)
 		admin := signInConsoleSession(t, serverURL, createConsoleAdministrator(t, testApp))
@@ -93,6 +94,11 @@ func TestRunConsoleCommand(t *testing.T) {
 
 		token, err := testApp.RunConsoleCommand(t.Context(), command)
 		require.NoError(t, err)
+
+		var hasIssuedToken bool
+		query := testApp.db.WithContext(t.Context()).Raw("SELECT was_api_token_issued FROM telemetry")
+		require.NoError(t, query.Scan(&hasIssuedToken).Error)
+		assert.True(t, hasIssuedToken)
 
 		bearer := apiclient.New(t, serverURL, apiclient.WithBearer(token))
 		profile, err := bearer.GetUserWithResponse(t.Context(), member.userID)

@@ -1,5 +1,5 @@
-// Package api holds the HTTP contracts that the servers, the test clients and the frontend types
-// are generated from.
+// Package api embeds the HTTP contracts used to generate servers, test clients and frontend types.
+// The public /SKILL.MD route and MCP discovery share the same embedded agent instructions.
 package api
 
 import _ "embed"

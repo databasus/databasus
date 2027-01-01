@@ -62,14 +62,16 @@ export const pt: typeof en = {
       title: 'Confirmação',
       actionCountdown: '{{action}} ({{seconds}})',
     },
-  },
-  app: {
-    update: {
+    command: {
       or: 'ou',
       copy: 'Copiar {{name}}',
       prompt: 'Copiar solicitação',
       copied: 'Copiado',
       failed: 'Não foi possível copiar. Selecione o texto e copie manualmente.',
+    },
+  },
+  app: {
+    update: {
       downloading: 'Baixando',
       install: 'Atualizar agora',
       unavailable: 'O download automático está indisponível.',
@@ -96,6 +98,7 @@ export const pt: typeof en = {
       profile: 'Perfil',
       databasusSettings: 'Configurações do Databasus',
       users: 'Usuários',
+      connectAi: 'Conectar IA',
       docs: 'Documentação',
       documentation: 'Documentação',
       community: 'Comunidade',
@@ -410,6 +413,7 @@ export const pt: typeof en = {
     create: {
       title: 'Adicionar banco de dados para backup',
       namePlaceholder: 'Meu banco favorito',
+      orSetUpWithAi: 'ou configure com IA',
       creating: 'Criando o banco de dados...',
       finishing: 'Concluindo a configuração do banco de dados...',
       createdButNotFinished:
@@ -1313,6 +1317,8 @@ export const pt: typeof en = {
       updated: 'Perfil atualizado',
       signOut: 'Sair',
       apiTokens: {
+        askYourAgent: 'Peça ao seu agente de IA',
+        orCopy: 'ou copie o token',
         createdAt: 'Criado em {{date}}',
         title: 'Tokens de API',
         description:
@@ -1320,8 +1326,9 @@ export const pt: typeof en = {
         create: 'Criar token',
         empty: 'Você ainda não tem tokens.',
         createTitle: 'Criar token de API',
+        namePlaceholder: 'Token para o Claude',
         created: 'Token de API criado',
-        save: 'Salve o token agora. Ele não será exibido novamente.',
+        save: 'Este token só é exibido uma vez.',
         copy: 'Copiar token',
         copied: 'Copiado',
         copyFailed: 'Não foi possível copiar o token. Copie-o manualmente.',

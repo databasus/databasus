@@ -102,6 +102,16 @@ A successful database copy or transfer SHALL update the list and selection, as t
 - **WHEN** a copy finishes after the user selects another database
 - **THEN** the list accepts the copy while the selected database and address remain unchanged
 
+### Requirement: Start database setup with an AI agent
+
+The first step of the database creation wizard SHALL offer a copyable English prompt below the manual setup controls. It SHALL include the browser's current origin once and refer to the instance instructions by the path `/SKILL.MD`.
+
+#### Scenario: The user copies the prompt
+
+- **WHEN** the user copies the prompt in any interface language
+- **THEN** the clipboard contains the displayed instructions to read the instance skill and ask the user for database credentials or access
+- **AND** the wizard stays on the first step
+
 ### Requirement: The database creation wizard keeps the input of every step
 
 Until the database exists, going back from a later wizard step SHALL show each earlier step with the values the user entered there. This holds for the name and engine, the connection settings, the backup configuration of a logical or a physical database and the notifier selection. Going back from the connection step and returning to it without changing the type SHALL keep the connection input, including input that has not passed a test. The database type SHALL be compared when the user continues from the engine step or the PostgreSQL backup type step, so choosing another engine and returning to the original one before continuing, or clicking the already highlighted PostgreSQL engine for a physical database, SHALL keep the input. A different type at that moment SHALL discard the connection settings and backup configuration entered for the previous type, because they do not apply to the new one. Completing the wizard SHALL create the database with the latest values of every step entered before the creation, and a pending completion SHALL not be submitted twice.

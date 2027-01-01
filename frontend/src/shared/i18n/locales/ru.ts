@@ -62,14 +62,16 @@ export const ru: typeof en = {
       title: 'Подтверждение',
       actionCountdown: '{{action}} ({{seconds}})',
     },
-  },
-  app: {
-    update: {
+    command: {
       or: 'или',
       copy: 'Скопировать {{name}}',
       prompt: 'Скопировать запрос',
       copied: 'Скопировано',
       failed: 'Не удалось скопировать. Выделите текст и скопируйте вручную.',
+    },
+  },
+  app: {
+    update: {
       downloading: 'Загрузка',
       install: 'Обновить сейчас',
       unavailable: 'Автоматическая загрузка недоступна.',
@@ -96,6 +98,7 @@ export const ru: typeof en = {
       profile: 'Профиль',
       databasusSettings: 'Настройки Databasus',
       users: 'Пользователи',
+      connectAi: 'Подключить ИИ',
       docs: 'Документация',
       documentation: 'Документация',
       community: 'Сообщество',
@@ -407,6 +410,7 @@ export const ru: typeof en = {
     create: {
       title: 'Добавить базу данных для бекапа',
       namePlaceholder: 'Моя любимая БД',
+      orSetUpWithAi: 'или настройте с помощью ИИ',
       creating: 'Создаем базу данных...',
       finishing: 'Завершаем настройку базы данных...',
       createdButNotFinished: 'База данных создана, но настройка не завершена. Причина: {{reason}}',
@@ -1294,14 +1298,17 @@ export const ru: typeof en = {
       updated: 'Профиль обновлен',
       signOut: 'Выйти',
       apiTokens: {
+        askYourAgent: 'Попросите своего ИИ-агента',
+        orCopy: 'или скопируйте',
         createdAt: 'Создан: {{date}}',
         title: 'API-токены',
         description: 'С токеном ИИ-агент может управлять Databasus напрямую от вашего имени.',
         create: 'Создать токен',
         empty: 'У вас пока нет токенов.',
         createTitle: 'Создание API-токена',
+        namePlaceholder: 'Токен для Claude',
         created: 'API-токен создан',
-        save: 'Сохраните токен в надёжном месте. Он показывается только один раз.',
+        save: 'Токен показывается только один раз.',
         copy: 'Скопировать токен',
         copied: 'Скопировано',
         copyFailed: 'Не удалось скопировать токен. Скопируйте его вручную.',

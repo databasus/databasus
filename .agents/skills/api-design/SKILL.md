@@ -7,12 +7,11 @@ description: Design HTTP operations of Databasus in backend/api/openapi.yaml and
 
 ## Who calls the API
 
-- `openapi.yaml` serves the SPA and users' own scripts. The SPA has no private endpoints and uses the same operations a script would.
-- `agent.yaml` serves the verification agent. The SPA does not use it, and `openapi.yaml` holds no agent operations.
+See [API clients and compatibility](../../../docs/architecture.md#compatibility). Use `openapi.yaml` for the user API and `agent.yaml` for the verification protocol.
 
 ## Contract first
 
-Only the [fixed documentation resources](../../../docs/architecture.md#http-api) may bypass generated routing. Keep the shared credential conflict check on those routes.
+Use generated routing for every REST operation. Follow the [HTTP API boundary](../../../docs/architecture.md#http-api) for documentation and MCP. Keep the shared credential conflict check on both.
 
 1. Edit the contract.
 2. Run `mise run generate-api`.
@@ -77,8 +76,6 @@ A file the browser downloads is returned with `Content-Disposition` and with `ap
 Design and review the user API for the current release only. Update the frontend and any affected Databasus MCP tools and skills in the same release. Do not add or require aliases, fallback parsing or parallel API versions to keep old scripts working.
 
 For each new or changed user operation, check its `summary`, `description` and error descriptions. Update affected instructions and examples in [the installation skill](../../../website/public/SKILL.MD) and [the instance skill](../../../backend/api/SKILL.MD).
-
-Follow the separate [verification agent compatibility rules](../../../docs/architecture.md#compatibility), including the fixed discovery and download operations.
 
 ## Backend side
 

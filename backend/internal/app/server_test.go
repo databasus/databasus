@@ -265,6 +265,8 @@ func TestRouter(t *testing.T) {
 
 			assert.Equal(t, "text/markdown; charset=utf-8", skill.Header().Get("Content-Type"))
 			assert.Equal(t, contract.Skill, skill.Body.Bytes())
+			assert.Contains(t, skill.Body.String(), "DATABASUS_INSTALLATION_SOURCE: ai")
+			assert.Contains(t, skill.Body.String(), "X-Databasus-Client: ai")
 
 			for _, scenario := range []struct {
 				path                string

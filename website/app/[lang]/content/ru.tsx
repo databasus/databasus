@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import FeatureCard from "@/app/components/FeatureCard";
 import LandingFooterComponent from "@/app/components/LandingFooterComponent";
 import LandingHeaderComponent from "@/app/components/LandingHeaderComponent";
 import { OG_LOCALES, getLanguageAlternates, getLocalizedUrl, getLocalizedHref } from "@/app/i18n";
@@ -125,6 +126,9 @@ export default function Index() {
               "Политики хранения: по сроку, по количеству, GFS и по объему",
               "Point-in-Time Recovery (PITR) с архивированием WAL",
               "Проверка восстановления: автоматическое тестовое восстановление в реальных Docker-контейнерах с базой данных",
+              "SSH-туннели для баз данных в закрытых сетях",
+              "REST API и встроенный MCP-сервер для ИИ-агентов",
+              "Нативные приложения для компьютеров на Windows, Linux и macOS",
             ],
             screenshot: "https://databasus.com/images/index/dashboard.png",
             softwareVersion: "latest",
@@ -138,6 +142,7 @@ export default function Index() {
             "@context": "https://schema.org",
             "@type": "Organization",
             name: "Databasus",
+            legalName: "Databasus Inc.",
             url: "https://databasus.com/",
             alternateName: ["databasus", "Databasus"],
             logo: "https://databasus.com/logo.svg",
@@ -179,7 +184,7 @@ export default function Index() {
                 name: "Как установить Databasus быстрее всего?",
                 acceptedAnswer: {
                   "@type": "Answer",
-                  text: "Самый короткий путь — установочный скрипт в одну строку через cURL. Он скачивает актуальный Docker-образ, поднимает один контейнер с PostgreSQL, создает docker-compose.yml и запускает сервис с автоперезапуском после перезагрузки. На типичном VPS все занимает меньше 2-х минут.",
+                  text: "Просто отправьте ИИ-агенту готовый промпт для установки. Поддержка ИИ-агентов встроена в Databasus. Агент попросит доступ к вашему серверу по SSH, установит и запустит Databasus. Для Linux мы также рекомендуем скрипт автоматической установки. Его можно запустить одной командой curl. Другие варианты для сервера — Docker, Docker Compose и официальный Helm-чарт для Kubernetes. Чтобы запустить Databasus на своем компьютере, скачайте установщик Databasus Desktop для вашей операционной системы.",
                 },
               },
               {
@@ -251,7 +256,7 @@ export default function Index() {
                 name: "Насколько распространен Databasus?",
                 acceptedAnswer: {
                   "@type": "Answer",
-                  text: "У Databasus более 2,6 миллиона скачиваний Docker и 9,2 тысячи звезд на GitHub. Для сравнения: у pgBackRest около 4,5 тысячи звезд, у WAL-G — около 4,3 тысячи, у Barman — около 3,3 тысячи, что делает Databasus самым популярным инструментом резервного копирования баз данных на GitHub. Databasus входит в список инструментов резервного копирования в официальной вики PostgreSQL и в каталог CNCF Landscape.",
+                  text: "У Databasus более 3,5 миллиона скачиваний с Docker Hub и 10 тысяч звезд на GitHub. Для сравнения: у pgBackRest около 4,5 тысячи звезд, у WAL-G — около 4,3 тысячи, у Barman — около 3,3 тысячи, что делает Databasus самым популярным инструментом резервного копирования баз данных на GitHub. Databasus входит в список инструментов резервного копирования в официальной вики PostgreSQL и в каталог CNCF Landscape.",
                 },
               },
               {
@@ -791,6 +796,37 @@ export default function Index() {
                   </p>
                 </div>
               </div>
+
+              <FeatureCard feature="ssh" title="SSH-туннель">
+                Для базы в закрытом контуре можно включить встроенный
+                SSH-туннель до сервера базы данных или бастиона. Открывать
+                доступ к базе из интернета не нужно.
+              </FeatureCard>
+
+              <FeatureCard feature="mcp" title="API и MCP для ИИ-агентов">
+                Дайте ИИ-агенту файл{" "}
+                <a
+                  href="/SKILL.MD"
+                  className="text-blue-500 hover:text-blue-600 font-medium"
+                >
+                  SKILL.MD
+                </a>{" "}
+                для установки Databasus. Чтобы запускать бекапы и проверять их
+                статус, агент может обращаться к REST API через curl или
+                использовать встроенный MCP-сервер.
+              </FeatureCard>
+
+              <FeatureCard feature="desktop" title="Десктопные приложения">
+                Установите Databasus Desktop на Windows, Linux или macOS и
+                настройте бекапы по расписанию прямо на своем компьютере.
+                Отдельный сервер не нужен.{" "}
+                <a
+                  href="#desktop-download"
+                  className="text-blue-500 hover:text-blue-600 font-medium"
+                >
+                  Скачать для компьютера →
+                </a>
+              </FeatureCard>
             </div>
           </div>
         </section>
@@ -1320,7 +1356,42 @@ export default function Index() {
               <FaqItem
                 number="2"
                 question="Как установить Databasus быстрее всего?"
-                answer="Databasus поддерживает несколько способов установки: автоматический скрипт, Docker, Docker Compose и Kubernetes с Helm. Самый короткий путь — установочный скрипт в одну строку через cURL: он скачивает актуальный Docker-образ, создает docker-compose.yml и запускает сервис с автоперезапуском после перезагрузки. Для Kubernetes есть официальный Helm-чарт для продакшен-развертываний. На типичном VPS все занимает меньше 2-х минут."
+                answer={
+                  <>
+                    Просто отправьте ИИ-агенту{" "}
+                    <a
+                      href={`${getLocalizedHref("ru", "installation")}#option-5-ai`}
+                      className="text-blue-500 hover:text-blue-600"
+                    >
+                      готовый промпт для установки
+                    </a>
+                    . Поддержка ИИ-агентов встроена в Databasus. Агент попросит
+                    доступ к вашему серверу по SSH, установит и запустит
+                    Databasus.
+                    <br />
+                    <br />
+                    Для Linux мы также рекомендуем{" "}
+                    <a
+                      href={`${getLocalizedHref("ru", "installation")}#option-1-automated-script`}
+                      className="text-blue-500 hover:text-blue-600"
+                    >
+                      скрипт автоматической установки
+                    </a>
+                    . Его можно запустить одной командой curl. Другие варианты
+                    для сервера — Docker, Docker Compose и официальный Helm-чарт
+                    для Kubernetes.
+                    <br />
+                    <br />
+                    Чтобы запустить Databasus на своем компьютере, скачайте{" "}
+                    <a
+                      href="#desktop-download"
+                      className="text-blue-500 hover:text-blue-600"
+                    >
+                      установщик Databasus Desktop
+                    </a>{" "}
+                    для вашей операционной системы.
+                  </>
+                }
               />
               <FaqItem
                 number="3"
@@ -1404,7 +1475,7 @@ export default function Index() {
                 question="Насколько распространен Databasus?"
                 answer={
                   <>
-                    У Databasus более 2,6 миллиона скачиваний Docker и 9,2 тысячи звезд на GitHub. Для сравнения: у pgBackRest около 4,5 тысячи звезд, у WAL-G — около 4,3 тысячи, у Barman — около 3,3 тысячи, что делает Databasus самым популярным инструментом резервного копирования баз данных на GitHub.
+                    У Databasus более 3,5 миллиона скачиваний с Docker Hub и 10 тысяч звезд на GitHub. Для сравнения: у pgBackRest около 4,5 тысячи звезд, у WAL-G — около 4,3 тысячи, у Barman — около 3,3 тысячи, что делает Databasus самым популярным инструментом резервного копирования баз данных на GitHub.
                     <br />
                     <br />
                     Databasus входит в список инструментов резервного
@@ -1443,8 +1514,8 @@ export default function Index() {
                     проверенную реализацию PostgreSQL.
                     <br />
                     <br />
-                    Наша цель — стать стандартным инструментом резервного
-                    копирования PostgreSQL начиная с 17-й версии: Databasus первым
+                    Наша цель — оставаться стандартным выбором для резервного
+                    копирования PostgreSQL начиная с 17-й версии. Databasus первым
                     построен на нативном и теперь уже стандартном протоколе
                     бекапов PostgreSQL, а не на собственной реализации.
                   </>
@@ -1647,9 +1718,8 @@ export default function Index() {
                     новее; на старых версиях доступны только логические бекапы.
                     Это осознанное решение: большинство продакшен-баз уже работают
                     на PostgreSQL 17 и выше, а старые версии за пару лет доживают
-                    до конца поддержки. Databasus стремится стать стандартным
-                    инструментом резервного копирования для баз данных начиная с
-                    PostgreSQL 17.
+                    до конца поддержки. Databasus остается стандартным выбором
+                    для бекапов PostgreSQL 17 и новее.
                     <br />
                     <br />
                     Все типы бекапов умеют работать через встроенный SSH-туннель —

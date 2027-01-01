@@ -42,19 +42,20 @@
     <a href="https://databasus.com/id/" target="_blank"><strong>🌐 Situs web Databasus</strong></a>
   </p>
 
-  <table align="center">
+  <table align="center" width="100%">
     <tr>
       <th align="center">Untuk server</th>
       <th align="center">Untuk desktop</th>
     </tr>
     <tr>
-      <td align="center">
-        <a href="#opsi-1-skrip-instalasi-otomatis-direkomendasikan-khusus-linux"><img src="../installers/script.svg" alt="Script" width="80" height="36"/></a>
-        <a href="#opsi-2-docker-run-sederhana"><img src="../installers/docker.svg" alt="Docker" width="88" height="36"/></a>
-        <a href="#opsi-3-setup-docker-compose"><img src="../installers/compose.svg" alt="Docker Compose" width="150" height="36"/></a>
-        <a href="#opsi-4-kubernetes-dengan-helm"><img src="../installers/helm.svg" alt="Helm" width="76" height="36"/></a>
+      <td align="center" width="57%">
+        <a href="#opsi-1-instalasi-dengan-agen-ai"><img src="../installers/ai.svg" alt="AI" width="56" height="36"/></a>
+        <a href="#opsi-2-skrip-instalasi-otomatis"><img src="../installers/script.svg" alt="Script" width="80" height="36"/></a>
+        <a href="#opsi-3-docker-run-sederhana"><img src="../installers/docker.svg" alt="Docker" width="88" height="36"/></a>
+        <a href="#opsi-4-setup-docker-compose"><img src="../installers/compose.svg" alt="Docker Compose" width="150" height="36"/></a>
+        <a href="#opsi-5-kubernetes-dengan-helm"><img src="../installers/helm.svg" alt="Helm" width="76" height="36"/></a>
       </td>
-      <td align="center">
+      <td align="center" width="800">
         <a href="https://databasus.com/id/installation/?os=windows#desktop-download"><img src="../../website/public/images/installation/windows.svg" alt="Windows" title="Windows" width="30" height="30"/></a>
         <a href="https://databasus.com/id/installation/?os=ubuntu#desktop-download"><img src="../../website/public/images/installation/ubuntu.svg" alt="Ubuntu" title="Ubuntu" width="30" height="30"/></a>
         <a href="https://databasus.com/id/installation/?os=debian#desktop-download"><img src="../../website/public/images/installation/debian.svg" alt="Debian" title="Debian" width="30" height="30"/></a>
@@ -145,6 +146,9 @@ Databasus melakukan restore sungguhan untuk memastikan backup bisa dipakai, buka
 - **UI yang disempurnakan desainer**: antarmuka bersih dan intuitif, dibuat dengan perhatian pada detail
 - **Tema gelap dan terang**: pilih tampilan yang cocok dengan alur kerja kamu
 - **Adaptif di mobile**: cek backup dari mana saja dan perangkat apa pun
+- **Versi server**: jalankan Databasus di VPS agar backup terjadwal tetap berjalan meski komputer dimatikan
+- **Versi desktop**: jadwalkan dan kelola backup langsung dari komputer tanpa server terpisah
+- **Dukungan bawaan untuk AI**: agen AI bisa memulai backup dan memeriksa statusnya melalui server MCP bawaan atau REST API
 
 ### 💾 **Database yang didukung**
 
@@ -165,8 +169,9 @@ Databasus melakukan restore sungguhan untuk memastikan backup bisa dipakai, buka
 
 ### 📦 Instalasi <a href="https://databasus.com/id/installation/">(dokumentasi)</a>
 
-Ada empat cara memasang Databasus:
+Ada lima cara memasang Databasus di server:
 
+- Agen AI
 - Skrip otomatis (direkomendasikan)
 - Docker run sederhana
 - Setup Docker Compose
@@ -178,9 +183,15 @@ Ada empat cara memasang Databasus:
 
 ## 📦 Instalasi
 
-Ada empat cara memasang Databasus: skrip otomatis (direkomendasikan), Docker run sederhana, atau setup Docker Compose.
+### Opsi 1: Instalasi dengan agen AI
 
-### Opsi 1: Skrip instalasi otomatis (direkomendasikan, khusus Linux)
+Kirimkan prompt ini ke agen AI. Agen akan meminta akses SSH ke server kamu.
+
+```text
+Read https://databasus.com/SKILL.MD, ask me for SSH access to my server, then install the latest version of Databasus.
+```
+
+### Opsi 2: Skrip instalasi otomatis
 
 Skrip instalasi akan:
 
@@ -194,7 +205,7 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
 | sudo bash
 ```
 
-### Opsi 2: Docker run sederhana
+### Opsi 3: Docker run sederhana
 
 Cara termudah menjalankan Databasus:
 
@@ -215,7 +226,7 @@ Satu perintah ini akan:
 - ✅ Menyimpan semua data di direktori `./databasus-data`
 - ✅ Restart otomatis saat sistem reboot
 
-### Opsi 3: Setup Docker Compose
+### Opsi 4: Setup Docker Compose
 
 Buat file `docker-compose.yml` dengan konfigurasi berikut:
 
@@ -243,7 +254,7 @@ Lalu jalankan:
 docker compose up -d
 ```
 
-### Opsi 4: Kubernetes dengan Helm
+### Opsi 5: Kubernetes dengan Helm
 
 Untuk deployment Kubernetes, pasang langsung dari registry OCI.
 

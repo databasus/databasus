@@ -61,6 +61,10 @@ func New(deps Deps) *Module {
 	}
 }
 
+func (m *Module) RequirePersonalToken(ginContext *gin.Context) {
+	m.access.RequirePersonalToken(ginContext)
+}
+
 func (m *Module) GetAccessMiddleware() gin.HandlerFunc {
 	return m.access.GetAccessMiddleware()
 }
@@ -141,6 +145,18 @@ func (m *Module) IsTwoFactorAuthRequired(ctx context.Context) (bool, error) {
 
 func (m *Module) GetUserCount(ctx context.Context) (int64, error) {
 	return m.directory.GetUserCount(ctx)
+}
+
+func (m *Module) SubscribeToAPITokenIssued(handler func(context.Context)) {
+	m.accounts.SubscribeToAPITokenIssued(handler)
+}
+
+func (m *Module) SubscribeToAITokenUse(handler func(context.Context)) {
+	m.access.SubscribeToAITokenUse(handler)
+}
+
+func (m *Module) HasAPITokens(ctx context.Context) (bool, error) {
+	return m.accounts.HasAPITokens(ctx)
 }
 
 func (m *Module) CreateAPITokenFromConsole(ctx context.Context, email string) (string, error) {

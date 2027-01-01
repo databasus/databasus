@@ -41,19 +41,20 @@
     <a href="https://databasus.com/es/" target="_blank"><strong>🌐 Sitio web de Databasus</strong></a>
   </p>
 
-  <table align="center">
+  <table align="center" width="100%">
     <tr>
       <th align="center">Para servidores</th>
       <th align="center">Para computadoras</th>
     </tr>
     <tr>
-      <td align="center">
-        <a href="#opción-1-script-de-instalación-automatizado-recomendado-solo-linux"><img src="../installers/script.svg" alt="Script" width="80" height="36"/></a>
-        <a href="#opción-2-docker-run-sencillo"><img src="../installers/docker.svg" alt="Docker" width="88" height="36"/></a>
-        <a href="#opción-3-configuración-con-docker-compose"><img src="../installers/compose.svg" alt="Docker Compose" width="150" height="36"/></a>
-        <a href="#opción-4-kubernetes-con-helm"><img src="../installers/helm.svg" alt="Helm" width="76" height="36"/></a>
+      <td align="center" width="57%">
+        <a href="#opción-1-instalación-con-un-agente-de-ia"><img src="../installers/ai.svg" alt="AI" width="56" height="36"/></a>
+        <a href="#opción-2-script-de-instalación-automatizado"><img src="../installers/script.svg" alt="Script" width="80" height="36"/></a>
+        <a href="#opción-3-docker-run-sencillo"><img src="../installers/docker.svg" alt="Docker" width="88" height="36"/></a>
+        <a href="#opción-4-configuración-con-docker-compose"><img src="../installers/compose.svg" alt="Docker Compose" width="150" height="36"/></a>
+        <a href="#opción-5-kubernetes-con-helm"><img src="../installers/helm.svg" alt="Helm" width="76" height="36"/></a>
       </td>
-      <td align="center">
+      <td align="center" width="800">
         <a href="https://databasus.com/es/installation/?os=windows#desktop-download"><img src="../../website/public/images/installation/windows.svg" alt="Windows" title="Windows" width="30" height="30"/></a>
         <a href="https://databasus.com/es/installation/?os=ubuntu#desktop-download"><img src="../../website/public/images/installation/ubuntu.svg" alt="Ubuntu" title="Ubuntu" width="30" height="30"/></a>
         <a href="https://databasus.com/es/installation/?os=debian#desktop-download"><img src="../../website/public/images/installation/debian.svg" alt="Debian" title="Debian" width="30" height="30"/></a>
@@ -144,6 +145,9 @@ Databasus ejecuta una restauración real para confirmar que las copias sirven, e
 - **Interfaz cuidada por un diseñador**: limpia, intuitiva y trabajada al detalle
 - **Temas claro y oscuro**: elija el aspecto que le convenga
 - **Adaptada a móvil**: revise sus copias de seguridad desde cualquier sitio y cualquier dispositivo
+- **Versión para servidores**: instale Databasus en un VPS para que las copias de seguridad se ejecuten según lo previsto incluso con el equipo apagado
+- **Versión de escritorio**: programe y gestione las copias de seguridad desde su equipo sin necesidad de un servidor aparte
+- **Soporte nativo para IA**: los agentes de IA pueden iniciar copias de seguridad y consultar su estado mediante el servidor MCP integrado o la API REST
 
 ### 💾 **Bases de datos compatibles**
 
@@ -164,8 +168,9 @@ Databasus ejecuta una restauración real para confirmar que las copias sirven, e
 
 ### 📦 Instalación <a href="https://databasus.com/es/installation/">(documentación)</a>
 
-Tiene cuatro formas de instalar Databasus:
+Puede instalar Databasus en un servidor de cinco formas:
 
+- Agente de IA
 - Script automatizado (recomendado)
 - Docker run sencillo
 - Configuración con Docker Compose
@@ -177,9 +182,15 @@ Tiene cuatro formas de instalar Databasus:
 
 ## 📦 Instalación
 
-Tiene cuatro formas de instalar Databasus: script automatizado (recomendado), Docker run sencillo o configuración con Docker Compose.
+### Opción 1: instalación con un agente de IA
 
-### Opción 1: script de instalación automatizado (recomendado, solo Linux)
+Envíe estas instrucciones a su agente de IA. Le pedirá acceso SSH a su servidor.
+
+```text
+Read https://databasus.com/SKILL.MD, ask me for SSH access to my server, then install the latest version of Databasus.
+```
+
+### Opción 2: script de instalación automatizado
 
 El script de instalación se encarga de:
 
@@ -193,7 +204,7 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
 | sudo bash
 ```
 
-### Opción 2: Docker run sencillo
+### Opción 3: Docker run sencillo
 
 La forma más fácil de ejecutar Databasus:
 
@@ -214,7 +225,7 @@ Este único comando hace lo siguiente:
 - ✅ Guarda todos los datos en el directorio `./databasus-data`
 - ✅ Vuelve a arrancar solo cuando se reinicia el sistema
 
-### Opción 3: configuración con Docker Compose
+### Opción 4: configuración con Docker Compose
 
 Cree un archivo `docker-compose.yml` con esta configuración:
 
@@ -242,7 +253,7 @@ Después ejecute:
 docker compose up -d
 ```
 
-### Opción 4: Kubernetes con Helm
+### Opción 5: Kubernetes con Helm
 
 Para despliegues en Kubernetes, instale directamente desde el registro OCI.
 

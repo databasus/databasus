@@ -27,9 +27,10 @@ function ApplicationEntry() {
 
   if (shouldResetNavigation) return null;
 
-  if (!parseApplicationPath(location.pathname)) return <Navigate to="/" replace />;
-
-  if (location.search || location.hash) return <Navigate to={location.pathname} replace />;
+  if (location.hash || !parseApplicationPath(location.pathname + location.search)) {
+    const path = parseApplicationPath(location.pathname) ? location.pathname : '/';
+    return <Navigate to={path} replace />;
+  }
 
   return session.userId ? (
     <ApplicationScreen key={session.generation} />

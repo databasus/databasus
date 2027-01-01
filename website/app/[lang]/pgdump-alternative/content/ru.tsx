@@ -203,6 +203,13 @@ export default function PgDumpAlternativePage() {
                     <td data-label="pg_dump">✅ Да (CLI)</td>
                     <td data-label="Databasus">✅ Да</td>
                   </tr>
+                  <tr>
+                    <td>Встроенная поддержка ИИ-агентов</td>
+                    <td data-label="pg_dump">❌ Нет встроенного MCP-сервера</td>
+                    <td data-label="Databasus">
+                      ✅ Встроенный MCP-сервер и REST API через curl
+                    </td>
+                  </tr>
                 </tbody>
               </table>
 

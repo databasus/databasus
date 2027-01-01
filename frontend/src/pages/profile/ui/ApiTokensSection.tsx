@@ -11,7 +11,11 @@ import { translateApiError, useLocale } from '@/shared/i18n';
 import { useFeedback } from '@/shared/lib/feedback';
 import { AnchoredConfirmation, LoadFailure } from '@/shared/ui';
 
-export function ApiTokensSection() {
+interface Props {
+  onCloseAgentTokenDialog?: () => void;
+}
+
+export function ApiTokensSection({ onCloseAgentTokenDialog }: Props) {
   const { t, i18n } = useTranslation();
   const { formatDateTime } = useLocale();
   const notify = useFeedback();
@@ -100,9 +104,10 @@ export function ApiTokensSection() {
           })}
         </ul>
       )}
-      {isCreating && query.isSessionActive && (
+      {(isCreating || onCloseAgentTokenDialog) && query.isSessionActive && (
         <CreateTokenDialog
-          onClose={() => setIsCreating(false)}
+          isForAgent={!!onCloseAgentTokenDialog}
+          onClose={onCloseAgentTokenDialog ?? (() => setIsCreating(false))}
           onRefresh={() => void query.refetch()}
         />
       )}

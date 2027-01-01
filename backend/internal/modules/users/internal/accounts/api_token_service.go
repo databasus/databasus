@@ -14,6 +14,14 @@ import (
 	"databasus-backend/internal/modules/users/internal/sessions"
 )
 
+func (s *Service) SubscribeToAPITokenIssued(handler func(context.Context)) {
+	s.onTokenIssued = handler
+}
+
+func (s *Service) HasAPITokens(ctx context.Context) (bool, error) {
+	return s.repository.hasAPITokens(ctx)
+}
+
 func (s *Service) GetAPITokenOwner(ctx context.Context, digest string) (UserRecord, bool, error) {
 	return s.repository.getByAPITokenDigest(ctx, digest)
 }
@@ -79,6 +87,12 @@ func (s *Service) issueAPIToken(ctx context.Context, request tokenRequest) (Issu
 		})
 		if err != nil {
 			return err
+		}
+
+		if s.onTokenIssued != nil {
+			if err := database.AfterCommit(ctx, s.onTokenIssued); err != nil {
+				s.logger.WarnContext(ctx, "could not register api token issuance notification")
+			}
 		}
 
 		if request.actor != nil {

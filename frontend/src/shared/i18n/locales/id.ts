@@ -50,14 +50,16 @@ export const id: typeof en = {
     listSeparator: ', ',
     websiteLink: 'Situs web Databasus',
     confirmation: { title: 'Konfirmasi', actionCountdown: '{{action}} ({{seconds}})' },
-  },
-  app: {
-    update: {
+    command: {
       or: 'atau',
       copy: 'Salin {{name}}',
       prompt: 'Salin perintah AI',
       copied: 'Disalin',
       failed: 'Tidak dapat menyalin. Pilih teks dan salin secara manual.',
+    },
+  },
+  app: {
+    update: {
       downloading: 'Mengunduh',
       install: 'Perbarui sekarang',
       unavailable: 'Unduhan otomatis tidak tersedia.',
@@ -77,6 +79,7 @@ export const id: typeof en = {
       profile: 'Profil',
       databasusSettings: 'Pengaturan Databasus',
       users: 'Pengguna',
+      connectAi: 'Hubungkan AI',
       docs: 'Dokumentasi',
       documentation: 'Dokumentasi',
       community: 'Komunitas',
@@ -377,6 +380,7 @@ export const id: typeof en = {
     create: {
       title: 'Tambah database untuk backup',
       namePlaceholder: 'Database favorit saya',
+      orSetUpWithAi: 'atau siapkan dengan AI',
       creating: 'Membuat database...',
       finishing: 'Menyelesaikan pengaturan database...',
       createdButNotFinished:
@@ -1245,6 +1249,8 @@ export const id: typeof en = {
       updated: 'Profil berhasil diperbarui',
       signOut: 'Keluar',
       apiTokens: {
+        askYourAgent: 'Minta bantuan agen AI Anda',
+        orCopy: 'atau salin token',
         createdAt: 'Dibuat pada {{date}}',
         title: 'Token API',
         description:
@@ -1252,8 +1258,9 @@ export const id: typeof en = {
         create: 'Buat token',
         empty: 'Anda belum memiliki token.',
         createTitle: 'Buat token API',
+        namePlaceholder: 'Token untuk Claude',
         created: 'Token API dibuat',
-        save: 'Simpan token sekarang. Token ini tidak akan ditampilkan lagi.',
+        save: 'Token ini hanya ditampilkan sekali.',
         copy: 'Salin token',
         copied: 'Disalin',
         copyFailed: 'Token gagal disalin. Salin secara manual.',

@@ -79,7 +79,7 @@ export default function PrivacyPage() {
               <h1 id="privacy-policy">Privacy Policy</h1>
 
               <p className="text-lg text-gray-400">
-                Last updated: October 23, 2026
+                Last updated: January 1, 2027
               </p>
 
               <p>
@@ -513,6 +513,9 @@ export default function PrivacyPage() {
               </p>
 
               <ul>
+                <li>
+                  <strong>Operator:</strong> Databasus Inc.
+                </li>
                 <li>
                   <strong>Email:</strong>{" "}
                   <a

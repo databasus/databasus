@@ -24,6 +24,12 @@ func (r *userRepository) getByAPITokenDigest(ctx context.Context, digest string)
 	)
 }
 
+func (r *userRepository) hasAPITokens(ctx context.Context) (bool, error) {
+	var hasTokens bool
+	err := database.Conn(ctx, r.db).Raw("SELECT EXISTS (SELECT FROM users_api_tokens)").Scan(&hasTokens).Error
+	return hasTokens, err
+}
+
 func (r *userRepository) insertAPIToken(ctx context.Context, record tokenRecord) error {
 	err := database.Conn(ctx, r.db).Table("users_api_tokens").Create(&record).Error
 	if err != nil {

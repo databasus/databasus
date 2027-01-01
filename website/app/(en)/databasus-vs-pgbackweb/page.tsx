@@ -183,6 +183,13 @@ export default function DatabasusVsPgBackWebPage() {
                     <td data-label="Databasus">✅ Yes</td>
                     <td data-label="PgBackWeb">❌ Not available</td>
                   </tr>
+                  <tr>
+                    <td>AI-native</td>
+                    <td data-label="Databasus">
+                      ✅ Built-in MCP server and REST API via curl
+                    </td>
+                    <td data-label="PgBackWeb">❌ No built-in MCP server</td>
+                  </tr>
                 </tbody>
               </table>
 

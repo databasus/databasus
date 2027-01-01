@@ -1,4 +1,4 @@
-import { Alert, Button, Textarea, TextInput, ThemeIcon } from '@mantine/core';
+import { Alert, Button, Divider, Textarea, TextInput } from '@mantine/core';
 import { Check, Copy, KeyRound, Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -9,18 +9,20 @@ import { useSessionGuard } from '@/shared/auth';
 import { translateApiError } from '@/shared/i18n';
 import { BrowserClipboard } from '@/shared/lib/BrowserClipboard';
 import { useFeedback } from '@/shared/lib/feedback';
-import { Dialog } from '@/shared/ui';
+import { CopyableCommand, Dialog } from '@/shared/ui';
 
 interface Props {
+  isForAgent: boolean;
   onClose: () => void;
   onRefresh: () => void;
 }
 
-export function CreateTokenDialog({ onClose, onRefresh }: Props) {
+export function CreateTokenDialog({ isForAgent, onClose, onRefresh }: Props) {
   const { t, i18n } = useTranslation();
   const notify = useFeedback();
   const isCurrent = useSessionGuard();
-  const [name, setName] = useState('');
+  // eslint-disable-next-line i18next/no-literal-string -- Fixed token name for the English agent prompt.
+  const [name, setName] = useState(isForAgent ? 'AI agent' : '');
   const [secret, setSecret] = useState('');
   const copyButton = useRef<HTMLButtonElement>(null);
   const [isCopied, setIsCopied] = useState(false);
@@ -84,22 +86,30 @@ export function CreateTokenDialog({ onClose, onRefresh }: Props) {
         if (!isPending) onClose();
       }}
       withCloseButton={!isPending}
-      closeOnEscape={!isPending}
-      closeOnClickOutside={!isPending}
+      closeOnEscape={!isPending && !secret}
+      closeOnClickOutside={!isPending && !secret}
     >
       {secret ? (
-        <div className="text-sm">
-          <div className="flex flex-col items-center text-center">
-            <ThemeIcon variant="light" color="accent" size={48} radius="xl">
-              <KeyRound aria-hidden size={24} />
-            </ThemeIcon>
-            <p className="mt-3 text-balance text-muted">{t('users.profile.apiTokens.save')}</p>
+        <div className="@container text-sm">
+          <div className="mb-3 flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-center text-balance text-muted @max-xs:flex-col">
+            <span>{t('users.profile.apiTokens.askYourAgent')}</span>
+            <span className="flex items-center gap-2.5 opacity-75 dark:invert [&_img]:size-5">
+              <img src="/icons/agents/claude.svg" alt="" />
+              <img src="/icons/agents/chatgpt.svg" alt="" />
+              <img src="/icons/agents/grok.svg" alt="" />
+              <img src="/icons/agents/cursor.svg" alt="" />
+            </span>
           </div>
+          <CopyableCommand
+            // eslint-disable-next-line i18next/no-literal-string -- Fixed English prompt for the agent.
+            text={`Read ${window.location.origin}/SKILL.MD and follow the instructions to save the API token below for future requests to this Databasus server.\n\nToken: ${secret}`}
+            onCopied={() => setIsCopied(false)}
+          />
+          <Divider my="sm" label={t('users.profile.apiTokens.orCopy')} />
           <Textarea
             readOnly
             autosize
             aria-label={t('users.profile.apiTokens.created')}
-            className="mt-4"
             classNames={{
               // eslint-disable-next-line i18next/no-literal-string -- Tailwind classes for the read-only token field.
               input: '!rounded-md !border-0 !bg-code !px-3 !py-3 !text-center !font-mono !text-sm',
@@ -108,21 +118,23 @@ export function CreateTokenDialog({ onClose, onRefresh }: Props) {
             spellCheck={false}
             onFocus={(event) => event.currentTarget.select()}
           />
-          <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <Button onClick={onClose}>{t('common.actions.close')}</Button>
-            <Button
-              ref={copyButton}
-              variant="filled"
-              leftSection={
-                isCopied ? <Check aria-hidden size={16} /> : <Copy aria-hidden size={16} />
-              }
-              onClick={copy}
-            >
-              <span aria-live="polite">
-                {isCopied ? t('users.profile.apiTokens.copied') : t('users.profile.apiTokens.copy')}
-              </span>
-            </Button>
-          </div>
+          <Button
+            ref={copyButton}
+            className="mt-3 !h-auto min-h-8 !whitespace-normal"
+            fullWidth
+            variant="filled"
+            leftSection={
+              isCopied ? <Check aria-hidden size={16} /> : <Copy aria-hidden size={16} />
+            }
+            onClick={copy}
+          >
+            <span aria-live="polite">
+              {isCopied ? t('users.profile.apiTokens.copied') : t('users.profile.apiTokens.copy')}
+            </span>
+          </Button>
+          <p className="mt-2 text-center text-balance text-muted">
+            {t('users.profile.apiTokens.save')}
+          </p>
         </div>
       ) : (
         <form
@@ -131,10 +143,14 @@ export function CreateTokenDialog({ onClose, onRefresh }: Props) {
             void create();
           }}
         >
+          {isForAgent && (
+            <p className="mb-3 text-sm text-muted">{t('users.profile.apiTokens.description')}</p>
+          )}
           <TextInput
             data-autofocus
             leftSection={<KeyRound aria-hidden size={16} />}
             label={t('users.fields.name')}
+            placeholder={t('users.profile.apiTokens.namePlaceholder')}
             autoComplete="off"
             disabled={isPending}
             value={name}

@@ -41,19 +41,20 @@
     <a href="https://databasus.com/ru/" target="_blank"><strong>🌐 Сайт Databasus</strong></a>
   </p>
 
-  <table align="center">
+  <table align="center" width="100%">
     <tr>
       <th align="center">Для серверов</th>
       <th align="center">Для компьютеров</th>
     </tr>
     <tr>
-      <td align="center">
-        <a href="#вариант-1-скрипт-установки-рекомендуется-только-linux"><img src="../installers/script.svg" alt="Script" width="80" height="36"/></a>
-        <a href="#вариант-2-обычный-docker-run"><img src="../installers/docker.svg" alt="Docker" width="88" height="36"/></a>
-        <a href="#вариант-3-docker-compose"><img src="../installers/compose.svg" alt="Docker Compose" width="150" height="36"/></a>
-        <a href="#вариант-4-kubernetes-через-helm"><img src="../installers/helm.svg" alt="Helm" width="76" height="36"/></a>
+      <td align="center" width="57%">
+        <a href="#вариант-1-установка-через-ии-агента"><img src="../installers/ai.svg" alt="AI" width="56" height="36"/></a>
+        <a href="#вариант-2-скрипт-установки"><img src="../installers/script.svg" alt="Script" width="80" height="36"/></a>
+        <a href="#вариант-3-обычный-docker-run"><img src="../installers/docker.svg" alt="Docker" width="88" height="36"/></a>
+        <a href="#вариант-4-docker-compose"><img src="../installers/compose.svg" alt="Docker Compose" width="150" height="36"/></a>
+        <a href="#вариант-5-kubernetes-через-helm"><img src="../installers/helm.svg" alt="Helm" width="76" height="36"/></a>
       </td>
-      <td align="center">
+      <td align="center" width="800">
         <a href="https://databasus.com/ru/installation/?os=windows#desktop-download"><img src="../../website/public/images/installation/windows.svg" alt="Windows" title="Windows" width="30" height="30"/></a>
         <a href="https://databasus.com/ru/installation/?os=ubuntu#desktop-download"><img src="../../website/public/images/installation/ubuntu.svg" alt="Ubuntu" title="Ubuntu" width="30" height="30"/></a>
         <a href="https://databasus.com/ru/installation/?os=debian#desktop-download"><img src="../../website/public/images/installation/debian.svg" alt="Debian" title="Debian" width="30" height="30"/></a>
@@ -144,6 +145,9 @@ Databasus по-настоящему восстанавливает бекап, �
 - **Интерфейс от дизайнера**: чистый и понятный, с вниманием к деталям
 - **Темная и светлая темы**: выбирайте, что вам приятнее
 - **Адаптив для мобильных**: проверяйте бекапы откуда угодно и с любого устройства
+- **Серверная версия**: установите Databasus на VPS, чтобы бекапы по расписанию запускались даже при выключенном компьютере
+- **Десктопная версия**: настраивайте расписание и управляйте бекапами прямо на своем компьютере без отдельного сервера
+- **Нативная поддержка ИИ**: ИИ-агенты могут запускать бекапы и проверять их статус через встроенный MCP-сервер или REST API
 
 ### 💾 **Поддерживаемые базы данных**
 
@@ -164,8 +168,9 @@ Databasus по-настоящему восстанавливает бекап, �
 
 ### 📦 Установка <a href="https://databasus.com/ru/installation/">(документация)</a>
 
-Установить Databasus можно четырьмя способами:
+Установить Databasus на сервер можно пятью способами:
 
+- ИИ-агент
 - Скрипт установки (рекомендуется)
 - Обычный docker run
 - Docker Compose
@@ -177,9 +182,15 @@ Databasus по-настоящему восстанавливает бекап, �
 
 ## 📦 Установка
 
-Установить Databasus можно четырьмя способами: скриптом установки (рекомендуется), обычным docker run или через Docker Compose.
+### Вариант 1: установка через ИИ-агента
 
-### Вариант 1: скрипт установки (рекомендуется, только Linux)
+Отправьте этот промпт ИИ-агенту. Он попросит доступ к вашему серверу по SSH.
+
+```text
+Read https://databasus.com/SKILL.MD, ask me for SSH access to my server, then install the latest version of Databasus.
+```
+
+### Вариант 2: скрипт установки
 
 Скрипт установки:
 
@@ -193,7 +204,7 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
 | sudo bash
 ```
 
-### Вариант 2: обычный docker run
+### Вариант 3: обычный docker run
 
 Самый простой способ запустить Databasus:
 
@@ -214,7 +225,7 @@ _Тот же образ лежит в реестре GitHub: возьмите `g
 - ✅ Сохранит все данные в каталог `./databasus-data`
 - ✅ Поднимет сервис автоматически после перезагрузки системы
 
-### Вариант 3: Docker Compose
+### Вариант 4: Docker Compose
 
 Создайте файл `docker-compose.yml` с такой конфигурацией:
 
@@ -242,7 +253,7 @@ services:
 docker compose up -d
 ```
 
-### Вариант 4: Kubernetes через Helm
+### Вариант 5: Kubernetes через Helm
 
 Для Kubernetes ставьте прямо из OCI-реестра.
 

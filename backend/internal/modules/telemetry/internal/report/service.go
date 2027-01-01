@@ -26,6 +26,7 @@ const (
 )
 
 type Deps struct {
+	Usage                   UsageRepository
 	InstallationType        string
 	IsEmailConfigured       func() bool
 	IsInstanceBackupEnabled func(context.Context) (bool, error)
@@ -58,6 +59,37 @@ func New(deps Deps) *Service {
 		receiver:  NewReceiver(deps),
 		nextDueAt: nil,
 		backoff:   time.Minute,
+	}
+}
+
+func (s *Service) InitializeUsage(ctx context.Context, appliedMigrations []string, isAIInstallation bool) {
+	var flags usageFlags
+	switch {
+	case slices.Contains(appliedMigrations, "20250605090323_init.sql"):
+		flags.HasBeenInstalledByAI = isAIInstallation
+	case slices.Contains(appliedMigrations, "20270101114022_telemetry.sql"):
+		hasTokens, err := s.deps.Users.HasAPITokens(ctx)
+		if err != nil {
+			s.deps.Logger.WarnContext(ctx, "could not check for existing api tokens")
+		}
+
+		flags.HasIssuedAPIToken = hasTokens
+	}
+
+	if err := s.deps.Usage.initialize(ctx, flags); err != nil {
+		s.deps.Logger.WarnContext(ctx, "could not initialize telemetry flags")
+	}
+}
+
+func (s *Service) OnAPITokenIssued(ctx context.Context) { s.recordUsage(ctx, "was_api_token_issued") }
+
+func (s *Service) OnAITokenUse(ctx context.Context) { s.recordUsage(ctx, "was_api_token_used_by_ai") }
+
+func (s *Service) OnMCPUse(ctx context.Context) { s.recordUsage(ctx, "was_api_token_used_by_mcp") }
+
+func (s *Service) recordUsage(ctx context.Context, column string) {
+	if err := s.deps.Usage.record(ctx, column); err != nil {
+		s.deps.Logger.WarnContext(ctx, "could not record telemetry flag")
 	}
 }
 
@@ -102,7 +134,17 @@ func (s *Service) buildAndSend(ctx context.Context) error {
 		return err
 	}
 
+	flags, hasFlags, err := s.deps.Usage.getUsageFlags(ctx)
+	if err != nil {
+		return err
+	}
+
+	if !hasFlags {
+		return errMissingUsageFlags
+	}
+
 	req := &CollectRequest{
+		usageFlags:              flags,
 		InstallationType:        s.deps.InstallationType,
 		IsEmailConfigured:       s.deps.IsEmailConfigured(),
 		IsInstanceBackupEnabled: isInstanceBackupEnabled,

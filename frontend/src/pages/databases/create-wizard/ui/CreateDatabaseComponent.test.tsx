@@ -21,7 +21,7 @@ import { ru } from '@/shared/i18n/locales/ru';
 import { buildProblem, mockApi, setUpMockApi } from '@/shared/lib/test/mockApi';
 import { releaseAndSettle } from '@/shared/lib/test/releaseAndSettle';
 import { renderScreen } from '@/shared/lib/test/renderScreen';
-import { stubClipboard } from '@/shared/lib/test/stubClipboard';
+import { stubClipboard, stubClipboardWrite } from '@/shared/lib/test/stubClipboard';
 import { Dialog } from '@/shared/ui/Dialog';
 
 dayjs.extend(utc);
@@ -283,6 +283,29 @@ const expectDatabaseTestRequests = (count: number) =>
   );
 
 describe('CreateDatabaseComponent', () => {
+  it('copies the English agent prompt for the current origin when the user clicks copy on the first step', async () => {
+    const { user } = renderScreen(
+      <CreateDatabaseComponent
+        workspaceId="workspace-id"
+        onCreated={() => {}}
+        onClose={() => {}}
+      />,
+      { locale: 'ru' },
+    );
+    const writePromptToClipboard = vi.fn().mockResolvedValue(undefined);
+    stubClipboardWrite(writePromptToClipboard);
+
+    const prompt = screen.getByText(/Please add my database to Databasus/).textContent;
+    expect(prompt).toBe(
+      `Please add my database to Databasus at ${window.location.origin}.\n\nRead /SKILL.MD first. Ask me for database credentials or access.`,
+    );
+
+    await user.click(screen.getByRole('button', { name: ru.common.command.prompt }));
+
+    expect(writePromptToClipboard).toHaveBeenCalledWith(prompt);
+    expect(await screen.findByText(ru.common.command.copied)).toBeTruthy();
+  });
+
   it('preserves the wizard draft when Escape dismisses notifier search', async () => {
     declareWizardRequests();
     const onClose = vi.fn();

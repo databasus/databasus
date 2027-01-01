@@ -196,6 +196,13 @@ export default function DatabasusVsWalGPage() {
                     </td>
                     <td data-label="WAL-G">❌ 只能备份（无法恢复到云端）</td>
                   </tr>
+                  <tr>
+                    <td>原生支持 AI 智能体</td>
+                    <td data-label="Databasus">
+                      ✅ 内置 MCP 服务器，也可通过 curl 调用 REST API
+                    </td>
+                    <td data-label="WAL-G">❌ 无内置 MCP 服务器</td>
+                  </tr>
                 </tbody>
               </table>
 

@@ -163,8 +163,9 @@ func TestDesktopSettings(t *testing.T) {
 			require.Equal(t, scenario.warning, report.TelemetryWarning != "")
 			require.NotContains(t, report.TelemetryWarning, "secret")
 			spec.IsConsole = true
-			_, report, err = Load(spec)
+			settings, report, err = Load(spec)
 			require.NoError(t, err)
+			require.Equal(t, scenario.disabled, settings.IsDisableAnonymousTelemetry)
 			require.Empty(t, report.TelemetryWarning)
 		})
 	}

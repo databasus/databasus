@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import FeatureCard from "@/app/components/FeatureCard";
 import LandingFooterComponent from "@/app/components/LandingFooterComponent";
 import LandingHeaderComponent from "@/app/components/LandingHeaderComponent";
 import { OG_LOCALES, getLanguageAlternates, getLocalizedUrl, getLocalizedHref } from "@/app/i18n";
@@ -125,6 +126,9 @@ export default function Index() {
               "Politiques de rétention : période, nombre, GFS et limites de taille",
               "Point-in-Time Recovery (PITR) avec archivage WAL",
               "Vérification de restauration : tests de restauration automatisés dans de vrais conteneurs Docker de base de données",
+              "Tunnels SSH pour les bases de données en réseau privé",
+              "API REST et serveur MCP intégré pour les agents IA",
+              "Applications de bureau natives pour Windows, Linux et macOS",
             ],
             screenshot: "https://databasus.com/images/index/dashboard.png",
             softwareVersion: "latest",
@@ -138,6 +142,7 @@ export default function Index() {
             "@context": "https://schema.org",
             "@type": "Organization",
             name: "Databasus",
+            legalName: "Databasus Inc.",
             url: "https://databasus.com/",
             alternateName: ["databasus", "Databasus"],
             logo: "https://databasus.com/logo.svg",
@@ -179,7 +184,7 @@ export default function Index() {
                 name: "Comment installer Databasus le plus rapidement possible ?",
                 acceptedAnswer: {
                   "@type": "Answer",
-                  text: "Le moyen le plus direct est de lancer l'installateur cURL en une ligne. Il récupère l'image Docker actuelle et démarre un conteneur PostgreSQL unique. Il crée ensuite un docker-compose.yml et lance le service afin qu'il redémarre automatiquement après un reboot. Le temps total est en général inférieur à deux minutes sur un VPS classique.",
+                  text: "Envoyez simplement à votre agent IA le prompt d’installation. Databasus prend en charge les agents IA de façon native. L’agent vous demandera un accès SSH à votre serveur, puis installera et démarrera Databasus. Sous Linux, nous recommandons aussi le script d’installation automatique. Une seule commande curl suffit pour le lancer. Sur un serveur, vous pouvez également utiliser Docker, Docker Compose ou le chart Helm officiel pour Kubernetes. Pour utiliser Databasus sur votre ordinateur, téléchargez l’installeur de Databasus Desktop adapté à votre système d’exploitation.",
                 },
               },
               {
@@ -251,7 +256,7 @@ export default function Index() {
                 name: "Quel est le niveau d'adoption de Databasus ?",
                 acceptedAnswer: {
                   "@type": "Answer",
-                  text: "Databasus compte plus de 2,6 millions de téléchargements Docker et 9,2 k étoiles GitHub. En comparaison, pgBackRest tourne autour de 4,5 k étoiles, WAL-G autour de 4,3 k et Barman autour de 3,3 k, ce qui fait de Databasus l'outil de sauvegarde de bases de données le plus populaire sur GitHub. Databasus figure parmi les outils de sauvegarde sur le wiki officiel de PostgreSQL et dans le catalogue CNCF Landscape.",
+                  text: "Databasus compte plus de 3,5 millions de téléchargements sur Docker Hub et 10 000 étoiles sur GitHub. En comparaison, pgBackRest tourne autour de 4,5 k étoiles, WAL-G autour de 4,3 k et Barman autour de 3,3 k, ce qui fait de Databasus l'outil de sauvegarde de bases de données le plus populaire sur GitHub. Databasus figure parmi les outils de sauvegarde sur le wiki officiel de PostgreSQL et dans le catalogue CNCF Landscape.",
                 },
               },
               {
@@ -801,6 +806,37 @@ export default function Index() {
                   </p>
                 </div>
               </div>
+
+              <FeatureCard feature="ssh" title="Tunnel SSH">
+                Si votre base de données est sur un réseau privé, vous pouvez
+                activer le tunnel SSH intégré vers son serveur ou un bastion.
+                Inutile d’exposer le port de la base sur Internet.
+              </FeatureCard>
+
+              <FeatureCard feature="mcp" title="API et MCP pour les agents IA">
+                Donnez le fichier{" "}
+                <a
+                  href="/SKILL.MD"
+                  className="text-blue-500 hover:text-blue-600 font-medium"
+                >
+                  SKILL.MD
+                </a>{" "}
+                à votre agent IA pour qu’il installe Databasus. Pour lancer des
+                sauvegardes et vérifier leur état, l’agent peut appeler l’API
+                REST avec curl ou utiliser le serveur MCP intégré.
+              </FeatureCard>
+
+              <FeatureCard feature="desktop" title="Applications de bureau">
+                Installez Databasus Desktop sous Windows, Linux ou macOS et
+                planifiez vos sauvegardes depuis votre ordinateur, sans serveur
+                dédié.{" "}
+                <a
+                  href="#desktop-download"
+                  className="text-blue-500 hover:text-blue-600 font-medium"
+                >
+                  Télécharger Databasus Desktop →
+                </a>
+              </FeatureCard>
             </div>
           </div>
         </section>
@@ -1343,7 +1379,42 @@ export default function Index() {
               <FaqItem
                 number="2"
                 question="Comment installer Databasus le plus rapidement possible ?"
-                answer="Databasus prend en charge plusieurs méthodes d'installation : script automatisé, Docker, Docker Compose et Kubernetes avec Helm. Le moyen le plus rapide est de lancer l'installateur cURL en une ligne, qui récupère l'image Docker actuelle, crée un docker-compose.yml et démarre le service afin qu'il redémarre automatiquement après un reboot. Pour les environnements Kubernetes, utilisez le chart Helm officiel pour des déploiements prêts pour la production. Le temps total est en général inférieur à deux minutes sur un VPS classique."
+                answer={
+                  <>
+                    Envoyez simplement à votre agent IA le{" "}
+                    <a
+                      href={`${getLocalizedHref("fr", "installation")}#option-5-ai`}
+                      className="text-blue-500 hover:text-blue-600"
+                    >
+                      prompt d’installation
+                    </a>
+                    . Databasus prend en charge les agents IA de façon native.
+                    L’agent vous demandera un accès SSH à votre serveur, puis
+                    installera et démarrera Databasus.
+                    <br />
+                    <br />
+                    Sous Linux, nous recommandons aussi le{" "}
+                    <a
+                      href={`${getLocalizedHref("fr", "installation")}#option-1-automated-script`}
+                      className="text-blue-500 hover:text-blue-600"
+                    >
+                      script d’installation automatique
+                    </a>
+                    . Une seule commande curl suffit pour le lancer. Sur un
+                    serveur, vous pouvez également utiliser Docker, Docker
+                    Compose ou le chart Helm officiel pour Kubernetes.
+                    <br />
+                    <br />
+                    Pour utiliser Databasus sur votre ordinateur, téléchargez{" "}
+                    <a
+                      href="#desktop-download"
+                      className="text-blue-500 hover:text-blue-600"
+                    >
+                      l’installeur de Databasus Desktop
+                    </a>{" "}
+                    adapté à votre système d’exploitation.
+                  </>
+                }
               />
               <FaqItem
                 number="3"
@@ -1432,7 +1503,7 @@ export default function Index() {
                 question="Quel est le niveau d'adoption de Databasus ?"
                 answer={
                   <>
-                    Databasus compte plus de 2,6 millions de téléchargements Docker et 9,2 k étoiles GitHub. En comparaison, pgBackRest tourne autour de 4,5 k étoiles, WAL-G autour de 4,3 k et Barman autour de 3,3 k, ce qui fait de Databasus l&apos;outil de sauvegarde de bases de données le plus populaire sur GitHub.
+                    Databasus compte plus de 3,5 millions de téléchargements sur Docker Hub et 10 000 étoiles sur GitHub. En comparaison, pgBackRest tourne autour de 4,5 k étoiles, WAL-G autour de 4,3 k et Barman autour de 3,3 k, ce qui fait de Databasus l&apos;outil de sauvegarde de bases de données le plus populaire sur GitHub.
                     <br />
                     <br />
                     Databasus figure parmi les outils de sauvegarde sur le{" "}
@@ -1473,8 +1544,8 @@ export default function Index() {
                     pour les cas limites.
                     <br />
                     <br />
-                    Notre objectif est de devenir l&apos;outil de sauvegarde
-                    standard pour PostgreSQL à partir de la version 17. Databasus
+                    Notre objectif est de rester la référence pour les sauvegardes
+                    de PostgreSQL à partir de la version 17. Databasus
                     est le premier outil de sauvegarde construit sur le protocole
                     de sauvegarde natif, efficace et désormais standard de
                     PostgreSQL au lieu d&apos;écrire ses propres implémentations.
@@ -1696,8 +1767,8 @@ export default function Index() {
                     voulu : la plupart des bases en production tournent déjà sur
                     PostgreSQL 17 ou plus, et d&apos;ici environ deux ans les
                     versions plus anciennes atteindront leur fin de vie. Databasus
-                    vise à devenir l&apos;outil de sauvegarde standard pour les
-                    bases à partir de PostgreSQL 17.
+                    reste la référence pour les sauvegardes de PostgreSQL à
+                    partir de la version 17.
                     <br />
                     <br />
                     Toutes ces sauvegardes peuvent passer par un tunnel SSH si

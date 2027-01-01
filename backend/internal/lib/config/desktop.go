@@ -116,8 +116,11 @@ func loadDesktop(spec LoadSpec) (Config, LoadReport, error) {
 	}
 
 	settings.DatabaseDsn = connection.String()
-	if !spec.IsConsole {
-		settings.IsDisableAnonymousTelemetry, report.TelemetryWarning = getDesktopTelemetryOptOut(spec.DesktopProfile)
+
+	settings.IsDisableAnonymousTelemetry, report.TelemetryWarning = getDesktopTelemetryOptOut(spec.DesktopProfile)
+
+	if spec.IsConsole {
+		report.TelemetryWarning = ""
 	}
 
 	return settings, report, nil

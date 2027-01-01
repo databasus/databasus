@@ -1,6 +1,7 @@
 import type { InstallationTexts } from "./InstallationComponent";
 
-export type InstallMethod = "Automated Script" | "Docker Run" | "Docker Compose" | "Helm";
+export const methods = ["AI", "Automated Script", "Docker Run", "Docker Compose", "Helm"] as const;
+export type InstallMethod = (typeof methods)[number];
 
 type CodeBlock = {
   label: string;
@@ -11,9 +12,16 @@ type Installation = {
   icon: string;
   label: string;
   code: string | CodeBlock[];
-  language: string;
+  codeLabel: string;
   description: string;
 };
+
+export function getAiInstallationPrompt(version = "latest") {
+  const release =
+    version === "latest" ? "the latest version of Databasus" : `Databasus v${version}`;
+
+  return `Read https://databasus.com/SKILL.MD, ask me for SSH access to my server, then install ${release}.`;
+}
 
 export function getInstallationMethods(
   texts: InstallationTexts,
@@ -27,7 +35,7 @@ export function getInstallationMethods(
     "Automated Script": {
       icon: "script.svg",
       label: texts.automatedLabel,
-      language: "bash",
+      codeLabel: "bash",
       description: texts.automatedDescription,
       code: [
         {
@@ -45,7 +53,7 @@ curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/main/
     "Docker Run": {
       icon: "docker.svg",
       label: "Docker",
-      language: "bash",
+      codeLabel: "bash",
       description: texts.dockerDescription,
       code: `docker run -d \\
   --name databasus \\
@@ -56,8 +64,8 @@ curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/main/
     },
     "Docker Compose": {
       icon: "docker.svg",
-      label: "Docker Compose",
-      language: "yaml",
+      label: "Compose",
+      codeLabel: "docker-compose.yml",
       description: texts.composeDescription,
       code: `services:
   databasus:
@@ -70,7 +78,7 @@ curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/main/
     Helm: {
       icon: "helm.svg",
       label: "Helm",
-      language: "bash",
+      codeLabel: "bash",
       description: texts.helmDescription,
       code: [
         {
@@ -99,12 +107,12 @@ kubectl get svc databasus-service -n databasus
         },
       ],
     },
+    AI: {
+      icon: "claude.svg",
+      label: "AI",
+      codeLabel: texts.prompt,
+      description: texts.aiDescription,
+      code: getAiInstallationPrompt(version),
+    },
   };
 }
-
-export const methods: InstallMethod[] = [
-  "Automated Script",
-  "Docker Run",
-  "Docker Compose",
-  "Helm",
-];

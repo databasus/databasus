@@ -52,7 +52,9 @@ export default function TermsOfUsePage() {
             <article className="prose prose-blue max-w-none">
               <h1 id="terms-of-use">Terms of Use</h1>
 
-              <p className="text-lg text-gray-400">Last updated: October 23, 2026</p>
+              <p className="text-lg text-gray-400">
+                Last updated: January 1, 2027
+              </p>
 
               <p>
                 These Terms of Use (&quot;Terms&quot;) govern purchases of paid
@@ -63,10 +65,8 @@ export default function TermsOfUsePage() {
                 >
                   databasus.com
                 </a>
-                . Databasus is operated by
-                Databasus (IE Rostyslav Duhin, Identification Number: 347010209),
-                registered in Georgia (&quot;we&quot;, &quot;us&quot;,
-                &quot;our&quot;).
+                . Databasus is operated by Databasus Inc., a Delaware
+                corporation (&quot;we&quot;, &quot;us&quot;, &quot;our&quot;).
               </p>
 
               <p>
@@ -258,10 +258,11 @@ export default function TermsOfUsePage() {
               <h2 id="governing-law">9. Governing law and disputes</h2>
 
               <p>
-                These Terms shall be governed by and construed in accordance with
-                the laws of Georgia. Any disputes arising out of or relating to
-                these Terms shall be submitted to the exclusive jurisdiction of
-                the courts of Georgia.
+                These Terms shall be governed by and construed in accordance
+                with the laws of the State of Delaware, USA. Any disputes
+                arising out of or relating to these Terms shall be submitted to
+                the exclusive jurisdiction of the state and federal courts
+                located in Delaware.
               </p>
 
               <p>
@@ -307,8 +308,11 @@ export default function TermsOfUsePage() {
                   </a>
                 </li>
                 <li>
-                  <strong>Operator:</strong> Databasus (IE Rostyslav Duhin),
-                  Georgia
+                  <strong>Operator:</strong> Databasus Inc.
+                </li>
+                <li>
+                  <strong>Mailing address:</strong> 3632 Carlisle Dr, Durham, NC
+                  27707, USA
                 </li>
               </ul>
             </article>

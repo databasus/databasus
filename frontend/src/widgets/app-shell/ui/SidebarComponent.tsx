@@ -8,6 +8,7 @@ import { type DiskUsage } from '@/entities/disk';
 import { type User, UserRole } from '@/entities/users';
 import { useIsMobile } from '@/shared/hooks';
 import { getWebsitePageUrl, useLocale } from '@/shared/i18n';
+import { getApplicationPath } from '@/shared/navigation';
 import { closeOverlayOnEscape } from '@/shared/ui';
 import { OverlayFocusReturn } from '@/shared/ui';
 import { LanguageThemeControlComponent } from '@/shared/ui';
@@ -235,6 +236,13 @@ export const SidebarComponent = ({
           )}
 
           <div className="space-y-2">
+            <Link
+              className="block rounded text-sm font-medium !text-content hover:bg-surface hover:!text-accent"
+              to={getApplicationPath({ section: 'profile', isAgentTokenRequested: true })}
+              onClick={handleTabClick}
+            >
+              {t('app.navigation.connectAi')}
+            </Link>
             <a
               className="block rounded text-sm font-medium !text-content hover:bg-surface hover:!text-accent"
               href={getWebsitePageUrl('installation', locale)}

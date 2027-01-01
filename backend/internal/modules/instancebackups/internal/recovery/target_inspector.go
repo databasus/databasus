@@ -90,7 +90,7 @@ func (i *TargetInspector) inspectRemainingContents(
 		return newUnknownStateRefusal(err)
 	}
 
-	automaticTables = append(slices.Clone(automaticTables), instanceBackupsConfigTable)
+	automaticTables = append(slices.Clone(automaticTables), instanceBackupsConfigTable, "public.telemetry")
 
 	var userTables, unknownTables []string
 

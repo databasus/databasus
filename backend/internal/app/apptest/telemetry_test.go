@@ -1,6 +1,7 @@
 package apptest_test
 
 import (
+	"context"
 	"encoding/json"
 	"maps"
 	"net"
@@ -75,6 +76,10 @@ func requireReportFields(t *testing.T, report map[string]any) {
 		t,
 		[]string{
 			"installationType",
+			"hasBeenInstalledByAi",
+			"hasIssuedApiToken",
+			"hasApiTokenBeenUsedByAi",
+			"hasApiTokenBeenUsedByMcp",
 			"isEmailConfigured",
 			"isInstanceBackupEnabled",
 			"instanceID",
@@ -94,6 +99,59 @@ func requireReportFields(t *testing.T, report map[string]any) {
 
 func TestTelemetry(t *testing.T) {
 	t.Parallel()
+	t.Run("reports token usage after deletion", func(t *testing.T) {
+		t.Parallel()
+		receiver, telemetry := newTelemetryReceiver(t)
+		application := apptest.New(t, telemetry)
+		application.RunJobPass(t, "telemetry_ping")
+		admin := application.CreateAdmin(t)
+		token := apiclient.CreateAPIToken(t, admin.Client).JSON201
+		client := apiclient.New(t, application.URL, apiclient.WithBearer(token.Token))
+
+		advanceDayAndCheckUsageReport := func(index int) {
+			application.Clock.Advance(25 * time.Hour)
+			application.RunJobPass(t, "telemetry_ping")
+
+			reports := receiver.getReports()
+			require.Len(t, reports, index+1)
+			assert.Equal(t, true, reports[index]["hasIssuedApiToken"])
+			assert.Equal(t, index >= 1, reports[index]["hasApiTokenBeenUsedByMcp"])
+			assert.Equal(t, index >= 2, reports[index]["hasApiTokenBeenUsedByAi"])
+		}
+
+		list, err := client.ListApiTokensWithResponse(t.Context(), nil)
+		require.NoError(t, err)
+		require.Equal(t, http.StatusOK, list.StatusCode())
+
+		connection := application.ConnectMCP(t, token.Token)
+		invalid := apiclient.CreateApiTokenJSONRequestBody{Name: ""}
+
+		failed := connection.Invoke(
+			t,
+			"api_write",
+			apptest.MCPArguments{"operationId": "createApiToken", "body": invalid},
+		)
+		require.Equal(t, http.StatusBadRequest, failed.Status)
+
+		advanceDayAndCheckUsageReport(0)
+
+		reply := connection.Invoke(t, "api_read", apptest.MCPArguments{"operationId": "listApiTokens"})
+		require.Equal(t, http.StatusOK, reply.Status)
+
+		advanceDayAndCheckUsageReport(1)
+
+		markAI := func(_ context.Context, request *http.Request) error {
+			request.Header.Set("X-Databasus-Client", "ai")
+			return nil
+		}
+
+		deleted, err := client.DeleteApiTokenWithResponse(t.Context(), token.Id, markAI)
+		require.NoError(t, err)
+		require.Equal(t, http.StatusNoContent, deleted.StatusCode())
+
+		advanceDayAndCheckUsageReport(2)
+	})
+
 	t.Run("reports enablement independently of retained backups and database destinations", func(t *testing.T) {
 		t.Parallel()
 		receiver, telemetry := newTelemetryReceiver(t)
@@ -367,6 +425,10 @@ func TestTelemetry(t *testing.T) {
 		reports := receiver.getReports()
 		require.Len(t, reports, 1)
 		assert.NotContains(t, reports[0], "userCount")
+		assert.Equal(t, false, reports[0]["hasBeenInstalledByAi"])
+		assert.Equal(t, false, reports[0]["hasIssuedApiToken"])
+		assert.Equal(t, false, reports[0]["hasApiTokenBeenUsedByAi"])
+		assert.Equal(t, false, reports[0]["hasApiTokenBeenUsedByMcp"])
 		for _, collection := range []string{"databases", "storages", "notifiers", "verificationAgents"} {
 			assert.Equal(t, []any{}, reports[0][collection])
 		}
@@ -390,7 +452,11 @@ func TestTelemetry(t *testing.T) {
 		application.RunJobPass(t, "telemetry_ping")
 		application.Clock.Advance(48 * time.Hour)
 		application.RunJobPass(t, "telemetry_ping")
-		application.CreateAdmin(t)
+		apiclient.CreateAPIToken(t, application.CreateAdmin(t).Client)
+
+		var hasFlags bool
+		application.QuerySQL(t, &hasFlags, "SELECT EXISTS (SELECT FROM telemetry)")
+		assert.False(t, hasFlags)
 		assert.Empty(t, receiver.getReports())
 		assert.NoFileExists(t, identityPath)
 	})

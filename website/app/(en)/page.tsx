@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import FeatureCard from "@/app/components/FeatureCard";
 import LandingFooterComponent from "@/app/components/LandingFooterComponent";
 import LandingHeaderComponent from "@/app/components/LandingHeaderComponent";
 import { getLanguageAlternates, getLocalizedHref } from "@/app/i18n";
@@ -125,6 +126,9 @@ export default function Index() {
               "Retention policies: time period, count, GFS and size limits",
               "Point-in-Time Recovery (PITR) with WAL archiving",
               "Restore verification: automated restore testing in real database Docker containers",
+              "SSH tunnels for databases on private networks",
+              "REST API and built-in MCP server for AI agents",
+              "Native desktop apps for Windows, Linux and macOS",
             ],
             screenshot: "https://databasus.com/images/index/dashboard.png",
             softwareVersion: "latest",
@@ -138,6 +142,7 @@ export default function Index() {
             "@context": "https://schema.org",
             "@type": "Organization",
             name: "Databasus",
+            legalName: "Databasus Inc.",
             url: "https://databasus.com/",
             alternateName: ["databasus", "Databasus"],
             logo: "https://databasus.com/logo.svg",
@@ -179,7 +184,7 @@ export default function Index() {
                 name: "How do I install Databasus in the quickest manner?",
                 acceptedAnswer: {
                   "@type": "Answer",
-                  text: "The most direct route is to run the one-line cURL installer. It fetches the current Docker image, spins up a single PostgreSQL container. Then creates a docker-compose.yml and boots up the service so it will automatically start again when reboots occur. Overall time is usually less than two minutes on a typical VPS.",
+                  text: "Just send your AI agent the installation prompt. Databasus supports AI agents natively. Your agent will ask for SSH access to your server, then install and start Databasus. On Linux, we also recommend the automated installation script. You can run it with a single curl command. Other server options include Docker, Docker Compose and the official Helm chart for Kubernetes. To run Databasus on your computer, download the Databasus Desktop installer for your operating system.",
                 },
               },
               {
@@ -251,7 +256,7 @@ export default function Index() {
                 name: "What is the adoption level of Databasus?",
                 acceptedAnswer: {
                   "@type": "Answer",
-                  text: "Databasus has over 2.6 million Docker pulls and 9.2k GitHub stars. For comparison, pgBackRest has around 4.5k stars, WAL-G around 4.3k and Barman about 3.3k, which makes Databasus the most popular database backup tool on GitHub. Databasus is listed as a backup tool on the official PostgreSQL Wiki and in the CNCF Landscape.",
+                  text: "Databasus has over 3.5 million pulls on Docker Hub and 10k GitHub stars. For comparison, pgBackRest has around 4.5k stars, WAL-G around 4.3k and Barman about 3.3k, which makes Databasus the most popular database backup tool on GitHub. Databasus is listed as a backup tool on the official PostgreSQL Wiki and in the CNCF Landscape.",
                 },
               },
               {
@@ -785,6 +790,37 @@ export default function Index() {
                   </p>
                 </div>
               </div>
+
+              <FeatureCard feature="ssh" title="SSH tunnels">
+                For databases on private networks, you can enable the built-in
+                SSH tunnel. Connect through the database server or a bastion
+                host without exposing the database port to the internet.
+              </FeatureCard>
+
+              <FeatureCard feature="mcp" title="API and MCP for AI agents">
+                Give your AI agent{" "}
+                <a
+                  href="/SKILL.MD"
+                  className="text-blue-500 hover:text-blue-600 font-medium"
+                >
+                  SKILL.MD
+                </a>{" "}
+                to install Databasus. To start backups and check their status,
+                the agent can call the REST API with curl or use the built-in
+                MCP server.
+              </FeatureCard>
+
+              <FeatureCard feature="desktop" title="Native desktop apps">
+                Install Databasus Desktop on Windows, Linux or macOS and
+                schedule backups right from your computer. No separate server
+                required.{" "}
+                <a
+                  href="#desktop-download"
+                  className="text-blue-500 hover:text-blue-600 font-medium"
+                >
+                  Download Desktop →
+                </a>
+              </FeatureCard>
             </div>
           </div>
         </section>
@@ -1317,7 +1353,42 @@ export default function Index() {
               <FaqItem
                 number="2"
                 question="How do I install Databasus in the quickest manner?"
-                answer="Databasus supports multiple installation methods: automated script, Docker, Docker Compose and Kubernetes with Helm. The quickest route is to run the one-line cURL installer, which fetches the current Docker image, creates a docker-compose.yml and boots up the service so it will automatically restart on reboots. For Kubernetes environments, use the official Helm chart for production-ready deployments. Overall time is usually less than two minutes on a typical VPS."
+                answer={
+                  <>
+                    Just send your AI agent the{" "}
+                    <a
+                      href={`${getLocalizedHref("en", "installation")}#option-5-ai`}
+                      className="text-blue-500 hover:text-blue-600"
+                    >
+                      installation prompt
+                    </a>
+                    . Databasus supports AI agents natively. Your agent will ask
+                    for SSH access to your server, then install and start
+                    Databasus.
+                    <br />
+                    <br />
+                    On Linux, we also recommend the{" "}
+                    <a
+                      href={`${getLocalizedHref("en", "installation")}#option-1-automated-script`}
+                      className="text-blue-500 hover:text-blue-600"
+                    >
+                      automated installation script
+                    </a>
+                    . You can run it with a single curl command. Other server
+                    options include Docker, Docker Compose and the official Helm
+                    chart for Kubernetes.
+                    <br />
+                    <br />
+                    To run Databasus on your computer, download the{" "}
+                    <a
+                      href="#desktop-download"
+                      className="text-blue-500 hover:text-blue-600"
+                    >
+                      Databasus Desktop installer
+                    </a>{" "}
+                    for your operating system.
+                  </>
+                }
               />
               <FaqItem
                 number="3"
@@ -1400,7 +1471,7 @@ export default function Index() {
                 question="What is the adoption level of Databasus?"
                 answer={
                   <>
-                    Databasus has over 2.6 million Docker pulls and 9.2k GitHub stars. For comparison, pgBackRest has around 4.5k stars, WAL-G around 4.3k and Barman about 3.3k, which makes Databasus the most popular database backup tool on GitHub.
+                    Databasus has over 3.5 million pulls on Docker Hub and 10k GitHub stars. For comparison, pgBackRest has around 4.5k stars, WAL-G around 4.3k and Barman about 3.3k, which makes Databasus the most popular database backup tool on GitHub.
                     <br />
                     <br />
                     Databasus is listed as a backup tool on the{" "}
@@ -1439,8 +1510,8 @@ export default function Index() {
                     for edge cases.
                     <br />
                     <br />
-                    Our goal is to become the standard backup tool for PostgreSQL
-                    from version 17 and above. Databasus is the first backup tool
+                    Our goal is to remain the standard choice for backing up
+                    PostgreSQL 17 and later. Databasus is the first backup tool
                     built on PostgreSQL&apos;s native, efficient and now standard
                     backup protocol instead of writing its own implementations.
                   </>
@@ -1648,8 +1719,8 @@ export default function Index() {
                     newer; on older versions only logical backups are available.
                     This is intentional: most production databases already run on
                     PostgreSQL 17 or above, and within roughly two years the older
-                    versions reach end of life. Databasus aims to become the
-                    standard backup tool for databases from PostgreSQL 17 onward.
+                    versions reach end of life. Databasus remains the standard
+                    choice for backing up PostgreSQL 17 and later.
                     <br />
                     <br />
                     All of these backups can run over an SSH tunnel if you have a

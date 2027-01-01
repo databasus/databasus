@@ -120,8 +120,8 @@ export default function NotFound() {
       {/* Footer */}
       <footer className="border-t border-[#ffffff20] py-8 text-center text-sm text-gray-400">
         <p>
-          © {new Date().getFullYear()} Databasus. Open source PostgreSQL backup
-          tool.
+          © {new Date().getFullYear()} Databasus Inc. Open source PostgreSQL
+          backup tool.
         </p>
       </footer>
     </div>

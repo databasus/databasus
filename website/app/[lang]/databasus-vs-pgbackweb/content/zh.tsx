@@ -180,6 +180,13 @@ export default function DatabasusVsPgBackWebPage() {
                     <td data-label="Databasus">✅ 支持</td>
                     <td data-label="PgBackWeb">❌ 不提供</td>
                   </tr>
+                  <tr>
+                    <td>原生支持 AI 智能体</td>
+                    <td data-label="Databasus">
+                      ✅ 内置 MCP 服务器，也可通过 curl 调用 REST API
+                    </td>
+                    <td data-label="PgBackWeb">❌ 无内置 MCP 服务器</td>
+                  </tr>
                 </tbody>
               </table>
 

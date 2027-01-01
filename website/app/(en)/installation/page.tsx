@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { getLanguageAlternates } from "@/app/i18n";
+import { AiInstallationPrompt } from "@/app/components/AiInstallationPrompt";
 import InstallationComponent from "@/app/components/InstallationComponent";
 import { InstallationComparison } from "@/app/components/InstallationComparison";
 import { CopyButton } from "@/app/components/CopyButton";
@@ -158,6 +159,11 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
             step: [
               {
                 "@type": "HowToStep",
+                name: "Install with an AI agent",
+                text: "Send the prompt to your AI agent and grant it SSH access to the server.",
+              },
+              {
+                "@type": "HowToStep",
                 name: "Automated installation script",
                 text: "Run the automated installation script to install Docker and set up Databasus with automatic startup configuration.",
                 itemListElement: [
@@ -226,10 +232,9 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
 
               <h2 id="server-installation">Install Databasus Server</h2>
               <p className="text-lg text-gray-400">
-                You have multiple ways to install Databasus: automated script
-                (recommended), simple Docker run, Docker Compose, Helm for
-                Kubernetes or Docker Compose with Caddy for production
-                deployments.
+                Use an AI agent, the installation script (recommended), Docker,
+                Docker Compose or Helm for Kubernetes. For HTTPS in production, see{" "}
+                <a href="#caddy-reverse-proxy">Docker Compose with Caddy</a>.
               </p>
 
               <h2 id="system-requirements">System requirements</h2>
@@ -256,8 +261,11 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
                 </li>
               </ul>
 
+              <h2 id="option-5-ai">Option 1: Install with an AI agent</h2>
+              <AiInstallationPrompt lang="en" />
+
               <h2 id="option-1-automated-script">
-                Option 1: installation script (recommended, Linux only)
+                Option 2: installation script (recommended, Linux only)
               </h2>
 
               <p>The installation script will:</p>
@@ -287,7 +295,7 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
 
               <p>The default version is <code>latest</code>. To install 3.85.0, end the script command with <code>sudo bash -s -- --version 3.85.0</code>. For Docker and Docker Compose, use <code>databasus/databasus:v3.85.0</code>.</p>
 
-              <h2 id="option-2-docker-run">Option 2: Simple Docker run</h2>
+              <h2 id="option-2-docker-run">Option 3: Simple Docker run</h2>
 
               <p>The easiest way to run Databasus:</p>
 
@@ -311,7 +319,7 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
               </ul>
 
               <h2 id="option-3-docker-compose">
-                Option 3: Docker Compose setup
+                Option 4: Docker Compose setup
               </h2>
 
               <p>
@@ -341,7 +349,7 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
 
               <p>Keep in mind that start up can take up to ~2 minutes.</p>
 
-              <h2 id="option-4-helm">Option 4: Kubernetes with Helm</h2>
+              <h2 id="option-4-helm">Option 5: Kubernetes with Helm</h2>
 
               <p>
                 For Kubernetes deployments, install directly from the OCI

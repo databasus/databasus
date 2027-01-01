@@ -140,6 +140,10 @@ func (a *App) NewHandler() (http.Handler, error) {
 		return nil, err
 	}
 
+	if err := a.registerMCP(router); err != nil {
+		return nil, err
+	}
+
 	registerAPIDocs(router)
 	router.NoRoute(httpserver.HandleUnknownPath(a.environment.FrontendDirectory))
 

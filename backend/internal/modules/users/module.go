@@ -99,6 +99,7 @@ func RefuseMixedCredentials(ginContext *gin.Context) {
 type Module interface {
 	// The contract guard must run first to set each operation's access mark.
 	GetAccessMiddleware() gin.HandlerFunc
+	RequirePersonalToken(*gin.Context)
 	RegisterRoutes(routes gin.IRouter, hooks *apierror.Hooks)
 	GetJobs() []background.Job
 	// SubscribeToUserSigningUpByInvitation is called by internal/app while it builds the
@@ -132,6 +133,9 @@ type Module interface {
 	// instance admin always may.
 	CanCreateWorkspaces(ctx context.Context, actor Actor) (bool, error)
 	GetUserCount(ctx context.Context) (int64, error)
+	HasAPITokens(context.Context) (bool, error)
+	SubscribeToAPITokenIssued(func(context.Context))
+	SubscribeToAITokenUse(func(context.Context))
 	IsTwoFactorAuthRequired(ctx context.Context) (bool, error)
 
 	// The console methods serve the commands an operator runs inside the instance. They take no

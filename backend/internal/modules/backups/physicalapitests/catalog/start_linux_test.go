@@ -42,6 +42,16 @@ func TestStartPhysicalBackup(t *testing.T) {
 			catalog.DatabaseID,
 		)
 		assert.NotNil(t, requested[0].ForceFullRequestedAt)
+
+		client := catalog.Owner.ConnectMCPWithNewToken(t)
+
+		reply := client.Invoke(t, "api_write", apptest.MCPArguments{
+			"operationId": "startPhysicalBackup",
+			"body":        apptest.MCPArguments{"databaseId": catalog.DatabaseID, "kind": "FULL"},
+		})
+
+		require.Equal(t, 202, reply.Status)
+		require.Empty(t, reply.Body)
 	})
 
 	t.Run("returns 409 when an incremental has no extendable chain", func(t *testing.T) {

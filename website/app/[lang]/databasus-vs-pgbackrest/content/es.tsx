@@ -231,6 +231,15 @@ export default function DatabasusVsPgBackRestPage() {
                       ❌ No (requiere acceso al sistema de archivos)
                     </td>
                   </tr>
+                  <tr>
+                    <td>Soporte nativo para agentes de IA</td>
+                    <td data-label="Databasus">
+                      ✅ Servidor MCP integrado y API REST mediante curl
+                    </td>
+                    <td data-label="pgBackRest">
+                      ❌ Sin servidor MCP integrado
+                    </td>
+                  </tr>
                 </tbody>
               </table>
 

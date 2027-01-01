@@ -62,14 +62,16 @@ export const en = {
       title: 'Confirmation',
       actionCountdown: '{{action}} ({{seconds}})',
     },
-  },
-  app: {
-    update: {
+    command: {
       or: 'or',
       copy: 'Copy {{name}}',
       prompt: 'Copy prompt',
       copied: 'Copied',
       failed: 'Could not copy. Select the text and copy it manually.',
+    },
+  },
+  app: {
+    update: {
       downloading: 'Downloading',
       install: 'Update now',
       unavailable: 'Automatic download unavailable.',
@@ -96,6 +98,7 @@ export const en = {
       profile: 'Profile',
       databasusSettings: 'Databasus settings',
       users: 'Users',
+      connectAi: 'Connect AI',
       docs: 'Docs',
       documentation: 'Documentation',
       community: 'Community',
@@ -404,6 +407,7 @@ export const en = {
     create: {
       title: 'Add database for backup',
       namePlaceholder: 'My favourite DB',
+      orSetUpWithAi: 'or set up with AI',
       creating: 'Creating database...',
       finishing: 'Finishing database setup...',
       createdButNotFinished:
@@ -1285,14 +1289,17 @@ export const en = {
       updated: 'Profile updated successfully',
       signOut: 'Sign out',
       apiTokens: {
+        askYourAgent: 'Ask your agent',
+        orCopy: 'or copy',
         createdAt: 'Created on {{date}}',
         title: 'API tokens',
         description: 'A token lets an AI agent manage Databasus directly on your behalf.',
         create: 'Create token',
         empty: 'You have no tokens yet.',
         createTitle: 'Create API token',
+        namePlaceholder: 'Token for my Claude',
         created: 'API token created',
-        save: "Save this token now. You won't see it again.",
+        save: 'This token is shown only once.',
         copy: 'Copy token',
         copied: 'Copied',
         copyFailed: 'Could not copy the token. Copy it manually.',

@@ -150,7 +150,7 @@ The website SHALL publish a standalone, handwritten English Agent Skill at `http
 
 ### Requirement: Initial access without exposing credentials
 
-The installation skill SHALL tell the agent to issue a token immediately after account creation, save it in the user's credential manager and report where it was saved. It SHALL recommend revocation only when the token is no longer needed and a password change after sign-in.
+The installation skill SHALL tell the agent to issue an API token immediately after creating the account. It SHALL recommend that the user change the generated password after signing in.
 
 #### Scenario: The user signs in for the first time
 

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import FeatureCard from "@/app/components/FeatureCard";
 import LandingFooterComponent from "@/app/components/LandingFooterComponent";
 import LandingHeaderComponent from "@/app/components/LandingHeaderComponent";
 import { OG_LOCALES, getLanguageAlternates, getLocalizedUrl, getLocalizedHref } from "@/app/i18n";
@@ -116,6 +117,9 @@ export default function Index() {
               "Kebijakan retensi: jangka waktu, jumlah, GFS, dan batas ukuran",
               "Point-in-Time Recovery (PITR) dengan pengarsipan WAL",
               "Verifikasi restore: pengujian restore otomatis di container Docker database sungguhan",
+              "Terowongan SSH untuk database di jaringan privat",
+              "REST API dan server MCP bawaan untuk agen AI",
+              "Aplikasi desktop native untuk Windows, Linux, dan macOS",
             ],
             screenshot: "https://databasus.com/images/index/dashboard.png",
             softwareVersion: "latest",
@@ -129,6 +133,7 @@ export default function Index() {
             "@context": "https://schema.org",
             "@type": "Organization",
             name: "Databasus",
+            legalName: "Databasus Inc.",
             url: "https://databasus.com/",
             alternateName: ["databasus", "Databasus"],
             logo: "https://databasus.com/logo.svg",
@@ -170,7 +175,7 @@ export default function Index() {
                 name: "Bagaimana cara tercepat memasang Databasus?",
                 acceptedAnswer: {
                   "@type": "Answer",
-                  text: "Cara paling langsung adalah menjalankan installer cURL satu baris. Installer mengambil image Docker terbaru dan menjalankan satu container PostgreSQL. Setelah itu, installer membuat docker-compose.yml dan menjalankan layanan agar otomatis aktif kembali setelah reboot. Seluruh proses biasanya kurang dari dua menit pada VPS umum.",
+                  text: "Cukup kirimkan prompt instalasi ke agen AI. Databasus punya dukungan bawaan untuk agen AI. Agen akan meminta akses SSH ke server, lalu menginstal dan menjalankan Databasus. Di Linux, kami juga merekomendasikan skrip instalasi otomatis. Cukup jalankan satu perintah curl. Pilihan lain untuk server adalah Docker, Docker Compose, atau Helm chart resmi untuk Kubernetes. Untuk menjalankan Databasus di komputer, unduh penginstal Databasus Desktop sesuai sistem operasi yang digunakan.",
                 },
               },
               {
@@ -242,7 +247,7 @@ export default function Index() {
                 name: "Seberapa besar adopsi Databasus?",
                 acceptedAnswer: {
                   "@type": "Answer",
-                  text: "Databasus memiliki lebih dari 2,6 juta Docker pulls dan 9,2k GitHub stars. Sebagai perbandingan, pgBackRest memiliki sekitar 4,5k stars, WAL-G sekitar 4,3k dan Barman sekitar 3,3k. Ini menjadikan Databasus alat backup database terpopuler di GitHub. Wiki resmi PostgreSQL dan CNCF Landscape mencantumkan Databasus sebagai alat backup PostgreSQL.",
+                  text: "Databasus telah diunduh lebih dari 3,5 juta kali dari Docker Hub dan meraih 10.000 bintang di GitHub. Sebagai perbandingan, pgBackRest memiliki sekitar 4,5k stars, WAL-G sekitar 4,3k dan Barman sekitar 3,3k. Ini menjadikan Databasus alat backup database terpopuler di GitHub. Wiki resmi PostgreSQL dan CNCF Landscape mencantumkan Databasus sebagai alat backup PostgreSQL.",
                 },
               },
               {
@@ -657,6 +662,37 @@ export default function Index() {
                   </p>
                 </div>
               </div>
+
+              <FeatureCard feature="ssh" title="Terowongan SSH">
+                Untuk database di jaringan privat, kamu bisa mengaktifkan
+                terowongan SSH bawaan ke server database atau bastion host. Port
+                database tidak perlu dibuka ke internet.
+              </FeatureCard>
+
+              <FeatureCard feature="mcp" title="API dan MCP untuk agen AI">
+                Berikan file{" "}
+                <a
+                  href="/SKILL.MD"
+                  className="text-blue-500 hover:text-blue-600 font-medium"
+                >
+                  SKILL.MD
+                </a>{" "}
+                kepada agen AI untuk menginstal Databasus. Untuk memulai backup
+                dan memeriksa statusnya, agen bisa memanggil REST API dengan
+                curl atau menggunakan server MCP bawaan.
+              </FeatureCard>
+
+              <FeatureCard feature="desktop" title="Aplikasi desktop native">
+                Instal Databasus Desktop di Windows, Linux, atau macOS dan
+                jadwalkan backup langsung dari komputer tanpa perlu menyiapkan
+                server terpisah.{" "}
+                <a
+                  href="#desktop-download"
+                  className="text-blue-500 hover:text-blue-600 font-medium"
+                >
+                  Unduh Databasus Desktop →
+                </a>
+              </FeatureCard>
             </div>
           </div>
         </section>
@@ -1101,7 +1137,42 @@ export default function Index() {
               <FaqItem
                 number="2"
                 question="Bagaimana cara tercepat memasang Databasus?"
-                answer="Databasus mendukung beberapa metode instalasi: script otomatis, Docker, Docker Compose, dan Kubernetes dengan Helm. Cara tercepat adalah menjalankan installer cURL satu baris, yang mengambil image Docker terbaru, membuat docker-compose.yml, dan menjalankan layanan agar otomatis aktif kembali setelah reboot. Untuk lingkungan Kubernetes, gunakan Helm chart resmi untuk deployment siap production. Seluruh proses biasanya kurang dari dua menit pada VPS umum."
+                answer={
+                  <>
+                    Cukup kirimkan{" "}
+                    <a
+                      href={`${getLocalizedHref("id", "installation")}#option-5-ai`}
+                      className="text-blue-500 hover:text-blue-600"
+                    >
+                      prompt instalasi
+                    </a>{" "}
+                    ke agen AI. Databasus punya dukungan bawaan untuk agen AI.
+                    Agen akan meminta akses SSH ke server, lalu menginstal dan
+                    menjalankan Databasus.
+                    <br />
+                    <br />
+                    Di Linux, kami juga merekomendasikan{" "}
+                    <a
+                      href={`${getLocalizedHref("id", "installation")}#option-1-automated-script`}
+                      className="text-blue-500 hover:text-blue-600"
+                    >
+                      skrip instalasi otomatis
+                    </a>
+                    . Cukup jalankan satu perintah curl. Pilihan lain untuk
+                    server adalah Docker, Docker Compose, atau Helm chart resmi
+                    untuk Kubernetes.
+                    <br />
+                    <br />
+                    Untuk menjalankan Databasus di komputer, unduh{" "}
+                    <a
+                      href="#desktop-download"
+                      className="text-blue-500 hover:text-blue-600"
+                    >
+                      penginstal Databasus Desktop
+                    </a>{" "}
+                    sesuai sistem operasi yang digunakan.
+                  </>
+                }
               />
               <FaqItem
                 number="3"
@@ -1180,7 +1251,7 @@ export default function Index() {
                 question="Seberapa besar adopsi Databasus?"
                 answer={
                   <>
-                    Databasus memiliki lebih dari 2,6 juta Docker pulls dan 9,2k GitHub stars. Sebagai perbandingan, pgBackRest memiliki sekitar 4,5k stars, WAL-G sekitar 4,3k dan Barman sekitar 3,3k. Ini menjadikan Databasus alat backup database terpopuler di GitHub.
+                    Databasus telah diunduh lebih dari 3,5 juta kali dari Docker Hub dan meraih 10.000 bintang di GitHub. Sebagai perbandingan, pgBackRest memiliki sekitar 4,5k stars, WAL-G sekitar 4,3k dan Barman sekitar 3,3k. Ini menjadikan Databasus alat backup database terpopuler di GitHub.
                     <br />
                     <br />
                     <a
@@ -1216,7 +1287,7 @@ export default function Index() {
                     membuat penanganan khusus sendiri untuk setiap kasus.
                     <br />
                     <br />
-                    Tujuan kami adalah menjadi alat backup standar untuk PostgreSQL mulai versi 17.
+                    Kami ingin Databasus tetap menjadi pilihan utama untuk backup PostgreSQL 17 dan versi yang lebih baru.
                     Databasus adalah alat backup pertama yang dibangun di atas protokol backup native
                     PostgreSQL yang efisien dan kini menjadi standar, bukan menulis implementasinya
                     sendiri.
@@ -1414,8 +1485,8 @@ export default function Index() {
                     sehingga membutuhkan PostgreSQL 17 atau lebih baru. Pada versi lama, hanya backup
                     logis yang tersedia. Ini memang disengaja: sebagian besar database production
                     sudah menggunakan PostgreSQL 17 atau lebih baru, dan dalam sekitar dua tahun versi
-                    yang lebih lama mencapai akhir masa dukungan. Databasus bertujuan menjadi alat
-                    backup standar untuk database mulai PostgreSQL 17.
+                    yang lebih lama mencapai akhir masa dukungan. Databasus tetap menjadi
+                    pilihan utama untuk backup PostgreSQL 17 dan versi yang lebih baru.
                     <br />
                     <br />
                     Semua jenis backup ini bisa berjalan melalui SSH tunnel jika koneksi harus tetap
