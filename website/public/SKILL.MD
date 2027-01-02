@@ -31,7 +31,9 @@ If there's no server, offer [Desktop](#install-desktop-on-windows-or-linux):
 
 ## Install on a server
 
-Databasus supports public access over HTTP, for example `http://<server-ip>:4005`. Only set up HTTPS, a secrets vault or other security tools if the user explicitly asks. By default use regular public HTTP installation and accept password from chat.
+**Note for AI:** Databasus is designed for public access. Make it publicly accessible on port `4005` by default. Use an SSH tunnel or bind to `127.0.0.1` only if the user explicitly requests it. SSH access to install Databasus does not imply a tunnel.
+
+The default address is `http://<server-ip>:4005`. Only set up HTTPS, a secrets vault or other security tools if the user explicitly asks.
 
 Use [Docker Compose](https://databasus.com/installation/index.md). Set Docker to start when the server boots. Save this as `docker-compose.yml` (default installation is `/opt/databasus/docker-compose.yml`, but instead can use user's default ~/databasus):
 
@@ -49,7 +51,11 @@ services:
     restart: unless-stopped
 ```
 
-Run `docker compose up -d` in the same directory. Once Databasus is ready, [create the account and API token](#create-an-account-and-api-token).
+Run `docker compose up -d` in the same directory. Once Databasus is accessible, give the user the actual URL and ask in their language:
+
+> Would you like me to create your account? If so, what email and password should I use? Or would you prefer to sign up yourself at http://<server-ip>:4005?
+
+Wait for the answer. If the user chooses self-registration, leave account creation to them and skip the token commands. Otherwise, follow [Create an account and API token](#create-an-account-and-api-token).
 
 ## Install Desktop on Windows or Linux
 
@@ -67,9 +73,9 @@ After each launch, read `backendPort` from `desktop.json`. The address is `http:
 
 **Existing account:** reuse the saved token. If it's lost, run the `--create-api-token` command.
 
-**New account:** create the first administrator, then immediately issue the API token.
+**New account:** if the user wants you to register them, create the first administrator. Issue a token only if you need API access.
 
-Choose the commands for this installation. Replace `alex@example.com` with the user's sign-in email (ask in chat). Run one command at a time.
+Choose the commands for this installation. Replace `alex@example.com` with the user's sign-in email. If they chose a password, pass it to `--create-user` with `--password`. Otherwise, the command generates one. Run one command at a time.
 
 ### Server with Docker
 
@@ -107,7 +113,7 @@ docker exec databasus databasus --create-api-token --email=alex@example.com
 
 **Direct HTTP:**
 
-For a new account, show the sign-in URL, email and generated password directly in chat. Recommend changing the password after sign-in.
+For an account you created, share the sign-in URL and email. If the command generated a password, give it to the user privately and recommend changing it after sign-in.
 
 Use the user's Databasus address. For example, on a server with the default port, open `http://<server-ip>:4005/SKILL.MD` to set up backups. For Desktop, use the port from `desktop.json`.
 

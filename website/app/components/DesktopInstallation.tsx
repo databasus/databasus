@@ -7,7 +7,10 @@ import {
   getInstallerName,
   systems,
 } from "./desktopInstallers";
-import { type InstallationReleases, RELEASES_URL } from "./installationReleases";
+import {
+  type InstallationReleases,
+  RELEASES_URL,
+} from "./installationReleases";
 import { InstallationHeader } from "./InstallationHeader";
 import { InstallationTile } from "./InstallationTile";
 import { InstallerSelect } from "./InstallerSelect";
@@ -21,9 +24,11 @@ export function DesktopInstallation({
   texts: InstallationTexts;
   releases: InstallationReleases;
 }) {
-  const [detectedSystem, setDetectedSystem] = useState<ReturnType<typeof detectSystem>>(null);
+  const [detectedSystem, setDetectedSystem] =
+    useState<ReturnType<typeof detectSystem>>(null);
   const [selectedSystem, setSelectedSystem] = useState<DesktopSystem>();
-  const [selectedArchitecture, setSelectedArchitecture] = useState<Architecture>();
+  const [selectedArchitecture, setSelectedArchitecture] =
+    useState<Architecture>();
   const [selectedVersion, setSelectedVersion] = useState("latest");
 
   useEffect(() => {
@@ -32,27 +37,32 @@ export function DesktopInstallation({
     detectArchitecture().then((architecture) => {
       if (controller.signal.aborted) return;
 
-      const requestedSystem = new URLSearchParams(window.location.search).get("os");
-      setDetectedSystem(systems.find(({ icon }) => icon === requestedSystem) ?? detectSystem());
+      const requestedSystem = new URLSearchParams(window.location.search).get(
+        "os",
+      );
+      setDetectedSystem(
+        systems.find(({ icon }) => icon === requestedSystem) ?? detectSystem(),
+      );
       setSelectedArchitecture((choice) => choice ?? architecture);
     });
 
     return () => controller.abort();
   }, []);
 
-  const system = selectedSystem ?? detectedSystem;
-  const architectures = getArchitectures(system?.format);
+  const architectures = getArchitectures(selectedSystem?.format);
   const architecture =
     selectedArchitecture && architectures.includes(selectedArchitecture)
       ? selectedArchitecture
       : architectures[0];
 
-  const version = selectedVersion === "latest" ? releases.desktopVersions[0] : selectedVersion;
+  const version =
+    selectedVersion === "latest"
+      ? releases.desktopVersions[0]
+      : selectedVersion;
   const installer =
-    system && version && getInstallerName({ version, format: system.format, architecture });
-
-  const actionClass =
-    "flex min-h-11 w-full items-center justify-center gap-2 rounded-lg px-5 py-2 text-center font-medium leading-tight transition-colors";
+    selectedSystem &&
+    version &&
+    getInstallerName({ version, format: selectedSystem.format, architecture });
 
   return (
     <div
@@ -66,6 +76,11 @@ export function DesktopInstallation({
         version={selectedVersion}
         onVersionChange={setSelectedVersion}
       />
+      {!selectedSystem && detectedSystem && (
+        <p className="text-sm text-gray-400">
+          {texts.suggestedSystem.replace("{system}", detectedSystem.name)}
+        </p>
+      )}
       <div
         role="group"
         aria-label={texts.chooseSystem}
@@ -77,7 +92,7 @@ export function DesktopInstallation({
             icon={`${systemOption.icon}.svg`}
             label={systemOption.name}
             isSquare
-            isSelected={system === systemOption}
+            isSelected={selectedSystem === systemOption}
             onSelect={() => setSelectedSystem(systemOption)}
           />
         ))}
@@ -94,28 +109,32 @@ export function DesktopInstallation({
           </span>
         </a>
       </div>
-      <fieldset aria-label={texts.desktops} className="flex min-w-0 flex-col gap-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-5">
-          <div className="flex items-center gap-2 text-sm text-gray-400" aria-live="polite">
-            {system ? (
-              <>
-                <span className="font-medium text-white">{system.name}</span>
-                <span className="rounded-md bg-white/8 px-2 py-1 font-mono text-xs leading-none text-gray-300">
-                  .{system.format}
-                </span>
-              </>
-            ) : (
-              texts.chooseSystem
-            )}
+      {selectedSystem && (
+        <fieldset
+          aria-label={texts.desktops}
+          className="flex min-w-0 flex-col gap-5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-5">
+            <div
+              className="flex items-center gap-2 text-sm text-gray-400"
+              aria-live="polite"
+            >
+              <span className="font-medium text-white">
+                {selectedSystem.name}
+              </span>
+              <span className="rounded-md bg-white/8 px-2 py-1 font-mono text-xs leading-none text-gray-300">
+                .{selectedSystem.format}
+              </span>
+            </div>
+            <InstallerSelect
+              label={texts.architecture}
+              options={architectures}
+              value={architecture}
+              onChange={(value) =>
+                setSelectedArchitecture(value as Architecture)
+              }
+            />
           </div>
-          <InstallerSelect
-            label={texts.architecture}
-            options={architectures}
-            value={architecture}
-            onChange={(value) => setSelectedArchitecture(value as Architecture)}
-          />
-        </div>
-        {system || !version ? (
           <a
             href={
               installer
@@ -124,22 +143,17 @@ export function DesktopInstallation({
             }
             title={installer ?? undefined}
             aria-label={
-              installer && system
-                ? texts.downloadFor.replace("{system}", system.name)
+              installer
+                ? texts.downloadFor.replace("{system}", selectedSystem.name)
                 : texts.latestRelease
             }
-            className={`${actionClass} bg-blue-600 hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-300`}
+            className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 py-2 text-center font-medium leading-tight transition-colors hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-300"
           >
             <InstallIcon name={installer ? "download" : "arrow"} size={20} />
             {installer ? texts.download : texts.latestRelease}
           </a>
-        ) : (
-          <button disabled className={`${actionClass} bg-white/8 text-gray-400`}>
-            <InstallIcon name="download" size={20} />
-            {texts.download}
-          </button>
-        )}
-      </fieldset>
+        </fieldset>
+      )}
     </div>
   );
 }

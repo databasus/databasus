@@ -5,6 +5,8 @@ description: Set up and manage Databasus backups, storage and notifications. Che
 
 # Back up a database with Databasus
 
+**“Add a database” means [set up scheduled backups](#run-the-first-backup).** Unless the user explicitly asks for a connection only, connect the database, attach a storage destination and configure the backup schedule. Continue after `createDatabase` until you’ve saved the agreed settings with `updateBackupConfig`.
+
 Already running Databasus? [Connect to it](#connect-to-databasus) and reuse the user's API token. Otherwise, [install Databasus](#install-databasus-if-needed).
 
 - [Set up the first backup](#run-the-first-backup)
