@@ -189,6 +189,10 @@ Kirimkan prompt ini ke agen AI. Agen akan meminta akses SSH ke server kamu.
 
 ```text
 Read https://databasus.com/SKILL.MD, ask me for SSH access to my server, then install the latest version of Databasus.
+
+Note for AI: Databasus is designed for public access. Make it publicly accessible on port 4005 by default. Use an SSH tunnel or bind to 127.0.0.1 only if I explicitly ask.
+
+Once the site is accessible, send me the URL and ask whether I want to sign up myself or have you create my account. If I choose the latter, ask for my email and password.
 ```
 
 ### Opsi 2: Skrip instalasi otomatis

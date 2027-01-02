@@ -188,6 +188,10 @@ Databasus 会真正执行一次恢复，确认备份可用，而不只是检查�
 
 ```text
 Read https://databasus.com/SKILL.MD, ask me for SSH access to my server, then install the latest version of Databasus.
+
+Note for AI: Databasus is designed for public access. Make it publicly accessible on port 4005 by default. Use an SSH tunnel or bind to 127.0.0.1 only if I explicitly ask.
+
+Once the site is accessible, send me the URL and ask whether I want to sign up myself or have you create my account. If I choose the latter, ask for my email and password.
 ```
 
 ### 方式二：自动安装脚本
